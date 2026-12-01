@@ -1,0 +1,333 @@
+use monforge_domain::Type;
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::str::FromStr;
+
+/// Main-series generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Generation {
+    Gen1 = 1,
+    Gen2 = 2,
+    Gen3 = 3,
+    Gen4 = 4,
+    Gen5 = 5,
+    Gen6 = 6,
+}
+
+impl Generation {
+    pub const fn number(self) -> u8 {
+        self as u8
+    }
+}
+
+/// Reference editions (concept §3.1). Rule profiles are edition based, not
+/// only generation based (concept §7.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Edition {
+    RedBlue,
+    Yellow,
+    GoldSilver,
+    Crystal,
+    RubySapphire,
+    Emerald,
+    FireRedLeafGreen,
+    DiamondPearl,
+    Platinum,
+    HeartGoldSoulSilver,
+    BlackWhite,
+    Black2White2,
+    XY,
+    OmegaRubyAlphaSapphire,
+}
+
+impl Edition {
+    pub const ALL: [Edition; 14] = [
+        Edition::RedBlue,
+        Edition::Yellow,
+        Edition::GoldSilver,
+        Edition::Crystal,
+        Edition::RubySapphire,
+        Edition::Emerald,
+        Edition::FireRedLeafGreen,
+        Edition::DiamondPearl,
+        Edition::Platinum,
+        Edition::HeartGoldSoulSilver,
+        Edition::BlackWhite,
+        Edition::Black2White2,
+        Edition::XY,
+        Edition::OmegaRubyAlphaSapphire,
+    ];
+
+    pub const fn generation(self) -> Generation {
+        use Edition::*;
+        match self {
+            RedBlue | Yellow => Generation::Gen1,
+            GoldSilver | Crystal => Generation::Gen2,
+            RubySapphire | Emerald | FireRedLeafGreen => Generation::Gen3,
+            DiamondPearl | Platinum | HeartGoldSoulSilver => Generation::Gen4,
+            BlackWhite | Black2White2 => Generation::Gen5,
+            XY | OmegaRubyAlphaSapphire => Generation::Gen6,
+        }
+    }
+
+    /// Profile identifier used in `monforge.toml`, e.g. `gen6-oras`.
+    pub const fn profile_id(self) -> &'static str {
+        use Edition::*;
+        match self {
+            RedBlue => "gen1-rb",
+            Yellow => "gen1-y",
+            GoldSilver => "gen2-gs",
+            Crystal => "gen2-c",
+            RubySapphire => "gen3-rs",
+            Emerald => "gen3-e",
+            FireRedLeafGreen => "gen3-frlg",
+            DiamondPearl => "gen4-dp",
+            Platinum => "gen4-pt",
+            HeartGoldSoulSilver => "gen4-hgss",
+            BlackWhite => "gen5-bw",
+            Black2White2 => "gen5-b2w2",
+            XY => "gen6-xy",
+            OmegaRubyAlphaSapphire => "gen6-oras",
+        }
+    }
+}
+
+impl fmt::Display for Edition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.profile_id())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("unknown rule profile `{0}`")]
+pub struct UnknownProfile(pub String);
+
+impl FromStr for Edition {
+    type Err = UnknownProfile;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Edition::ALL
+            .into_iter()
+            .find(|e| e.profile_id() == s)
+            .ok_or_else(|| UnknownProfile(s.to_owned()))
+    }
+}
+
+/// Compatibility modes (concept §7.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Compatibility {
+    /// Documented rules of the reference edition.
+    #[default]
+    EditionAccurate,
+    /// Additionally enables selected, explicitly tested quirks.
+    HistoricExtended,
+    /// Deliberate fixes and comfort features.
+    Modernized,
+    /// Individually assembled rules.
+    Custom,
+}
+
+/// How stats are computed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StatSystem {
+    /// DVs (0–15) and stat experience (gen 1–2).
+    DvStatExp,
+    /// IVs (0–31), EVs (0–252) and natures (gen 3+).
+    IvEvNature,
+}
+
+/// The fully resolved rule set used by the simulation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleProfile {
+    pub edition: Edition,
+    pub compatibility: Compatibility,
+    /// Version of the rule implementation, stored in saves (concept §13.1).
+    pub rules_version: u32,
+}
+
+/// Current version of the rule implementation.
+pub const RULES_VERSION: u32 = 1;
+
+impl RuleProfile {
+    pub fn new(edition: Edition, compatibility: Compatibility) -> Self {
+        Self {
+            edition,
+            compatibility,
+            rules_version: RULES_VERSION,
+        }
+    }
+
+    pub fn generation(&self) -> Generation {
+        self.edition.generation()
+    }
+
+    pub fn gen_no(&self) -> u8 {
+        self.generation().number()
+    }
+
+    pub fn stat_system(&self) -> StatSystem {
+        if self.gen_no() <= 2 {
+            StatSystem::DvStatExp
+        } else {
+            StatSystem::IvEvNature
+        }
+    }
+
+    /// Whether a type exists in this profile.
+    pub fn has_type(&self, ty: Type) -> bool {
+        match ty {
+            Type::Dark | Type::Steel => self.gen_no() >= 2,
+            Type::Fairy => self.gen_no() >= 6,
+            _ => true,
+        }
+    }
+
+    /// Physical/special split per move from gen 4; per type before.
+    pub fn split_by_move(&self) -> bool {
+        self.gen_no() >= 4
+    }
+
+    pub fn has_abilities(&self) -> bool {
+        self.gen_no() >= 3
+    }
+
+    pub fn has_held_items(&self) -> bool {
+        self.gen_no() >= 2
+    }
+
+    pub fn has_breeding(&self) -> bool {
+        self.gen_no() >= 2
+    }
+
+    pub fn has_contests(&self) -> bool {
+        use Edition::*;
+        matches!(
+            self.edition,
+            RubySapphire | Emerald | DiamondPearl | Platinum | OmegaRubyAlphaSapphire
+        )
+    }
+
+    pub fn has_secret_bases(&self) -> bool {
+        use Edition::*;
+        matches!(
+            self.edition,
+            RubySapphire | Emerald | OmegaRubyAlphaSapphire
+        )
+    }
+
+    pub fn has_mega_evolution(&self) -> bool {
+        self.gen_no() >= 6
+    }
+
+    pub fn has_primal_reversion(&self) -> bool {
+        self.edition == Edition::OmegaRubyAlphaSapphire
+    }
+
+    pub fn has_double_battles(&self) -> bool {
+        self.gen_no() >= 3
+    }
+
+    pub fn has_triple_and_rotation_battles(&self) -> bool {
+        self.gen_no() >= 5
+    }
+
+    pub fn has_horde_encounters(&self) -> bool {
+        self.gen_no() >= 6
+    }
+
+    pub fn has_sky_and_inverse_battles(&self) -> bool {
+        self.edition == Edition::XY
+    }
+
+    /// Critical-hit damage multiplier as `(num, den)`.
+    pub fn crit_multiplier(&self) -> (u32, u32) {
+        if self.gen_no() >= 6 { (3, 2) } else { (2, 1) }
+    }
+
+    /// Critical-hit chance for a crit stage (gen 2+) as `(num, den)`.
+    pub fn crit_chance(&self, stage: u8) -> (u32, u32) {
+        let table: &[(u32, u32)] = if self.gen_no() >= 6 {
+            &[(1, 16), (1, 8), (1, 2), (1, 1)]
+        } else {
+            &[(1, 16), (1, 8), (1, 4), (1, 3), (1, 2)]
+        };
+        table[usize::from(stage).min(table.len() - 1)]
+    }
+
+    /// Fraction of max HP lost to burn and regular poison per turn.
+    pub fn residual_denominator(&self) -> u32 {
+        if self.gen_no() == 1 { 16 } else { 8 }
+    }
+
+    /// Percent chance per turn to thaw out.
+    pub fn thaw_percent(&self) -> u32 {
+        match self.gen_no() {
+            1 => 0,
+            2 => 10,
+            _ => 20,
+        }
+    }
+
+    /// Range of sleep turns (inclusive).
+    pub fn sleep_turns(&self) -> (u32, u32) {
+        match self.gen_no() {
+            1 => (1, 7),
+            2 => (1, 6),
+            3 | 4 => (2, 5),
+            _ => (1, 3),
+        }
+    }
+
+    /// Electric types are immune to paralysis from gen 6.
+    pub fn electric_paralysis_immunity(&self) -> bool {
+        self.gen_no() >= 6
+    }
+
+    /// Damage random roll range (inclusive) and its divisor.
+    pub fn damage_roll(&self) -> (u32, u32, u32) {
+        if self.gen_no() <= 2 {
+            (217, 255, 255)
+        } else {
+            (85, 100, 100)
+        }
+    }
+
+    /// Shiny chance as `(num, den)` for random generation (gen 3+).
+    pub fn shiny_chance(&self) -> (u32, u32) {
+        if self.gen_no() >= 6 {
+            (1, 4096)
+        } else {
+            (1, 8192)
+        }
+    }
+
+    pub fn max_iv(&self) -> u16 {
+        if self.gen_no() <= 2 { 15 } else { 31 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profile_ids_roundtrip() {
+        for e in Edition::ALL {
+            assert_eq!(e.profile_id().parse::<Edition>().unwrap(), e);
+        }
+        assert!("gen7-sm".parse::<Edition>().is_err());
+    }
+
+    #[test]
+    fn feature_availability() {
+        let rb = RuleProfile::new(Edition::RedBlue, Compatibility::EditionAccurate);
+        let oras = RuleProfile::new(Edition::OmegaRubyAlphaSapphire, Compatibility::Modernized);
+        assert!(!rb.has_type(Type::Dark));
+        assert!(!rb.has_breeding());
+        assert!(oras.has_type(Type::Fairy));
+        assert!(oras.has_primal_reversion());
+        assert!(oras.has_contests());
+        assert!(!RuleProfile::new(Edition::XY, Compatibility::EditionAccurate).has_contests());
+    }
+}

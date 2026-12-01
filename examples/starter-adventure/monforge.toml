@@ -1,0 +1,29 @@
+# Starter Adventure – MonForge example project with original demo content.
+
+[game]
+id = "org.monforge.starteradventure"
+title = "Starter Adventure"
+
+[rules]
+profile = "gen6-xy"
+compatibility = "modernized"
+
+[presentation]
+profile = "advanced-pixel"
+logical_resolution = [384, 216]
+
+[platforms]
+enabled = ["windows", "macos", "linux", "android", "ios"]
+
+[features]
+breeding = true
+held_items = true
+abilities = true
+online_trade = true
+
+[mobile]
+orientation = "landscape"
+touch_controls = true
+
+[content]
+dir = "content"

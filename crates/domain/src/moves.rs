@@ -1,0 +1,107 @@
+use crate::{BattleStat, ContentId, NonVolatileStatus, Type};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoveCategory {
+    Physical,
+    Special,
+    Status,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoveTarget {
+    /// The selected opponent.
+    Opponent,
+    /// The user itself.
+    User,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatChange {
+    pub stat: BattleStat,
+    pub stages: i8,
+    /// Applies to the user instead of the target.
+    #[serde(default)]
+    pub to_user: bool,
+    /// Chance in percent; 100 = guaranteed.
+    #[serde(default = "hundred")]
+    pub chance: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatusChance {
+    pub status: NonVolatileStatus,
+    #[serde(default = "hundred")]
+    pub chance: u8,
+}
+
+const fn hundred() -> u8 {
+    100
+}
+
+/// Reusable effect building blocks (concept §8.4). Special mechanics are
+/// implemented by dedicated handlers in the battle crate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MoveEffect {
+    StatChange(StatChange),
+    Status(StatusChance),
+    /// Heal the user by `numerator/denominator` of the damage dealt.
+    Drain {
+        numerator: u8,
+        denominator: u8,
+    },
+    /// User takes `numerator/denominator` of the damage dealt.
+    Recoil {
+        numerator: u8,
+        denominator: u8,
+    },
+    /// Heal the user by `numerator/denominator` of its maximum HP.
+    Heal {
+        numerator: u8,
+        denominator: u8,
+    },
+    /// Hits between `min` and `max` times.
+    MultiHit {
+        min: u8,
+        max: u8,
+    },
+    /// Increased critical-hit stage.
+    HighCrit,
+    /// Flinches the target with the given chance in percent.
+    Flinch {
+        chance: u8,
+    },
+}
+
+/// A move definition (content).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MoveDef {
+    pub id: ContentId,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: Type,
+    pub category: MoveCategory,
+    /// Base power; 0 for status moves.
+    #[serde(default)]
+    pub power: u16,
+    /// Accuracy in percent; `None` never misses.
+    #[serde(default)]
+    pub accuracy: Option<u8>,
+    pub pp: u8,
+    #[serde(default)]
+    pub priority: i8,
+    #[serde(default = "default_target")]
+    pub target: MoveTarget,
+    #[serde(default)]
+    pub makes_contact: bool,
+    #[serde(default)]
+    pub effects: Vec<MoveEffect>,
+}
+
+const fn default_target() -> MoveTarget {
+    MoveTarget::Opponent
+}

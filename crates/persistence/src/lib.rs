@@ -1,0 +1,311 @@
+//! # MonForge Persistence
+//!
+//! Save games are versioned domain data, not runtime memory dumps
+//! (concept §13).
+//!
+//! On disk a save is a JSON envelope:
+//!
+//! ```json
+//! { "format": "monforge-save", "schema_version": 1,
+//!   "checksum": "<fnv1a-64 of payload>", "payload": { … } }
+//! ```
+//!
+//! Writing goes to a temporary file which is flushed and synced, the
+//! previous save is kept as `.bak`, and the temporary file is then renamed
+//! over the target. Loading verifies the checksum, migrates old schema
+//! versions and falls back to the backup when the primary file is damaged.
+
+use monforge_battle::Battle;
+use monforge_domain::{ContentId, Creature};
+use monforge_rules::{Rng, RuleProfile};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub const FORMAT: &str = "monforge-save";
+pub const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerState {
+    pub name: String,
+    pub trainer_id: u32,
+    pub money: u32,
+    pub map: Option<ContentId>,
+    pub position: (i32, i32),
+}
+
+/// The complete persisted game state (concept §13.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveGame {
+    pub rules: RuleProfile,
+    pub content_version: String,
+    pub player: PlayerState,
+    pub party: Vec<Creature>,
+    pub boxes: Vec<Vec<Creature>>,
+    pub inventory: BTreeMap<ContentId, u16>,
+    pub flags: BTreeSet<String>,
+    pub variables: BTreeMap<String, i64>,
+    pub rng: Rng,
+    /// An offline battle in progress, resumable exactly.
+    pub active_battle: Option<Battle>,
+    /// Pending network transaction references (trades etc.).
+    pub pending_transactions: Vec<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error("i/o error on `{path}`: {source}")]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("not a MonForge save file")]
+    WrongFormat,
+    #[error("save file is corrupted (checksum mismatch)")]
+    Corrupted,
+    #[error("save schema version {0} is newer than supported ({SCHEMA_VERSION})")]
+    TooNew(u32),
+    #[error("no migration from schema version {0}")]
+    NoMigration(u32),
+    #[error("invalid save data: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("primary save failed ({primary}); backup failed too ({backup})")]
+    BothFailed {
+        primary: Box<SaveError>,
+        backup: Box<SaveError>,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+struct Envelope {
+    format: String,
+    schema_version: u32,
+    checksum: String,
+    payload: Value,
+}
+
+/// 64-bit FNV-1a, used for integrity (not security) checks.
+pub fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// A migration upgrades a payload from `from` to `from + 1`.
+pub struct Migration {
+    pub from: u32,
+    pub apply: fn(Value) -> Result<Value, SaveError>,
+}
+
+/// Registered migrations. Schema 1 is the first public schema.
+pub const MIGRATIONS: &[Migration] = &[];
+
+pub fn migrate(
+    mut payload: Value,
+    mut version: u32,
+    migrations: &[Migration],
+) -> Result<Value, SaveError> {
+    if version > SCHEMA_VERSION {
+        return Err(SaveError::TooNew(version));
+    }
+    while version < SCHEMA_VERSION {
+        let m = migrations
+            .iter()
+            .find(|m| m.from == version)
+            .ok_or(SaveError::NoMigration(version))?;
+        payload = (m.apply)(payload)?;
+        version += 1;
+    }
+    Ok(payload)
+}
+
+fn io(path: &Path) -> impl FnOnce(std::io::Error) -> SaveError + '_ {
+    move |source| SaveError::Io {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
+pub fn backup_path(path: &Path) -> PathBuf {
+    let mut p = path.as_os_str().to_owned();
+    p.push(".bak");
+    PathBuf::from(p)
+}
+
+fn tmp_path(path: &Path) -> PathBuf {
+    let mut p = path.as_os_str().to_owned();
+    p.push(".tmp");
+    PathBuf::from(p)
+}
+
+/// Serialises a save into its on-disk envelope.
+pub fn encode(save: &SaveGame) -> Result<Vec<u8>, SaveError> {
+    let payload = serde_json::to_value(save)?;
+    let canonical = serde_json::to_vec(&payload)?;
+    let env = Envelope {
+        format: FORMAT.into(),
+        schema_version: SCHEMA_VERSION,
+        checksum: format!("{:016x}", fnv1a64(&canonical)),
+        payload,
+    };
+    Ok(serde_json::to_vec_pretty(&env)?)
+}
+
+/// Parses, verifies and migrates an on-disk envelope.
+pub fn decode(bytes: &[u8]) -> Result<SaveGame, SaveError> {
+    decode_with(bytes, MIGRATIONS)
+}
+
+pub fn decode_with(bytes: &[u8], migrations: &[Migration]) -> Result<SaveGame, SaveError> {
+    let env: Envelope = serde_json::from_slice(bytes).map_err(|_| SaveError::Corrupted)?;
+    if env.format != FORMAT {
+        return Err(SaveError::WrongFormat);
+    }
+    let canonical = serde_json::to_vec(&env.payload)?;
+    if format!("{:016x}", fnv1a64(&canonical)) != env.checksum {
+        return Err(SaveError::Corrupted);
+    }
+    let payload = migrate(env.payload, env.schema_version, migrations)?;
+    Ok(serde_json::from_value(payload)?)
+}
+
+/// Writes a save atomically, keeping the previous save as backup.
+pub fn write(path: &Path, save: &SaveGame) -> Result<(), SaveError> {
+    let bytes = encode(save)?;
+    let tmp = tmp_path(path);
+    {
+        let mut f = std::fs::File::create(&tmp).map_err(io(&tmp))?;
+        f.write_all(&bytes).map_err(io(&tmp))?;
+        f.sync_all().map_err(io(&tmp))?;
+    }
+    // Only keep a backup of a save that is itself valid.
+    if path.exists() && std::fs::read(path).ok().is_some_and(|b| decode(&b).is_ok()) {
+        let bak = backup_path(path);
+        std::fs::copy(path, &bak).map_err(io(&bak))?;
+    }
+    std::fs::rename(&tmp, path).map_err(io(path))?;
+    Ok(())
+}
+
+/// Loads a save, falling back to the backup if the primary is damaged.
+pub fn load(path: &Path) -> Result<SaveGame, SaveError> {
+    let primary = std::fs::read(path)
+        .map_err(io(path))
+        .and_then(|b| decode(&b));
+    match primary {
+        Ok(save) => Ok(save),
+        Err(primary) => {
+            let bak = backup_path(path);
+            std::fs::read(&bak)
+                .map_err(io(&bak))
+                .and_then(|b| decode(&b))
+                .map_err(|backup| SaveError::BothFailed {
+                    primary: Box::new(primary),
+                    backup: Box::new(backup),
+                })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use monforge_rules::{Compatibility, Edition};
+
+    fn sample() -> SaveGame {
+        SaveGame {
+            rules: RuleProfile::new(Edition::XY, Compatibility::Modernized),
+            content_version: "0.1.0".into(),
+            player: PlayerState {
+                name: "Player".into(),
+                trainer_id: 12345,
+                money: 3000,
+                map: None,
+                position: (4, 7),
+            },
+            party: vec![],
+            boxes: vec![vec![]; 2],
+            inventory: BTreeMap::from([(ContentId::new("demo:potion").unwrap(), 3)]),
+            flags: BTreeSet::from(["starter_received".to_string()]),
+            variables: BTreeMap::new(),
+            rng: Rng::from_seed(1),
+            active_battle: None,
+            pending_transactions: vec![],
+        }
+    }
+
+    fn tempdir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("monforge-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn roundtrip() {
+        let s = sample();
+        assert_eq!(decode(&encode(&s).unwrap()).unwrap(), s);
+    }
+
+    #[test]
+    fn tampering_is_detected() {
+        let bytes = encode(&sample()).unwrap();
+        let text = String::from_utf8(bytes).unwrap().replace("3000", "999999");
+        assert!(matches!(decode(text.as_bytes()), Err(SaveError::Corrupted)));
+    }
+
+    #[test]
+    fn falls_back_to_backup() {
+        let dir = tempdir("backup");
+        let path = dir.join("slot1.sav");
+        let mut s = sample();
+        write(&path, &s).unwrap();
+        s.player.money = 10;
+        write(&path, &s).unwrap();
+        // Damage the primary file.
+        std::fs::write(&path, b"{ truncated").unwrap();
+        let loaded = load(&path).unwrap();
+        assert_eq!(loaded.player.money, 3000);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn future_versions_are_rejected() {
+        assert!(matches!(
+            migrate(Value::Null, SCHEMA_VERSION + 1, MIGRATIONS),
+            Err(SaveError::TooNew(_))
+        ));
+    }
+
+    #[test]
+    fn migrations_are_applied_in_order() {
+        fn v0_to_v1(mut v: Value) -> Result<Value, SaveError> {
+            // Hypothetical v0 stored money at the top level.
+            let money = v
+                .as_object_mut()
+                .and_then(|o| o.remove("money"))
+                .unwrap_or(Value::from(0));
+            v["player"]["money"] = money;
+            Ok(v)
+        }
+        let migrations = [Migration {
+            from: 0,
+            apply: v0_to_v1,
+        }];
+        let mut v1 = serde_json::to_value(sample()).unwrap();
+        v1["player"].as_object_mut().unwrap().remove("money");
+        v1["money"] = Value::from(77);
+        let migrated = migrate(v1, 0, &migrations).unwrap();
+        let save: SaveGame = serde_json::from_value(migrated).unwrap();
+        assert_eq!(save.player.money, 77);
+        assert!(matches!(
+            migrate(Value::Null, 0, MIGRATIONS),
+            Err(SaveError::NoMigration(0))
+        ));
+    }
+}

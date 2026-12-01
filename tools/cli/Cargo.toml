@@ -1,0 +1,23 @@
+[package]
+name = "monforge-cli"
+description = "MonForge command line: project scaffolding, validation and headless simulation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "monforge"
+path = "src/main.rs"
+
+[dependencies]
+monforge-domain.workspace = true
+monforge-rules.workspace = true
+monforge-battle.workspace = true
+monforge-content.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
