@@ -8,15 +8,21 @@
 //!
 //! This crate contains no rendering, platform, or I/O code.
 
+mod ability;
 mod creature;
+mod field;
 mod id;
+mod item;
 mod moves;
 mod species;
 mod stats;
 mod types;
 
+pub use ability::{AbilityDef, AbilityEffect};
 pub use creature::{Creature, CreatureIdentity, Gender, MoveSlot, NonVolatileStatus, Origin};
+pub use field::Weather;
 pub use id::{ContentId, ContentIdError};
+pub use item::{HeldEffect, ItemCategory, ItemDef, UseEffect};
 pub use moves::{MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance};
 pub use species::{GrowthRate, SpeciesDef};
 pub use stats::{BattleStat, Nature, Stat, StatBlock};
@@ -27,4 +33,10 @@ pub use types::Type;
 pub trait Dex {
     fn species(&self, id: &ContentId) -> Option<&SpeciesDef>;
     fn move_def(&self, id: &ContentId) -> Option<&MoveDef>;
+    fn ability(&self, _id: &ContentId) -> Option<&AbilityDef> {
+        None
+    }
+    fn item(&self, _id: &ContentId) -> Option<&ItemDef> {
+        None
+    }
 }

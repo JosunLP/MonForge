@@ -1,5 +1,8 @@
 use crate::Diagnostic;
-use monforge_domain::{ContentId, Dex, MoveCategory, MoveDef, MoveEffect, MoveTarget, SpeciesDef};
+use monforge_domain::{
+    AbilityDef, AbilityEffect, ContentId, Dex, HeldEffect, ItemDef, MoveCategory, MoveDef,
+    MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
+};
 use monforge_rules::RuleProfile;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
@@ -26,11 +29,13 @@ pub enum PackError {
     Duplicate(ContentId),
 }
 
-/// Species and move definitions of a project.
+/// Species, move, ability and item definitions of a project.
 #[derive(Debug, Clone, Default)]
 pub struct ContentPack {
     pub species: BTreeMap<ContentId, SpeciesDef>,
     pub moves: BTreeMap<ContentId, MoveDef>,
+    pub abilities: BTreeMap<ContentId, AbilityDef>,
+    pub items: BTreeMap<ContentId, ItemDef>,
 }
 
 impl Dex for ContentPack {
@@ -40,7 +45,16 @@ impl Dex for ContentPack {
     fn move_def(&self, id: &ContentId) -> Option<&MoveDef> {
         self.moves.get(id)
     }
+    fn ability(&self, id: &ContentId) -> Option<&AbilityDef> {
+        self.abilities.get(id)
+    }
+    fn item(&self, id: &ContentId) -> Option<&ItemDef> {
+        self.items.get(id)
+    }
 }
+
+/// File names of a content directory.
+pub const CONTENT_FILES: [&str; 4] = ["moves.json", "abilities.json", "items.json", "species.json"];
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<Vec<T>>, PackError> {
     if !path.exists() {
@@ -66,16 +80,72 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<Vec<T>>, PackErr
 }
 
 impl ContentPack {
-    /// Loads `species.json` and `moves.json` from a content directory.
+    /// Loads the [`CONTENT_FILES`] of a content directory. Missing files
+    /// are treated as empty.
     pub fn load_dir(dir: &Path) -> Result<Self, PackError> {
         let mut pack = ContentPack::default();
         for m in read_json::<MoveDef>(&dir.join("moves.json"))?.unwrap_or_default() {
             pack.add_move(m)?;
         }
+        for a in read_json::<AbilityDef>(&dir.join("abilities.json"))?.unwrap_or_default() {
+            pack.add_ability(a)?;
+        }
+        for i in read_json::<ItemDef>(&dir.join("items.json"))?.unwrap_or_default() {
+            pack.add_item(i)?;
+        }
         for s in read_json::<SpeciesDef>(&dir.join("species.json"))?.unwrap_or_default() {
             pack.add_species(s)?;
         }
         Ok(pack)
+    }
+
+    /// Builds a pack from in-memory JSON documents, e.g. content embedded
+    /// into a mobile build. Each argument may be empty.
+    pub fn from_json(
+        moves: &str,
+        abilities: &str,
+        items: &str,
+        species: &str,
+    ) -> Result<Self, PackError> {
+        fn parse<T: DeserializeOwned>(name: &str, text: &str) -> Result<Vec<T>, PackError> {
+            if text.trim().is_empty() {
+                return Ok(Vec::new());
+            }
+            serde_json::from_str(text).map_err(|source| PackError::Json {
+                path: name.into(),
+                source,
+            })
+        }
+        let mut pack = ContentPack::default();
+        for m in parse::<MoveDef>("moves.json", moves)? {
+            pack.add_move(m)?;
+        }
+        for a in parse::<AbilityDef>("abilities.json", abilities)? {
+            pack.add_ability(a)?;
+        }
+        for i in parse::<ItemDef>("items.json", items)? {
+            pack.add_item(i)?;
+        }
+        for s in parse::<SpeciesDef>("species.json", species)? {
+            pack.add_species(s)?;
+        }
+        Ok(pack)
+    }
+
+    pub fn add_ability(&mut self, a: AbilityDef) -> Result<(), PackError> {
+        if self.abilities.contains_key(&a.id) {
+            return Err(PackError::Duplicate(a.id));
+        }
+        self.abilities.insert(a.id.clone(), a);
+        Ok(())
+    }
+
+    pub fn add_item(&mut self, i: ItemDef) -> Result<(), PackError> {
+        if self.items.contains_key(&i.id) {
+            return Err(PackError::Duplicate(i.id));
+        }
+        self.items.insert(i.id.clone(), i);
+        Ok(())
     }
 
     pub fn add_move(&mut self, m: MoveDef) -> Result<(), PackError> {
@@ -162,7 +232,137 @@ impl ContentPack {
             }
         }
 
+        let weather_ok = |w: Weather| match w {
+            Weather::Hail => profile.gen_no() >= 3,
+            _ => profile.gen_no() >= 2,
+        };
+        for m in self.moves.values() {
+            for e in &m.effects {
+                if let MoveEffect::SetWeather { weather } = e
+                    && !weather_ok(*weather)
+                {
+                    err(
+                        &m.id,
+                        format!(
+                            "weather {weather:?} does not exist in profile {}",
+                            profile.edition
+                        ),
+                    );
+                }
+            }
+        }
+
+        if !self.abilities.is_empty() && !profile.has_abilities() {
+            out.push(Diagnostic {
+                location: "abilities.json".into(),
+                message: format!(
+                    "profile {} has no abilities; they will be ignored in battle",
+                    profile.edition
+                ),
+            });
+        }
+        let mut err = |loc: &ContentId, msg: String| {
+            out.push(Diagnostic {
+                location: loc.to_string(),
+                message: msg,
+            })
+        };
+        for a in self.abilities.values() {
+            if a.effects.is_empty() {
+                err(&a.id, "an ability needs at least one effect".into());
+            }
+            for e in &a.effects {
+                match e {
+                    AbilityEffect::TypeImmunity {
+                        heal_denominator: Some(0),
+                        ..
+                    } => err(&a.id, "heal_denominator must not be 0".into()),
+                    AbilityEffect::ContactStatus { chance, .. }
+                        if *chance == 0 || *chance > 100 =>
+                    {
+                        err(&a.id, format!("chance {chance} must be within 1..=100"))
+                    }
+                    AbilityEffect::EntryStatChange { stages, .. }
+                        if *stages == 0 || stages.abs() > 6 =>
+                    {
+                        err(&a.id, format!("stat change of {stages} stages is invalid"))
+                    }
+                    AbilityEffect::EntryWeather { weather }
+                    | AbilityEffect::WeatherSpeed { weather }
+                        if !weather_ok(*weather) =>
+                    {
+                        err(
+                            &a.id,
+                            format!(
+                                "weather {weather:?} does not exist in profile {}",
+                                profile.edition
+                            ),
+                        )
+                    }
+                    AbilityEffect::TypeImmunity { ty, .. } | AbilityEffect::PinchBoost { ty }
+                        if !profile.has_type(*ty) =>
+                    {
+                        err(
+                            &a.id,
+                            format!("type {ty:?} does not exist in profile {}", profile.edition),
+                        )
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        for i in self.items.values() {
+            if i.usable_in_battle && i.use_effect.is_none() {
+                err(&i.id, "usable_in_battle requires a use_effect".into());
+            }
+            match &i.use_effect {
+                Some(UseEffect::Revive { denominator: 0 }) => {
+                    err(&i.id, "revive denominator must not be 0".into())
+                }
+                Some(UseEffect::HealHp { amount: Some(0) }) => {
+                    err(&i.id, "heal amount must be above 0".into())
+                }
+                Some(UseEffect::Ball { modifier: Some(0) }) => {
+                    err(&i.id, "ball modifier must be above 0".into())
+                }
+                _ => {}
+            }
+            if !i.held.is_empty() && !profile.has_held_items() {
+                err(
+                    &i.id,
+                    format!("profile {} has no held items", profile.edition),
+                );
+            }
+            for h in &i.held {
+                match h {
+                    HeldEffect::Leftovers { denominator: 0 }
+                    | HeldEffect::PinchHeal {
+                        denominator: Some(0),
+                        ..
+                    } => err(&i.id, "denominator must not be 0".into()),
+                    HeldEffect::PinchHeal {
+                        amount: None,
+                        denominator: None,
+                    } => err(&i.id, "pinch_heal needs an amount or a denominator".into()),
+                    HeldEffect::TypeBoost { ty, .. } if !profile.has_type(*ty) => err(
+                        &i.id,
+                        format!("type {ty:?} does not exist in profile {}", profile.edition),
+                    ),
+                    _ => {}
+                }
+            }
+        }
+
         for s in self.species.values() {
+            for a in &s.abilities {
+                if !self.abilities.contains_key(a) {
+                    err(&s.id, format!("references unknown ability `{a}`"));
+                }
+            }
+            if s.abilities.len() > 2 {
+                err(&s.id, "a species has at most two regular abilities".into());
+            }
             if s.types.is_empty() || s.types.len() > 2 {
                 err(&s.id, "a species needs one or two types".into());
             }

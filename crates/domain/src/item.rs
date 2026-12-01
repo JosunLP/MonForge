@@ -1,0 +1,95 @@
+use crate::{BattleStat, ContentId, NonVolatileStatus, Type};
+use serde::{Deserialize, Serialize};
+
+/// Bag pocket / item category (concept §8.12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemCategory {
+    Medicine,
+    Ball,
+    Battle,
+    Held,
+    Berry,
+    Key,
+    Other,
+}
+
+/// Effects of using an item from the bag.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum UseEffect {
+    /// Restores a fixed amount of HP; `None` restores fully.
+    HealHp {
+        #[serde(default)]
+        amount: Option<u16>,
+    },
+    /// Cures a status; `None` cures every status.
+    CureStatus {
+        #[serde(default)]
+        status: Option<NonVolatileStatus>,
+    },
+    /// Revives a fainted creature with `1/denominator` of its HP.
+    Revive { denominator: u8 },
+    /// Restores PP of every move.
+    RestorePp { amount: u8 },
+    /// Raises a stat stage of the active creature (battle only).
+    StatBoost { stat: BattleStat, stages: i8 },
+    /// A capture device. `modifier` in 4096ths (4096 = 1×); `None` always
+    /// catches.
+    Ball {
+        #[serde(default)]
+        modifier: Option<u32>,
+    },
+}
+
+/// Trigger thresholds for consumable held items.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HeldEffect {
+    /// Boosts moves of a type by `percent`.
+    TypeBoost {
+        #[serde(rename = "type")]
+        ty: Type,
+        percent: u8,
+    },
+    /// Heals `1/denominator` of max HP at the end of every turn.
+    Leftovers { denominator: u8 },
+    /// Consumed when HP falls to ≤ 1/2: heals a fixed amount or, with
+    /// `denominator`, a fraction of max HP.
+    PinchHeal {
+        #[serde(default)]
+        amount: Option<u16>,
+        #[serde(default)]
+        denominator: Option<u8>,
+    },
+    /// Consumed to cure a status; `None` cures every status.
+    StatusBerry {
+        #[serde(default)]
+        status: Option<NonVolatileStatus>,
+    },
+    /// 1.5× to the stat, but locks the holder into its first move.
+    Choice { stat: BattleStat },
+    /// 1.3× damage, user loses 1/10 max HP per damaging hit.
+    LifeOrb,
+    /// Survives a hit from full HP with 1 HP; consumed.
+    FocusSash,
+    /// Raises the critical-hit stage by one.
+    ScopeLens,
+}
+
+/// An item definition (content).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemDef {
+    pub id: ContentId,
+    pub name: String,
+    pub category: ItemCategory,
+    #[serde(default)]
+    pub price: u32,
+    #[serde(default)]
+    pub usable_in_battle: bool,
+    #[serde(default)]
+    pub use_effect: Option<UseEffect>,
+    #[serde(default)]
+    pub held: Vec<HeldEffect>,
+}

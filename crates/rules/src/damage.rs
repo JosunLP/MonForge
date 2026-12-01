@@ -26,6 +26,8 @@ pub struct DamageInput {
     /// Defending stat after stages.
     pub defense: u32,
     pub stab: bool,
+    /// STAB is 2× instead of 1.5× (generation 4+ ability).
+    pub adaptability: bool,
     pub effectiveness: Effectiveness,
     pub critical: bool,
     /// Attacker is burned and the move is physical.
@@ -35,6 +37,9 @@ pub struct DamageInput {
     pub weather: WeatherModifier,
     /// Random roll within [`RuleProfile::damage_roll`].
     pub roll: u32,
+    /// Remaining multiplier from items and abilities in 4096ths
+    /// (4096 = 1×), applied last.
+    pub final_modifier: u32,
 }
 
 /// Multiplies by `m/4096` and rounds half down.
@@ -93,7 +98,7 @@ fn gen12(profile: &RuleProfile, i: &DamageInput) -> u32 {
     if d > 1 {
         d = d * i.roll / 255;
     }
-    d
+    d * i.final_modifier / 4096
 }
 
 fn gen34(profile: &RuleProfile, i: &DamageInput) -> u32 {
@@ -120,9 +125,9 @@ fn gen34(profile: &RuleProfile, i: &DamageInput) -> u32 {
     }
     d = d * i.roll / 100;
     if i.stab {
-        d = d * 3 / 2;
+        d = if i.adaptability { d * 2 } else { d * 3 / 2 };
     }
-    i.effectiveness.apply(d)
+    i.effectiveness.apply(d) * i.final_modifier / 4096
 }
 
 fn gen56(profile: &RuleProfile, i: &DamageInput) -> u32 {
@@ -141,13 +146,13 @@ fn gen56(profile: &RuleProfile, i: &DamageInput) -> u32 {
     }
     d = d * i.roll / 100;
     if i.stab {
-        d = poke_round(d, 6144);
+        d = poke_round(d, if i.adaptability { 8192 } else { 6144 });
     }
     d = i.effectiveness.apply(d);
     if i.burned_physical {
         d = poke_round(d, 2048);
     }
-    d
+    poke_round(d, i.final_modifier)
 }
 
 #[cfg(test)]
@@ -162,12 +167,14 @@ mod tests {
             attack: 120,
             defense: 100,
             stab: true,
+            adaptability: false,
             effectiveness: Effectiveness(8),
             critical: false,
             burned_physical: false,
             spread: false,
             weather: WeatherModifier::None,
             roll: 100,
+            final_modifier: 4096,
         }
     }
 
@@ -217,6 +224,23 @@ mod tests {
             ..input()
         };
         assert_eq!(calc_damage(&dp, &weak), 1);
+    }
+
+    #[test]
+    fn adaptability_and_final_modifier() {
+        let xy = RuleProfile::new(Edition::XY, Compatibility::EditionAccurate);
+        let adapt = DamageInput {
+            adaptability: true,
+            ..input()
+        };
+        // 44 × 2 (adaptability) × 2 (super effective) = 176
+        assert_eq!(calc_damage(&xy, &adapt), 176);
+        let orb = DamageInput {
+            final_modifier: 5324,
+            ..input()
+        };
+        // pokeRound(132 × 5324/4096) = pokeRound(171.57) = 172
+        assert_eq!(calc_damage(&xy, &orb), 172);
     }
 
     #[test]

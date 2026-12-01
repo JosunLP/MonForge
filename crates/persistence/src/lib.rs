@@ -25,7 +25,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const FORMAT: &str = "monforge-save";
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerState {
@@ -103,7 +103,23 @@ pub struct Migration {
 }
 
 /// Registered migrations. Schema 1 is the first public schema.
-pub const MIGRATIONS: &[Migration] = &[];
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    from: 1,
+    apply: v1_to_v2,
+}];
+
+/// Schema 2 (rules version 2) stores battles by field position to support
+/// double battles. A battle saved under rules version 1 cannot be resumed
+/// bit-exactly, so it is abandoned; party, bag and progress are kept as
+/// they were when the battle started.
+fn v1_to_v2(mut v: Value) -> Result<Value, SaveError> {
+    let obj = v.as_object_mut().ok_or(SaveError::Corrupted)?;
+    obj.insert("active_battle".into(), Value::Null);
+    if let Some(rules) = obj.get_mut("rules").and_then(Value::as_object_mut) {
+        rules.insert("rules_version".into(), Value::from(2));
+    }
+    Ok(v)
+}
 
 pub fn migrate(
     mut payload: Value,
@@ -293,10 +309,16 @@ mod tests {
             v["player"]["money"] = money;
             Ok(v)
         }
-        let migrations = [Migration {
-            from: 0,
-            apply: v0_to_v1,
-        }];
+        let migrations = [
+            Migration {
+                from: 0,
+                apply: v0_to_v1,
+            },
+            Migration {
+                from: 1,
+                apply: v1_to_v2,
+            },
+        ];
         let mut v1 = serde_json::to_value(sample()).unwrap();
         v1["player"].as_object_mut().unwrap().remove("money");
         v1["money"] = Value::from(77);
@@ -307,5 +329,23 @@ mod tests {
             migrate(Value::Null, 0, MIGRATIONS),
             Err(SaveError::NoMigration(0))
         ));
+    }
+
+    #[test]
+    fn schema_1_saves_drop_their_active_battle() {
+        let mut v1 = serde_json::to_value(sample()).unwrap();
+        v1["active_battle"] = serde_json::json!({ "legacy": "single battle state" });
+        v1["rules"]["rules_version"] = Value::from(1);
+        let canonical = serde_json::to_vec(&v1).unwrap();
+        let env = serde_json::json!({
+            "format": FORMAT,
+            "schema_version": 1,
+            "checksum": format!("{:016x}", fnv1a64(&canonical)),
+            "payload": v1,
+        });
+        let save = decode(&serde_json::to_vec(&env).unwrap()).unwrap();
+        assert_eq!(save.active_battle, None);
+        assert_eq!(save.rules.rules_version, 2);
+        assert_eq!(save.player.money, 3000);
     }
 }

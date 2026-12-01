@@ -1,0 +1,65 @@
+use crate::{BattleStat, ContentId, NonVolatileStatus, Type, Weather};
+use serde::{Deserialize, Serialize};
+
+/// Reusable ability building blocks (concept §8.4). An ability is a list of
+/// these; mechanics that cannot be expressed with them get dedicated
+/// handlers in the battle crate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AbilityEffect {
+    /// Immune to moves of a type; optionally heals `1/heal_denominator`
+    /// of the maximum HP instead (absorb abilities).
+    TypeImmunity {
+        #[serde(rename = "type")]
+        ty: Type,
+        #[serde(default)]
+        heal_denominator: Option<u8>,
+    },
+    /// Moves of `type` get 1.5× power while HP ≤ 1/3 (pinch abilities).
+    PinchBoost {
+        #[serde(rename = "type")]
+        ty: Type,
+    },
+    /// Cannot receive the given status.
+    StatusImmunity { status: NonVolatileStatus },
+    /// Changes a stat stage of every adjacent opponent on switch-in.
+    EntryStatChange { stat: BattleStat, stages: i8 },
+    /// Sets the weather on switch-in.
+    EntryWeather { weather: Weather },
+    /// Attackers making contact may receive a status (`chance` in percent).
+    ContactStatus {
+        status: NonVolatileStatus,
+        chance: u8,
+    },
+    /// Critical hits cannot occur against this creature.
+    CritImmunity,
+    /// Same-type attack bonus is 2× instead of 1.5×.
+    Adaptability,
+    /// Moves with base power ≤ `max_power` get 1.5× power.
+    Technician { max_power: u16 },
+    /// Doubles speed in the given weather.
+    WeatherSpeed { weather: Weather },
+    /// No recoil damage from the user's own moves.
+    RockHead,
+    /// Survives a hit from full HP with 1 HP (generation 5+ behaviour).
+    Sturdy,
+    /// Not damaged by sandstorm or hail.
+    WeatherImmunity,
+}
+
+/// An ability definition (content).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AbilityDef {
+    pub id: ContentId,
+    /// Localisation key for the display name.
+    pub name: String,
+    #[serde(default)]
+    pub effects: Vec<AbilityEffect>,
+}
+
+impl AbilityDef {
+    pub fn has(&self, pred: impl Fn(&AbilityEffect) -> bool) -> bool {
+        self.effects.iter().any(pred)
+    }
+}

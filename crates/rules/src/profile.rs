@@ -147,7 +147,7 @@ pub struct RuleProfile {
 }
 
 /// Current version of the rule implementation.
-pub const RULES_VERSION: u32 = 1;
+pub const RULES_VERSION: u32 = 2;
 
 impl RuleProfile {
     pub fn new(edition: Edition, compatibility: Compatibility) -> Self {

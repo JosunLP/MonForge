@@ -1,0 +1,1020 @@
+//! Doubles, abilities, held/bag items and weather.
+
+use monforge_battle::{
+    Action, ActionError, Battle, BattleError, BattleEvent, BattleFormat, BattleKind, Outcome,
+    Position,
+    ai::{AiPolicy, auto_replace, choose_actions},
+};
+use monforge_domain::*;
+use monforge_rules::{Compatibility, Edition, Rng, RuleProfile, factory::generate};
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct TestDex {
+    species: HashMap<ContentId, SpeciesDef>,
+    moves: HashMap<ContentId, MoveDef>,
+    abilities: HashMap<ContentId, AbilityDef>,
+    items: HashMap<ContentId, ItemDef>,
+}
+
+impl Dex for TestDex {
+    fn species(&self, id: &ContentId) -> Option<&SpeciesDef> {
+        self.species.get(id)
+    }
+    fn move_def(&self, id: &ContentId) -> Option<&MoveDef> {
+        self.moves.get(id)
+    }
+    fn ability(&self, id: &ContentId) -> Option<&AbilityDef> {
+        self.abilities.get(id)
+    }
+    fn item(&self, id: &ContentId) -> Option<&ItemDef> {
+        self.items.get(id)
+    }
+}
+
+fn id(s: &str) -> ContentId {
+    ContentId::new(format!("t:{s}")).unwrap()
+}
+
+const fn p(side: u8, slot: u8) -> Position {
+    Position::new(side, slot)
+}
+
+fn mv(name: &str, ty: Type, cat: MoveCategory, power: u16, target: MoveTarget) -> MoveDef {
+    MoveDef {
+        id: id(name),
+        name: name.into(),
+        ty,
+        category: cat,
+        power,
+        accuracy: None,
+        pp: 30,
+        priority: 0,
+        target,
+        makes_contact: false,
+        effects: Vec::new(),
+    }
+}
+
+fn dex() -> TestDex {
+    use MoveCategory::*;
+    use MoveTarget::*;
+    let mut d = TestDex::default();
+    let moves = vec![
+        MoveDef {
+            makes_contact: true,
+            ..mv("tackle", Type::Normal, Physical, 40, Opponent)
+        },
+        mv("quake", Type::Ground, Physical, 100, AllOthers),
+        mv("surf", Type::Water, Special, 90, AllOpponents),
+        mv("spark", Type::Electric, Special, 60, Opponent),
+        mv("ember", Type::Fire, Special, 40, Opponent),
+        mv("bubble", Type::Water, Special, 40, Opponent),
+        MoveDef {
+            effects: vec![MoveEffect::SetWeather {
+                weather: Weather::Rain,
+            }],
+            ..mv("raindance", Type::Water, Status, 0, Field)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::SetWeather {
+                weather: Weather::Sandstorm,
+            }],
+            ..mv("sandstorm", Type::Rock, Status, 0, Field)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Status(StatusChance {
+                status: NonVolatileStatus::Poison,
+                chance: 100,
+            })],
+            ..mv("poisongas", Type::Poison, Status, 0, Opponent)
+        },
+        mv("smash", Type::Fighting, Physical, 250, Opponent),
+    ];
+    for m in moves {
+        d.moves.insert(m.id.clone(), m);
+    }
+    let abilities = vec![
+        (
+            "intimidate",
+            vec![AbilityEffect::EntryStatChange {
+                stat: BattleStat::Attack,
+                stages: -1,
+            }],
+        ),
+        (
+            "voltabsorb",
+            vec![AbilityEffect::TypeImmunity {
+                ty: Type::Electric,
+                heal_denominator: Some(4),
+            }],
+        ),
+        (
+            "levitate",
+            vec![AbilityEffect::TypeImmunity {
+                ty: Type::Ground,
+                heal_denominator: None,
+            }],
+        ),
+        ("sturdy", vec![AbilityEffect::Sturdy]),
+        (
+            "drizzle",
+            vec![AbilityEffect::EntryWeather {
+                weather: Weather::Rain,
+            }],
+        ),
+        (
+            "static",
+            vec![AbilityEffect::ContactStatus {
+                status: NonVolatileStatus::Paralysis,
+                chance: 100,
+            }],
+        ),
+        (
+            "immunity",
+            vec![AbilityEffect::StatusImmunity {
+                status: NonVolatileStatus::Poison,
+            }],
+        ),
+    ];
+    for (name, effects) in abilities {
+        d.abilities.insert(
+            id(name),
+            AbilityDef {
+                id: id(name),
+                name: name.into(),
+                effects,
+            },
+        );
+    }
+    let item = |name: &str, category, use_effect: Option<UseEffect>, held| ItemDef {
+        id: id(name),
+        name: name.into(),
+        category,
+        price: 100,
+        usable_in_battle: use_effect.is_some(),
+        use_effect,
+        held,
+    };
+    let items = vec![
+        item(
+            "potion",
+            ItemCategory::Medicine,
+            Some(UseEffect::HealHp { amount: Some(20) }),
+            vec![],
+        ),
+        item(
+            "revive",
+            ItemCategory::Medicine,
+            Some(UseEffect::Revive { denominator: 2 }),
+            vec![],
+        ),
+        item(
+            "ball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+            }),
+            vec![],
+        ),
+        item(
+            "masterball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball { modifier: None }),
+            vec![],
+        ),
+        item(
+            "leftovers",
+            ItemCategory::Held,
+            None,
+            vec![HeldEffect::Leftovers { denominator: 16 }],
+        ),
+        item(
+            "band",
+            ItemCategory::Held,
+            None,
+            vec![HeldEffect::Choice {
+                stat: BattleStat::Attack,
+            }],
+        ),
+        item(
+            "sash",
+            ItemCategory::Held,
+            None,
+            vec![HeldEffect::FocusSash],
+        ),
+        item(
+            "berry",
+            ItemCategory::Berry,
+            None,
+            vec![HeldEffect::PinchHeal {
+                amount: None,
+                denominator: Some(4),
+            }],
+        ),
+        item(
+            "pecha",
+            ItemCategory::Berry,
+            None,
+            vec![HeldEffect::StatusBerry {
+                status: Some(NonVolatileStatus::Poison),
+            }],
+        ),
+    ];
+    for i in items {
+        d.items.insert(i.id.clone(), i);
+    }
+    let sp = |name: &str, types: Vec<Type>, base: u16, moves: &[&str], ability: &str| SpeciesDef {
+        id: id(name),
+        name: name.into(),
+        types,
+        base_stats: StatBlock::uniform(base),
+        growth_rate: GrowthRate::MediumFast,
+        base_exp: 100,
+        catch_rate: 255,
+        female_eighths: Some(4),
+        learnset: moves.iter().map(|m| (1, id(m))).collect(),
+        abilities: if ability.is_empty() {
+            vec![]
+        } else {
+            vec![id(ability)]
+        },
+        evolves_at_level: None,
+    };
+    let species = vec![
+        sp("mole", vec![Type::Ground], 80, &["quake", "tackle"], ""),
+        sp(
+            "seal",
+            vec![Type::Water],
+            80,
+            &["surf", "bubble", "raindance"],
+            "drizzle",
+        ),
+        sp(
+            "bolt",
+            vec![Type::Electric],
+            70,
+            &["spark", "tackle"],
+            "static",
+        ),
+        sp("eel", vec![Type::Water], 70, &["bubble"], "voltabsorb"),
+        sp("bat", vec![Type::Flying], 70, &["tackle"], "levitate"),
+        sp("dog", vec![Type::Normal], 70, &["tackle"], "intimidate"),
+        sp(
+            "rock",
+            vec![Type::Rock],
+            40,
+            &["tackle", "sandstorm"],
+            "sturdy",
+        ),
+        sp("brute", vec![Type::Fighting], 120, &["smash", "tackle"], ""),
+        sp(
+            "toad",
+            vec![Type::Normal],
+            70,
+            &["poisongas", "tackle"],
+            "immunity",
+        ),
+        sp(
+            "pup",
+            vec![Type::Normal],
+            60,
+            &["tackle", "ember", "poisongas"],
+            "",
+        ),
+    ];
+    for s in species {
+        d.species.insert(s.id.clone(), s);
+    }
+    d
+}
+
+fn xy() -> RuleProfile {
+    RuleProfile::new(Edition::XY, Compatibility::EditionAccurate)
+}
+
+fn make(dex: &TestDex, species: &str, level: u8, seed: u64) -> Creature {
+    generate(&xy(), dex, &id(species), level, &mut Rng::from_seed(seed)).unwrap()
+}
+
+fn holding(mut c: Creature, item: &str) -> Creature {
+    c.held_item = Some(id(item));
+    c
+}
+
+fn trainer(
+    dex: &TestDex,
+    format: BattleFormat,
+    a: Vec<Creature>,
+    b: Vec<Creature>,
+    seed: u64,
+) -> (Battle, Vec<BattleEvent>) {
+    Battle::with_format(
+        xy(),
+        dex,
+        BattleKind::Trainer,
+        format,
+        [("A".into(), a), ("B".into(), b)],
+        seed,
+    )
+    .unwrap()
+}
+
+// ---------------------------------------------------------------------
+// Double battles
+// ---------------------------------------------------------------------
+
+#[test]
+fn doubles_put_two_creatures_per_side_on_the_field() {
+    let d = dex();
+    let (battle, log) = trainer(
+        &d,
+        BattleFormat::Double,
+        vec![
+            make(&d, "pup", 20, 1),
+            make(&d, "mole", 20, 2),
+            make(&d, "pup", 20, 3),
+        ],
+        vec![make(&d, "pup", 20, 4), make(&d, "pup", 20, 5)],
+        1,
+    );
+    assert_eq!(battle.live_positions().len(), 4);
+    let switched = log
+        .iter()
+        .filter(|e| matches!(e, BattleEvent::SwitchedIn { .. }))
+        .count();
+    assert_eq!(switched, 4);
+    assert_eq!(battle.side(0).reserves(), vec![2]);
+}
+
+#[test]
+fn doubles_require_an_action_for_every_live_position() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Double,
+        vec![make(&d, "pup", 20, 1), make(&d, "pup", 20, 2)],
+        vec![make(&d, "pup", 20, 4), make(&d, "pup", 20, 5)],
+        1,
+    );
+    let partial = vec![
+        (p(0, 0), Action::mv(0)),
+        (p(1, 0), Action::mv(0)),
+        (p(1, 1), Action::mv(0)),
+    ];
+    assert_eq!(
+        battle.play_turn_with(&d, partial),
+        Err(ActionError::MissingAction(p(0, 1)))
+    );
+    // The singles shortcut is rejected as well.
+    assert!(
+        battle
+            .play_turn(&d, [Action::mv(0), Action::mv(0)])
+            .is_err()
+    );
+}
+
+#[test]
+fn spread_move_hits_ally_and_both_opponents_with_reduced_damage() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Double,
+        vec![make(&d, "mole", 50, 1), make(&d, "pup", 50, 2)],
+        vec![make(&d, "pup", 50, 3), make(&d, "bat", 50, 4)],
+        7,
+    );
+    let tackle = |t| Action::Move {
+        slot: 1,
+        target: Some(t),
+    };
+    let log = battle
+        .play_turn_with(
+            &d,
+            vec![
+                (p(0, 0), Action::mv(0)), // quake: all others
+                (p(0, 1), tackle(p(1, 0))),
+                (p(1, 0), Action::mv(0)),
+                (p(1, 1), Action::mv(0)),
+            ],
+        )
+        .unwrap();
+    let quake_targets: Vec<Position> = log
+        .iter()
+        .skip_while(|e| !matches!(e, BattleEvent::MoveUsed { pos, .. } if *pos == p(0, 0)))
+        .skip(1)
+        .take_while(|e| !matches!(e, BattleEvent::MoveUsed { .. }))
+        .filter_map(|e| match e {
+            BattleEvent::Damaged { target, .. } => Some(*target),
+            _ => None,
+        })
+        .collect();
+    // The ally and the normal-type opponent are hit; levitate negates it.
+    assert!(quake_targets.contains(&p(0, 1)));
+    assert!(quake_targets.contains(&p(1, 0)));
+    assert!(!quake_targets.contains(&p(1, 1)));
+    assert!(log.contains(&BattleEvent::AbilityActivated {
+        pos: p(1, 1),
+        ability: id("levitate")
+    }));
+}
+
+#[test]
+fn single_target_moves_retarget_when_the_target_fainted() {
+    let d = dex();
+    let weak = {
+        let mut c = make(&d, "pup", 5, 3);
+        c.current_hp = 1;
+        c
+    };
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Double,
+        vec![make(&d, "brute", 60, 1), make(&d, "brute", 60, 2)],
+        vec![weak, make(&d, "pup", 60, 4)],
+        3,
+    );
+    let at = |t| Action::Move {
+        slot: 1,
+        target: Some(t),
+    };
+    let log = battle
+        .play_turn_with(
+            &d,
+            vec![
+                (p(0, 0), at(p(1, 0))),
+                (p(0, 1), at(p(1, 0))),
+                (p(1, 0), Action::mv(1)),
+                (p(1, 1), Action::mv(1)),
+            ],
+        )
+        .unwrap();
+    assert!(log.contains(&BattleEvent::Fainted {
+        pos: p(1, 0),
+        party: 0
+    }));
+    // The second attacker hits the remaining opponent instead.
+    assert!(
+        log.iter()
+            .any(|e| matches!(e, BattleEvent::Damaged { target, .. } if *target == p(1, 1)))
+    );
+}
+
+#[test]
+fn double_battle_requires_supporting_profile() {
+    let d = dex();
+    let rb = RuleProfile::new(Edition::RedBlue, Compatibility::EditionAccurate);
+    let err = Battle::with_format(
+        rb,
+        &d,
+        BattleKind::Trainer,
+        BattleFormat::Double,
+        [
+            ("A".into(), vec![make(&d, "pup", 5, 1)]),
+            ("B".into(), vec![make(&d, "pup", 5, 2)]),
+        ],
+        1,
+    )
+    .unwrap_err();
+    assert_eq!(err, BattleError::UnsupportedFormat);
+}
+
+fn run_double_ai(seed: u64) -> (Battle, Vec<BattleEvent>) {
+    let d = dex();
+    let team = |s: u64| {
+        vec![
+            make(&d, "mole", 30, s),
+            make(&d, "seal", 30, s + 1),
+            make(&d, "bolt", 30, s + 2),
+            holding(make(&d, "dog", 30, s + 3), "leftovers"),
+        ]
+    };
+    let (mut battle, mut log) =
+        trainer(&d, BattleFormat::Double, team(seed), team(seed + 10), seed);
+    let mut ai = Rng::from_seed(seed ^ 0x5eed);
+    for _ in 0..400 {
+        if battle.is_over() {
+            break;
+        }
+        for side in [0, 1] {
+            log.extend(auto_replace(&mut battle, side));
+        }
+        let mut choices = choose_actions(&battle, &d, 0, AiPolicy::Greedy, &mut ai);
+        choices.extend(choose_actions(&battle, &d, 1, AiPolicy::Random, &mut ai));
+        log.extend(battle.play_turn_with(&d, choices).unwrap());
+    }
+    (battle, log)
+}
+
+#[test]
+fn double_ai_battles_terminate_and_are_deterministic() {
+    for seed in 0..25 {
+        let (battle, log) = run_double_ai(seed);
+        assert!(
+            matches!(battle.outcome, Some(Outcome::Won { .. })),
+            "seed {seed}"
+        );
+        let (battle2, log2) = run_double_ai(seed);
+        assert_eq!(log, log2);
+        assert_eq!(battle, battle2);
+        for side in &battle.sides {
+            for c in &side.party {
+                assert!(c.hp() <= c.max_hp());
+            }
+        }
+    }
+}
+
+#[test]
+fn double_battle_round_trips_through_serde() {
+    let (battle, _) = run_double_ai(3);
+    let json = serde_json::to_string(&battle).unwrap();
+    let back: Battle = serde_json::from_str(&json).unwrap();
+    assert_eq!(battle, back);
+}
+
+// ---------------------------------------------------------------------
+// Abilities
+// ---------------------------------------------------------------------
+
+#[test]
+fn intimidate_lowers_attack_of_all_opponents_on_entry() {
+    let d = dex();
+    let (battle, log) = trainer(
+        &d,
+        BattleFormat::Double,
+        vec![make(&d, "dog", 20, 1), make(&d, "pup", 20, 2)],
+        vec![make(&d, "pup", 20, 3), make(&d, "pup", 20, 4)],
+        1,
+    );
+    assert_eq!(battle.combatant(p(1, 0)).stage(BattleStat::Attack), -1);
+    assert_eq!(battle.combatant(p(1, 1)).stage(BattleStat::Attack), -1);
+    assert_eq!(battle.combatant(p(0, 1)).stage(BattleStat::Attack), 0);
+    assert!(log.contains(&BattleEvent::AbilityActivated {
+        pos: p(0, 0),
+        ability: id("intimidate")
+    }));
+}
+
+#[test]
+fn abilities_are_ignored_before_generation_3() {
+    let d = dex();
+    let gs = RuleProfile::new(Edition::GoldSilver, Compatibility::EditionAccurate);
+    let mut dog = make(&d, "dog", 20, 1);
+    dog.ability = Some(id("intimidate"));
+    let (battle, _) = Battle::new(
+        gs,
+        &d,
+        BattleKind::Trainer,
+        [
+            ("A".into(), vec![dog]),
+            ("B".into(), vec![make(&d, "pup", 20, 2)]),
+        ],
+        1,
+    )
+    .unwrap();
+    assert_eq!(battle.active(1).stage(BattleStat::Attack), 0);
+}
+
+#[test]
+fn absorb_ability_heals_instead_of_taking_damage() {
+    let d = dex();
+    let mut eel = make(&d, "eel", 30, 2);
+    eel.current_hp /= 2;
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "bolt", 30, 1)],
+        vec![eel],
+        4,
+    );
+    let before = battle.active(1).hp();
+    let log = battle
+        .play_turn(&d, [Action::mv(0), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::AbilityActivated {
+        pos: p(1, 0),
+        ability: id("voltabsorb")
+    }));
+    assert!(
+        !log.iter()
+            .any(|e| matches!(e, BattleEvent::Damaged { target, .. } if *target == p(1, 0)))
+    );
+    assert!(battle.active(1).hp() > before);
+}
+
+#[test]
+fn sturdy_survives_a_one_hit_knockout_from_full_hp() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "brute", 100, 1)],
+        vec![make(&d, "rock", 5, 2)],
+        4,
+    );
+    let log = battle
+        .play_turn(&d, [Action::mv(0), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::Endured { pos: p(1, 0) }));
+    assert_eq!(battle.active(1).hp(), 1);
+}
+
+#[test]
+fn contact_ability_paralyses_the_attacker() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "pup", 30, 1)],
+        vec![make(&d, "bolt", 30, 2)],
+        4,
+    );
+    let log = battle
+        .play_turn(&d, [Action::mv(0), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::StatusApplied {
+        pos: p(0, 0),
+        status: NonVolatileStatus::Paralysis
+    }));
+}
+
+#[test]
+fn status_immunity_ability_blocks_poison() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "pup", 30, 1)],
+        vec![make(&d, "toad", 30, 2)],
+        4,
+    );
+    // pup slot 2 = poisongas
+    let log = battle
+        .play_turn(&d, [Action::mv(2), Action::mv(1)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+    assert_eq!(battle.active(1).creature.status, None);
+}
+
+// ---------------------------------------------------------------------
+// Weather
+// ---------------------------------------------------------------------
+
+#[test]
+fn drizzle_sets_rain_and_rain_boosts_water_moves() {
+    let d = dex();
+    let (battle, log) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "seal", 30, 1)],
+        vec![make(&d, "pup", 30, 2)],
+        4,
+    );
+    assert!(log.contains(&BattleEvent::WeatherStarted {
+        weather: Weather::Rain
+    }));
+    // Gen 6: ability weather lasts five turns.
+    assert_eq!(battle.weather, Some((Weather::Rain, Some(5))));
+
+    // Compare damage of the same water move with and without rain.
+    let dmg = |weather| {
+        let mut seal = make(&d, "seal", 30, 1);
+        seal.ability = None;
+        let (mut b, _) = trainer(
+            &d,
+            BattleFormat::Single,
+            vec![seal],
+            vec![make(&d, "pup", 30, 2)],
+            9,
+        );
+        b.weather = weather;
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+        log.iter()
+            .find_map(|e| match e {
+                BattleEvent::Damaged { target, amount, .. } if *target == p(1, 0) => Some(*amount),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(dmg(Some((Weather::Rain, Some(5)))) > dmg(None));
+}
+
+#[test]
+fn sandstorm_damages_non_rock_types_and_expires() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "rock", 50, 1)],
+        vec![holding(make(&d, "pup", 50, 2), "leftovers")],
+        4,
+    );
+    let mut log = battle
+        .play_turn(&d, [Action::mv(1), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::WeatherStarted {
+        weather: Weather::Sandstorm
+    }));
+    assert!(log.iter().any(|e| matches!(
+        e,
+        BattleEvent::WeatherDamage { pos, .. } if *pos == p(1, 0)
+    )));
+    assert!(!log.iter().any(|e| matches!(
+        e,
+        BattleEvent::WeatherDamage { pos, .. } if *pos == p(0, 0)
+    )));
+    for _ in 0..4 {
+        if battle.is_over() {
+            break;
+        }
+        log.extend(
+            battle
+                .play_turn(&d, [Action::mv(1), Action::mv(0)])
+                .unwrap_or_default(),
+        );
+    }
+    assert!(
+        log.iter()
+            .any(|e| matches!(e, BattleEvent::WeatherEnded { .. }))
+            || battle.is_over()
+    );
+}
+
+#[test]
+fn weather_moves_fail_in_generation_1() {
+    let d = dex();
+    let rb = RuleProfile::new(Edition::RedBlue, Compatibility::EditionAccurate);
+    let (mut battle, _) = Battle::new(
+        rb,
+        &d,
+        BattleKind::Trainer,
+        [
+            ("A".into(), vec![make(&d, "rock", 50, 1)]),
+            ("B".into(), vec![make(&d, "pup", 50, 2)]),
+        ],
+        1,
+    )
+    .unwrap();
+    let log = battle
+        .play_turn(&d, [Action::mv(1), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
+    assert_eq!(battle.weather, None);
+}
+
+// ---------------------------------------------------------------------
+// Held items
+// ---------------------------------------------------------------------
+
+#[test]
+fn leftovers_heal_at_end_of_turn() {
+    let d = dex();
+    let mut pup = holding(make(&d, "pup", 40, 2), "leftovers");
+    pup.current_hp /= 2;
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "toad", 40, 1)],
+        vec![pup],
+        4,
+    );
+    // toad: poisongas (fails on nothing relevant) — use slot 0 on pup.
+    let log = battle
+        .play_turn(&d, [Action::mv(0), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::HeldItemActivated {
+        pos: p(1, 0),
+        item: id("leftovers")
+    }));
+}
+
+#[test]
+fn choice_item_locks_the_first_move() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![holding(make(&d, "brute", 50, 1), "band")],
+        vec![make(&d, "rock", 80, 2)],
+        4,
+    );
+    battle
+        .play_turn(&d, [Action::mv(1), Action::mv(0)])
+        .unwrap();
+    assert_eq!(battle.active(0).choice_lock, Some(1));
+    assert_eq!(
+        battle.validate(&d, p(0, 0), &Action::mv(0)),
+        Err(ActionError::ChoiceLocked(1))
+    );
+    assert_eq!(battle.legal_actions(p(0, 0)), vec![Action::mv(1)]);
+}
+
+#[test]
+fn focus_sash_is_consumed_when_it_saves_the_holder() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "brute", 100, 1)],
+        vec![holding(make(&d, "pup", 5, 2), "sash")],
+        4,
+    );
+    let log = battle
+        .play_turn(&d, [Action::mv(0), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::Endured { pos: p(1, 0) }));
+    assert_eq!(battle.active(1).creature.held_item, None);
+}
+
+#[test]
+fn pinch_berry_heals_once_below_half() {
+    let d = dex();
+    let mut pup = holding(make(&d, "pup", 40, 2), "berry");
+    pup.current_hp = pup.current_hp / 2 + 2;
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "pup", 40, 1)],
+        vec![pup],
+        4,
+    );
+    let log = battle
+        .play_turn(&d, [Action::mv(0), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::HeldItemActivated {
+        pos: p(1, 0),
+        item: id("berry")
+    }));
+    assert_eq!(battle.active(1).creature.held_item, None);
+}
+
+#[test]
+fn status_berry_cures_immediately() {
+    let d = dex();
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "pup", 40, 1)],
+        vec![holding(make(&d, "pup", 40, 2), "pecha")],
+        4,
+    );
+    let log = battle
+        .play_turn(&d, [Action::mv(2), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::StatusCured {
+        pos: p(1, 0),
+        status: NonVolatileStatus::Poison
+    }));
+    assert_eq!(battle.active(1).creature.status, None);
+}
+
+// ---------------------------------------------------------------------
+// Bag items
+// ---------------------------------------------------------------------
+
+#[test]
+fn potion_heals_and_is_removed_from_the_bag() {
+    let d = dex();
+    let mut pup = make(&d, "pup", 40, 1);
+    pup.current_hp = 10;
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![pup],
+        vec![make(&d, "rock", 5, 2)],
+        4,
+    );
+    battle.set_bag(0, vec![(id("potion"), 1)]);
+    let use_potion = Action::UseItem {
+        item: id("potion"),
+        party: Some(0),
+    };
+    let log = battle
+        .play_turn(&d, [use_potion.clone(), Action::mv(1)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::Healed {
+        pos: p(0, 0),
+        amount: 20,
+        hp: 30
+    }));
+    assert!(battle.side(0).bag.is_empty());
+    assert_eq!(
+        battle.validate(&d, p(0, 0), &use_potion),
+        Err(ActionError::NoSuchItem(id("potion")))
+    );
+}
+
+#[test]
+fn revive_only_targets_fainted_reserves() {
+    let d = dex();
+    let mut fainted = make(&d, "pup", 40, 3);
+    fainted.current_hp = 0;
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "pup", 40, 1), fainted],
+        vec![make(&d, "rock", 5, 2)],
+        4,
+    );
+    battle.set_bag(0, vec![(id("revive"), 2)]);
+    let on = |party| Action::UseItem {
+        item: id("revive"),
+        party: Some(party),
+    };
+    assert_eq!(
+        battle.validate(&d, p(0, 0), &on(0)),
+        Err(ActionError::InvalidItemTarget(id("revive")))
+    );
+    let log = battle.play_turn(&d, [on(1), Action::mv(1)]).unwrap();
+    assert!(
+        log.iter()
+            .any(|e| matches!(e, BattleEvent::Revived { party: 1, .. }))
+    );
+    assert!(battle.side(0).has_reserves());
+}
+
+#[test]
+fn master_ball_catches_wild_creature() {
+    let d = dex();
+    let (mut battle, _) = Battle::new(
+        xy(),
+        &d,
+        BattleKind::Wild,
+        [
+            ("A".into(), vec![make(&d, "pup", 40, 1)]),
+            ("wild".into(), vec![make(&d, "rock", 5, 2)]),
+        ],
+        4,
+    )
+    .unwrap();
+    battle.set_bag(0, vec![(id("masterball"), 1)]);
+    let log = battle
+        .play_turn(
+            &d,
+            [
+                Action::UseItem {
+                    item: id("masterball"),
+                    party: None,
+                },
+                Action::mv(0),
+            ],
+        )
+        .unwrap();
+    assert_eq!(battle.outcome, Some(Outcome::Caught { side: 0, party: 0 }));
+    assert!(log.contains(&BattleEvent::CaptureAttempt {
+        target: p(1, 0),
+        shakes: 3,
+        caught: true
+    }));
+}
+
+#[test]
+fn regular_balls_eventually_catch_and_are_rejected_in_trainer_battles() {
+    let d = dex();
+    let mut caught = 0;
+    for seed in 0..20 {
+        let (mut battle, _) = Battle::new(
+            xy(),
+            &d,
+            BattleKind::Wild,
+            [
+                ("A".into(), vec![make(&d, "pup", 40, 1)]),
+                ("wild".into(), vec![make(&d, "rock", 5, seed)]),
+            ],
+            seed,
+        )
+        .unwrap();
+        battle.set_bag(0, vec![(id("ball"), 1)]);
+        let ball = Action::UseItem {
+            item: id("ball"),
+            party: None,
+        };
+        battle.play_turn(&d, [ball, Action::mv(0)]).unwrap();
+        if matches!(battle.outcome, Some(Outcome::Caught { .. })) {
+            caught += 1;
+        }
+    }
+    // Catch rate 255 at full HP: a ≈ 85, roughly a 50% chance.
+    assert!((3..=17).contains(&caught), "caught {caught}/20");
+
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "pup", 40, 1)],
+        vec![make(&d, "rock", 5, 2)],
+        4,
+    );
+    battle.set_bag(0, vec![(id("ball"), 1)]);
+    assert_eq!(
+        battle.validate(
+            &d,
+            p(0, 0),
+            &Action::UseItem {
+                item: id("ball"),
+                party: None
+            }
+        ),
+        Err(ActionError::CannotCapture)
+    );
+}

@@ -1,6 +1,6 @@
 use monforge_battle::{
-    Action, ActionError, Battle, BattleEvent, BattleKind, Outcome,
-    ai::{AiPolicy, choose_action, choose_replacement},
+    Action, ActionError, Battle, BattleEvent, BattleKind, Outcome, Position,
+    ai::{AiPolicy, auto_replace, choose_action},
 };
 use monforge_domain::*;
 use monforge_rules::{Compatibility, Edition, Rng, RuleProfile, factory::generate};
@@ -18,6 +18,11 @@ impl Dex for TestDex {
     fn move_def(&self, id: &ContentId) -> Option<&MoveDef> {
         self.moves.get(id)
     }
+}
+
+#[allow(non_snake_case)]
+fn P(side: u8) -> Position {
+    Position::new(side, 0)
 }
 
 fn id(s: &str) -> ContentId {
@@ -103,6 +108,7 @@ fn dex() -> TestDex {
             catch_rate: 45,
             female_eighths: Some(4),
             learnset: learn.iter().map(|m| (1, id(&format!("t:{m}")))).collect(),
+            abilities: Vec::new(),
             evolves_at_level: evo.map(|(l, s)| (l, id(&format!("t:{s}")))),
         }
     };
@@ -167,13 +173,10 @@ fn run_ai_battle(seed: u64) -> (Battle, Vec<BattleEvent>) {
             break;
         }
         for side in [0, 1] {
-            if battle.needs_replacement(side) {
-                let r = choose_replacement(&battle, side).unwrap();
-                log.extend(battle.replace(side, r).unwrap());
-            }
+            log.extend(auto_replace(&mut battle, side));
         }
-        let actions =
-            [0, 1].map(|s| choose_action(&battle, &dex, s, AiPolicy::Greedy, &mut ai_rng).unwrap());
+        let actions = [0, 1]
+            .map(|s| choose_action(&battle, &dex, P(s), AiPolicy::Greedy, &mut ai_rng).unwrap());
         log.extend(battle.play_turn(&dex, actions).unwrap());
     }
     (battle, log)
@@ -213,13 +216,13 @@ fn serialised_battle_resumes_identically() {
     )
     .unwrap();
     battle
-        .play_turn(&dex, [Action::Move { slot: 0 }, Action::Move { slot: 0 }])
+        .play_turn(&dex, [Action::mv(0), Action::mv(0)])
         .unwrap();
     let json = serde_json::to_string(&battle).unwrap();
     let mut restored: Battle = serde_json::from_str(&json).unwrap();
-    let turn = [Action::Move { slot: 1 }, Action::Move { slot: 1 }];
+    let turn = [Action::mv(1), Action::mv(1)];
     assert_eq!(
-        battle.play_turn(&dex, turn).unwrap(),
+        battle.play_turn(&dex, turn.clone()).unwrap(),
         restored.play_turn(&dex, turn).unwrap()
     );
     assert_eq!(battle, restored);
@@ -241,10 +244,10 @@ fn priority_moves_go_first() {
         .unwrap();
         // rat slot 1 = quick (priority +1)
         let log = battle
-            .play_turn(&dex, [Action::Move { slot: 1 }, Action::Move { slot: 1 }])
+            .play_turn(&dex, [Action::mv(1), Action::mv(1)])
             .unwrap();
         let first = log.iter().find_map(|e| match e {
-            BattleEvent::MoveUsed { side, .. } => Some(*side),
+            BattleEvent::MoveUsed { pos, .. } => Some(pos.side),
             _ => None,
         });
         assert_eq!(first, Some(1));
@@ -265,10 +268,10 @@ fn type_immunity_reported() {
     )
     .unwrap();
     let log = battle
-        .play_turn(&dex, [Action::Move { slot: 0 }, Action::Move { slot: 0 }])
+        .play_turn(&dex, [Action::mv(0), Action::mv(0)])
         .unwrap();
-    assert!(log.contains(&BattleEvent::NoEffect { target: 1 }));
-    assert!(log.contains(&BattleEvent::NoEffect { target: 0 }));
+    assert!(log.contains(&BattleEvent::NoEffect { target: P(1) }));
+    assert!(log.contains(&BattleEvent::NoEffect { target: P(0) }));
 }
 
 #[test]
@@ -286,19 +289,19 @@ fn stat_drop_and_paralysis() {
     .unwrap();
     // fox: ember, tackle, growl → slot 2 = growl ; rat slot 2 = jolt
     let log = battle
-        .play_turn(&dex, [Action::Move { slot: 2 }, Action::Move { slot: 2 }])
+        .play_turn(&dex, [Action::mv(2), Action::mv(2)])
         .unwrap();
     assert!(log.iter().any(|e| matches!(
         e,
         BattleEvent::StageChanged {
-            side: 1,
+            pos: Position { side: 1, slot: 0 },
             stat: BattleStat::Attack,
             stage: -1,
             ..
         }
     )));
     assert!(log.contains(&BattleEvent::StatusApplied {
-        side: 0,
+        pos: P(0),
         status: NonVolatileStatus::Paralysis
     }));
     assert_eq!(
@@ -322,22 +325,19 @@ fn invalid_actions_are_rejected() {
     )
     .unwrap();
     assert_eq!(
-        battle.play_turn(&dex, [Action::Move { slot: 9 }, Action::Move { slot: 0 }]),
+        battle.play_turn(&dex, [Action::mv(9), Action::mv(0)]),
         Err(ActionError::NoSuchMove(9))
     );
     assert_eq!(
-        battle.play_turn(&dex, [Action::Run, Action::Move { slot: 0 }]),
+        battle.play_turn(&dex, [Action::Run, Action::mv(0)]),
         Err(ActionError::CannotRun)
     );
     assert_eq!(
-        battle.play_turn(
-            &dex,
-            [Action::Switch { party: 0 }, Action::Move { slot: 0 }]
-        ),
+        battle.play_turn(&dex, [Action::Switch { party: 0 }, Action::mv(0)]),
         Err(ActionError::InvalidSwitch(0))
     );
     assert_eq!(
-        battle.play_turn(&dex, [Action::Struggle, Action::Move { slot: 0 }]),
+        battle.play_turn(&dex, [Action::Struggle, Action::mv(0)]),
         Err(ActionError::StruggleNotAllowed)
     );
     assert_eq!(battle.turn, 0);
@@ -361,7 +361,7 @@ fn experience_and_level_up_in_wild_battle() {
     while !battle.is_over() {
         log.extend(
             battle
-                .play_turn(&dex, [Action::Move { slot: 1 }, Action::Move { slot: 0 }])
+                .play_turn(&dex, [Action::mv(1), Action::mv(0)])
                 .unwrap(),
         );
     }
@@ -411,4 +411,4 @@ fn golden_replay_is_stable_across_platforms() {
     );
 }
 
-const GOLDEN: &str = "75311bf147b80f2f";
+const GOLDEN: &str = "86e0b4e6aa18cfaa";

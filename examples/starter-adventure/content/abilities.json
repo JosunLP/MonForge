@@ -1,0 +1,22 @@
+[
+  { "id": "demo:kindling", "name": "ability.kindling",
+    "effects": [{ "kind": "pinch_boost", "type": "fire" }] },
+  { "id": "demo:undertow", "name": "ability.undertow",
+    "effects": [{ "kind": "pinch_boost", "type": "water" }] },
+  { "id": "demo:canopy", "name": "ability.canopy",
+    "effects": [{ "kind": "pinch_boost", "type": "grass" }] },
+  { "id": "demo:glower", "name": "ability.glower",
+    "effects": [{ "kind": "entry_stat_change", "stat": "attack", "stages": -1 }] },
+  { "id": "demo:charged_coat", "name": "ability.charged_coat",
+    "effects": [{ "kind": "contact_status", "status": "paralysis", "chance": 30 }] },
+  { "id": "demo:grounding_rod", "name": "ability.grounding_rod",
+    "effects": [{ "kind": "type_immunity", "type": "electric", "heal_denominator": 4 }] },
+  { "id": "demo:bedrock", "name": "ability.bedrock",
+    "effects": [{ "kind": "sturdy" }, { "kind": "weather_immunity" }] },
+  { "id": "demo:dust_veil", "name": "ability.dust_veil",
+    "effects": [{ "kind": "entry_weather", "weather": "sandstorm" }] },
+  { "id": "demo:hover", "name": "ability.hover",
+    "effects": [{ "kind": "type_immunity", "type": "ground" }] },
+  { "id": "demo:scrappy_tricks", "name": "ability.scrappy_tricks",
+    "effects": [{ "kind": "technician", "max_power": 60 }] }
+]

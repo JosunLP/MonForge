@@ -3,8 +3,8 @@
 
 use clap::{Parser, Subcommand};
 use monforge_battle::{
-    Battle, BattleEvent, BattleKind,
-    ai::{AiPolicy, choose_action, choose_replacement},
+    Battle, BattleEvent, BattleFormat, BattleKind, Position,
+    ai::{AiPolicy, auto_replace, choose_actions},
 };
 use monforge_content::{ContentPack, ProjectConfig};
 use monforge_domain::{ContentId, Dex};
@@ -37,16 +37,19 @@ enum Command {
         #[arg(long, default_value = "gen6-xy")]
         profile: String,
     },
-    /// Run a headless AI-vs-AI battle between two species.
+    /// Run a headless AI-vs-AI battle between two teams.
     Battle {
         #[arg(default_value = ".")]
         project: PathBuf,
-        /// Species of side A.
+        /// Species of side A, comma separated (e.g. demo:a,demo:b).
         #[arg(long)]
         a: String,
-        /// Species of side B.
+        /// Species of side B, comma separated.
         #[arg(long)]
         b: String,
+        /// Battle with two creatures per side on the field.
+        #[arg(long)]
+        double: bool,
         #[arg(long, default_value_t = 20)]
         level: u8,
         #[arg(long, default_value_t = 1)]
@@ -76,10 +79,11 @@ fn main() -> ExitCode {
             project,
             a,
             b,
+            double,
             level,
             seed,
             json,
-        } => battle(&project, &a, &b, level, seed, json),
+        } => battle(&project, [&a, &b], double, level, seed, json),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -182,8 +186,8 @@ touch_controls = true
 
 fn battle(
     project: &Path,
-    a: &str,
-    b: &str,
+    teams: [&str; 2],
+    double: bool,
     level: u8,
     seed: u64,
     json: bool,
@@ -198,16 +202,26 @@ fn battle(
         ));
     }
     let mut rng = Rng::from_seed(seed);
-    let mut make = |s: &str| -> Result<_, String> {
-        let id = ContentId::new(s).map_err(|e| e.to_string())?;
-        generate(&profile, &pack, &id, level, &mut rng).map_err(|e| e.to_string())
+    let mut make = |list: &str| -> Result<Vec<_>, String> {
+        list.split(',')
+            .map(|s| {
+                let id = ContentId::new(s.trim()).map_err(|e| e.to_string())?;
+                generate(&profile, &pack, &id, level, &mut rng).map_err(|e| e.to_string())
+            })
+            .collect()
     };
-    let (ca, cb) = (make(a)?, make(b)?);
-    let (mut battle, mut events) = Battle::new(
+    let (ta, tb) = (make(teams[0])?, make(teams[1])?);
+    let format = if double {
+        BattleFormat::Double
+    } else {
+        BattleFormat::Single
+    };
+    let (mut battle, mut events) = Battle::with_format(
         profile,
         &pack,
         BattleKind::Trainer,
-        [("A".into(), vec![ca]), ("B".into(), vec![cb])],
+        format,
+        [("A".into(), ta), ("B".into(), tb)],
         seed,
     )
     .map_err(|e| e.to_string())?;
@@ -224,31 +238,34 @@ fn battle(
     print(&events, &battle);
     while !battle.is_over() && battle.turn < 1000 {
         for side in [0, 1] {
-            if battle.needs_replacement(side)
-                && let Some(r) = choose_replacement(&battle, side)
-            {
-                events = battle.replace(side, r).map_err(|e| e.to_string())?;
-                print(&events, &battle);
-            }
+            events = auto_replace(&mut battle, side);
+            print(&events, &battle);
         }
-        let actions =
-            [0, 1].map(|s| choose_action(&battle, &pack, s, AiPolicy::Greedy, &mut ai_rng));
-        let [Some(x), Some(y)] = actions else { break };
-        events = battle.play_turn(&pack, [x, y]).map_err(|e| e.to_string())?;
+        let mut choices = choose_actions(&battle, &pack, 0, AiPolicy::Greedy, &mut ai_rng);
+        choices.extend(choose_actions(
+            &battle,
+            &pack,
+            1,
+            AiPolicy::Greedy,
+            &mut ai_rng,
+        ));
+        events = battle
+            .play_turn_with(&pack, choices)
+            .map_err(|e| e.to_string())?;
         print(&events, &battle);
     }
     Ok(())
 }
 
 fn describe(e: &BattleEvent, battle: &Battle, dex: &dyn Dex) -> String {
-    let who = |side: u8| {
-        let c = battle.active(side);
+    let who = |pos: Position| {
+        let c = battle.combatant(pos);
         let name = dex
             .species(&c.creature.species)
             .map_or(c.creature.species.name(), |s| {
                 s.name.trim_start_matches("species.")
             });
-        format!("{}'s {name}", battle.side(side).name)
+        format!("{}'s {name}", battle.side(pos.side).name)
     };
     let mv = |id: &ContentId| {
         dex.move_def(id)
@@ -258,9 +275,9 @@ fn describe(e: &BattleEvent, battle: &Battle, dex: &dyn Dex) -> String {
     match e {
         BattleEvent::TurnStarted { turn } => format!("\n— Turn {turn} —"),
         BattleEvent::SwitchedIn {
-            side, hp, max_hp, ..
-        } => format!("{} enters the battle ({hp}/{max_hp} HP)", who(*side)),
-        BattleEvent::MoveUsed { side, move_id } => format!("{} uses {}", who(*side), mv(move_id)),
+            pos, hp, max_hp, ..
+        } => format!("{} enters the battle ({hp}/{max_hp} HP)", who(*pos)),
+        BattleEvent::MoveUsed { pos, move_id } => format!("{} uses {}", who(*pos), mv(move_id)),
         BattleEvent::Damaged {
             target,
             amount,
@@ -279,7 +296,7 @@ fn describe(e: &BattleEvent, battle: &Battle, dex: &dyn Dex) -> String {
             }
             s
         }
-        BattleEvent::Fainted { side, .. } => format!("  {} fainted!", who(*side)),
+        BattleEvent::Fainted { pos, .. } => format!("  {} fainted!", who(*pos)),
         BattleEvent::BattleEnded { outcome } => format!("\nBattle over: {outcome:?}"),
         other => format!("  {other:?}"),
     }

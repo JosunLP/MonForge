@@ -34,6 +34,9 @@ pub struct SpeciesDef {
     /// Moves learned by level: `(level, move)`.
     #[serde(default)]
     pub learnset: Vec<(u8, ContentId)>,
+    /// Possible abilities (generation 3+); the personality value picks one.
+    #[serde(default)]
+    pub abilities: Vec<ContentId>,
     /// Simple level-based evolutions (further triggers are modelled by
     /// the evolution module).
     #[serde(default)]

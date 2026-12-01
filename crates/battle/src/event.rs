@@ -1,10 +1,13 @@
-use crate::{Outcome, SideId};
-use monforge_domain::{BattleStat, ContentId, NonVolatileStatus};
+use crate::{Outcome, Position, SideId};
+use monforge_domain::{BattleStat, ContentId, NonVolatileStatus, Weather};
 use monforge_rules::Effectiveness;
 use serde::{Deserialize, Serialize};
 
 /// Semantic battle events. Presentation layers map these to animation,
 /// audio and UI; the simulation never depends on them being shown.
+///
+/// Creatures on the field are addressed by [`Position`] (side and slot);
+/// party-wide events use the side and the party index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum BattleEvent {
@@ -12,91 +15,143 @@ pub enum BattleEvent {
         turn: u32,
     },
     SwitchedIn {
-        side: SideId,
+        pos: Position,
         party: u8,
         species: ContentId,
         hp: u16,
         max_hp: u16,
     },
     MoveUsed {
-        side: SideId,
+        pos: Position,
         move_id: ContentId,
     },
     Struggled {
-        side: SideId,
+        pos: Position,
     },
+    /// The move had no valid target or failed.
     NoTarget {
-        side: SideId,
+        pos: Position,
     },
     Missed {
-        side: SideId,
+        pos: Position,
+        target: Position,
     },
     NoEffect {
-        target: SideId,
+        target: Position,
+    },
+    AbilityActivated {
+        pos: Position,
+        ability: ContentId,
+    },
+    HeldItemActivated {
+        pos: Position,
+        item: ContentId,
     },
     Damaged {
-        target: SideId,
+        target: Position,
         amount: u16,
         hp: u16,
         critical: bool,
         effectiveness: Effectiveness,
     },
+    /// Survived a hit with 1 HP (ability or held item).
+    Endured {
+        pos: Position,
+    },
     HitCount {
         hits: u8,
     },
     Healed {
-        side: SideId,
+        pos: Position,
         amount: u16,
         hp: u16,
     },
     Recoil {
-        side: SideId,
+        pos: Position,
         amount: u16,
         hp: u16,
     },
     StatusApplied {
-        side: SideId,
+        pos: Position,
+        status: NonVolatileStatus,
+    },
+    StatusCured {
+        pos: Position,
         status: NonVolatileStatus,
     },
     StatusFailed {
-        side: SideId,
+        pos: Position,
     },
     StageChanged {
-        side: SideId,
+        pos: Position,
         stat: BattleStat,
         delta: i8,
         stage: i8,
     },
     StageUnchanged {
-        side: SideId,
+        pos: Position,
         stat: BattleStat,
     },
     FastAsleep {
-        side: SideId,
+        pos: Position,
     },
     WokeUp {
-        side: SideId,
+        pos: Position,
     },
     FrozenSolid {
-        side: SideId,
+        pos: Position,
     },
     Thawed {
-        side: SideId,
+        pos: Position,
     },
     FullyParalyzed {
-        side: SideId,
+        pos: Position,
     },
     Flinched {
-        side: SideId,
+        pos: Position,
     },
     ResidualDamage {
-        side: SideId,
+        pos: Position,
         status: NonVolatileStatus,
         amount: u16,
         hp: u16,
     },
-    Fainted {
+    WeatherStarted {
+        weather: Weather,
+    },
+    WeatherEnded {
+        weather: Weather,
+    },
+    WeatherDamage {
+        pos: Position,
+        weather: Weather,
+        amount: u16,
+        hp: u16,
+    },
+    /// An item from the bag was used.
+    ItemUsed {
         side: SideId,
+        item: ContentId,
+        /// Party member the item was used on, if any.
+        party: Option<u8>,
+    },
+    PpRestored {
+        side: SideId,
+        party: u8,
+    },
+    Revived {
+        side: SideId,
+        party: u8,
+        hp: u16,
+    },
+    /// A capture attempt; `shakes` before breaking free or being caught.
+    CaptureAttempt {
+        target: Position,
+        shakes: u8,
+        caught: bool,
+    },
+    Fainted {
+        pos: Position,
         party: u8,
     },
     ExperienceGained {

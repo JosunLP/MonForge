@@ -8,7 +8,7 @@
 mod pack;
 mod project;
 
-pub use pack::{ContentPack, PackError};
+pub use pack::{CONTENT_FILES, ContentPack, PackError};
 pub use project::{Feature, Platform, ProjectConfig, ProjectError};
 
 /// A single validation finding with a human-readable location.

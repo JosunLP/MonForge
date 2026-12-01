@@ -13,6 +13,37 @@ fn starter_adventure_validates() {
     let pack = ContentPack::load_dir(&root.join(&cfg.content.dir)).unwrap();
     assert_eq!(pack.validate(&profile), vec![]);
     assert!(pack.species.len() >= 8);
+    assert!(pack.abilities.len() >= 8);
+    assert!(pack.items.len() >= 10);
+}
+
+#[test]
+fn broken_abilities_and_items_are_reported() {
+    let pack = ContentPack::from_json(
+        "",
+        r#"[{ "id": "x:empty", "name": "a" },
+            { "id": "x:rain", "name": "b", "effects": [{ "kind": "entry_weather", "weather": "hail" }] }]"#,
+        r#"[{ "id": "x:orb", "name": "c", "category": "held",
+              "held": [{ "kind": "pinch_heal" }] },
+            { "id": "x:fake", "name": "d", "category": "medicine", "usable_in_battle": true }]"#,
+        r#"[{ "id": "x:a", "name": "a", "types": ["normal"],
+              "base_stats": { "hp": 1, "attack": 1, "defense": 1, "sp_attack": 1, "sp_defense": 1, "speed": 1 },
+              "growth_rate": "fast", "base_exp": 1, "catch_rate": 1,
+              "learnset": [], "abilities": ["x:missing"] }]"#,
+    )
+    .unwrap();
+    let gs = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::GoldSilver,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    let msgs: Vec<_> = pack.validate(&gs).into_iter().map(|d| d.message).collect();
+    let has = |needle: &str| msgs.iter().any(|m| m.contains(needle));
+    assert!(has("at least one effect"), "{msgs:?}");
+    assert!(has("weather Hail does not exist"), "{msgs:?}");
+    assert!(has("pinch_heal needs an amount"), "{msgs:?}");
+    assert!(has("usable_in_battle requires a use_effect"), "{msgs:?}");
+    assert!(has("unknown ability `x:missing`"), "{msgs:?}");
+    assert!(has("has no abilities"), "{msgs:?}");
 }
 
 #[test]

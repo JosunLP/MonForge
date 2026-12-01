@@ -1,4 +1,4 @@
-use crate::{BattleStat, ContentId, NonVolatileStatus, Type};
+use crate::{BattleStat, ContentId, NonVolatileStatus, Type, Weather};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -12,10 +12,26 @@ pub enum MoveCategory {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MoveTarget {
-    /// The selected opponent.
+    /// One selected creature other than the user (adjacent opponents by
+    /// default).
     Opponent,
     /// The user itself.
     User,
+    /// Every opposing creature (spread move).
+    AllOpponents,
+    /// Every other creature on the field, allies included (spread move).
+    AllOthers,
+    /// The user's ally (doubles); fails in single battles.
+    Ally,
+    /// The field itself (weather and other field effects).
+    Field,
+}
+
+impl MoveTarget {
+    /// Whether the move may hit more than one creature.
+    pub const fn is_spread(self) -> bool {
+        matches!(self, MoveTarget::AllOpponents | MoveTarget::AllOthers)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +89,10 @@ pub enum MoveEffect {
     /// Flinches the target with the given chance in percent.
     Flinch {
         chance: u8,
+    },
+    /// Sets the field weather for five turns.
+    SetWeather {
+        weather: Weather,
     },
 }
 

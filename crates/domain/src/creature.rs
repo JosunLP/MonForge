@@ -65,6 +65,9 @@ pub struct Creature {
     pub current_hp: u16,
     pub status: Option<NonVolatileStatus>,
     pub moves: Vec<MoveSlot>,
+    /// Ability (generation 3+).
+    #[serde(default)]
+    pub ability: Option<ContentId>,
     pub held_item: Option<ContentId>,
     pub friendship: u8,
     pub origin: Origin,

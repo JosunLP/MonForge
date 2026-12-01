@@ -73,6 +73,12 @@ pub fn generate(
         });
     }
 
+    let ability = if profile.has_abilities() && !def.abilities.is_empty() {
+        Some(def.abilities[(personality & 1) as usize % def.abilities.len()].clone())
+    } else {
+        None
+    };
+
     let evs = StatBlock::default();
     let stats = calc_stats(profile, &def.base_stats, &ivs, &evs, nature, level);
     Ok(Creature {
@@ -91,6 +97,7 @@ pub fn generate(
         current_hp: stats.hp,
         status: None,
         moves,
+        ability,
         held_item: None,
         friendship: 70,
         origin: Origin {
