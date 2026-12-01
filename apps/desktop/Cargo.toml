@@ -1,0 +1,19 @@
+[package]
+name = "monforge-desktop"
+description = "Desktop launcher (Windows, macOS, Linux) for the MonForge runtime prototype"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "monforge-play"
+path = "src/main.rs"
+
+[dependencies]
+monforge-runtime.workspace = true
+
+[lints]
+workspace = true

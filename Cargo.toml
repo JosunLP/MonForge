@@ -6,7 +6,10 @@ members = [
     "crates/battle",
     "crates/content",
     "crates/persistence",
+    "crates/runtime-bevy",
     "tools/cli",
+    "apps/desktop",
+    "apps/mobile",
 ]
 
 [workspace.package]
@@ -14,7 +17,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/JosunLP/MonForge"
-rust-version = "1.85"
+rust-version = "1.97.1"
 
 [workspace.dependencies]
 monforge-domain = { path = "crates/domain" }
@@ -22,14 +25,23 @@ monforge-rules = { path = "crates/rules" }
 monforge-battle = { path = "crates/battle" }
 monforge-content = { path = "crates/content" }
 monforge-persistence = { path = "crates/persistence" }
+monforge-runtime = { path = "crates/runtime-bevy" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }
+bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "audio", "wav"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 float_arithmetic = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

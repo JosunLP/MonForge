@@ -1,0 +1,70 @@
+//! Content embedded into the binary.
+//!
+//! Mobile packages have no project directory next to the executable, so
+//! the prototype embeds the example project. Desktop builds can load a
+//! project directory instead (see [`crate::RuntimeConfig::project_dir`]).
+
+use bevy::prelude::*;
+use monforge_content::{ContentPack, ProjectConfig};
+use monforge_rules::RuleProfile;
+use std::path::Path;
+
+const MANIFEST: &str = include_str!("../../../examples/starter-adventure/monforge.toml");
+const MOVES: &str = include_str!("../../../examples/starter-adventure/content/moves.json");
+const ABILITIES: &str = include_str!("../../../examples/starter-adventure/content/abilities.json");
+const ITEMS: &str = include_str!("../../../examples/starter-adventure/content/items.json");
+const SPECIES: &str = include_str!("../../../examples/starter-adventure/content/species.json");
+
+/// Loaded project content and the active rule profile.
+#[derive(Resource, Clone)]
+pub struct GameData {
+    pub title: String,
+    pub content_version: String,
+    pub profile: RuleProfile,
+    pub pack: ContentPack,
+}
+
+impl GameData {
+    /// The example project compiled into the binary.
+    pub fn embedded() -> Result<Self, String> {
+        let cfg = ProjectConfig::parse(MANIFEST).map_err(|e| e.to_string())?;
+        let pack =
+            ContentPack::from_json(MOVES, ABILITIES, ITEMS, SPECIES).map_err(|e| e.to_string())?;
+        Self::from_parts(&cfg, pack)
+    }
+
+    /// Loads a project directory (desktop development builds).
+    pub fn load(dir: &Path) -> Result<Self, String> {
+        let cfg = ProjectConfig::load(&dir.join("monforge.toml")).map_err(|e| e.to_string())?;
+        let pack = ContentPack::load_dir(&dir.join(&cfg.content.dir)).map_err(|e| e.to_string())?;
+        Self::from_parts(&cfg, pack)
+    }
+
+    fn from_parts(cfg: &ProjectConfig, pack: ContentPack) -> Result<Self, String> {
+        let problems = cfg.validate();
+        if !problems.is_empty() {
+            return Err(format!("invalid project configuration: {problems:?}"));
+        }
+        let profile = cfg.rule_profile().ok_or("unknown rule profile")?;
+        let diagnostics = pack.validate(&profile);
+        if !diagnostics.is_empty() {
+            return Err(format!("content has {} problem(s)", diagnostics.len()));
+        }
+        Ok(Self {
+            title: cfg.game.title.clone(),
+            content_version: env!("CARGO_PKG_VERSION").to_string(),
+            profile,
+            pack,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn embedded_content_is_valid() {
+        let data = super::GameData::embedded().unwrap();
+        assert!(data.pack.species.len() >= 8);
+        assert!(!data.pack.items.is_empty());
+    }
+}

@@ -14,8 +14,9 @@ Speicherung, Eingabearten und Abnahme auf allen fünf Plattformen.
 | `Logik` | Regel für alle Referenzeditionen implementiert und getestet |
 | `fertig` | Definition of Done vollständig erfüllt |
 
-Da Runtime, Studio und Plattformprototyp (Phase 1) noch nicht existieren,
-kann aktuell **kein** Feature den Status `fertig` erreichen.
+Der Plattformprototyp (Phase 1) existiert, ist aber noch nicht auf Android-
+und iOS-Geräten abgenommen, und MonForge Studio fehlt. Deshalb erreicht
+aktuell **kein** Feature den Status `fertig`.
 
 ## Kern (Phase 0–2)
 
@@ -26,30 +27,51 @@ kann aktuell **kein** Feature den Status `fertig` erreichen.
 | RULE-PROFILE | Editionsbasierte Regelprofile (14 Editionen) + Kompatibilitätsmodi | §7.1, §7.2 | teilweise | ja | ja | `historic-extended` aktiviert noch keine Eigenheiten |
 | RULE-TYPES | Typentabellen Gen 1 / Gen 2–5 / Gen 6 | §8.3 | Logik | ja | — | — |
 | RULE-STATS | Werteberechnung DV/StatExp (Gen 1–2), IV/EV/Wesen (Gen 3+) | §8.1 | Logik | Referenzbeispiele Gen 1/2 und Gen 3 | — | Gen 1 nutzt `sp_attack` als gemeinsamen Spezial-Wert |
-| RULE-DMG | Schadensformeln Gen 1–2, 3–4, 5–6 inkl. Rundung | §8.3 | teilweise | ja | — | Wetter/Items/Fähigkeiten als Modifikatoren noch nicht angebunden; Gen-1-Volltreffer-Formel vereinfacht |
+| RULE-DMG | Schadensformeln Gen 1–2, 3–4, 5–6 inkl. Rundung, Flächen-, Wetter-, STAB-/Anpassungs- und Endmodifikator | §8.3 | teilweise | ja | — | Gen-1-Volltreffer-Formel vereinfacht; Modifikator-Reihenfolge Gen 5+ nur für die umgesetzten Items/Fähigkeiten geprüft |
 | RULE-EXP | Sechs Wachstumskurven, EP-Ausbeute (flach, Gen 5 skaliert) | §8.1 | teilweise | ja | ja | Gen-5-Skalierung über Festkomma-Wurzel angenähert; Glücks-Ei/Tausch-Bonus fehlen |
 | CAP-34 | Fangformel Gen 3–4 (für Gen 3–6 verwendet) | §8.6 | teilweise | statistisch | — | Gen 1/2 liefern `Unsupported`; Gen-5-Gras-Modifikator und kritische Fänge fehlen |
 | EVO-LEVEL | Level-Entwicklung | §8.8 | teilweise | ja | ja | alle übrigen Auslöser offen |
-| BTL-SINGLE | Einzelkampf (wild, Trainer) | §8.2 | teilweise | Integration, Determinismus | ja (laufender Kampf) | Doppel-/Multi-/Dreifach-/Rotations-/Horden-/Himmels-/Umkehrkämpfe offen |
+| BTL-SINGLE | Einzelkampf (wild, Trainer) | §8.2 | teilweise | Integration, Determinismus | ja (laufender Kampf) | — |
+| BTL-DOUBLE | Doppelkampf (wild, Trainer): Positionen, Zielwahl, Umleitung, Flächenattacken (alle Gegner / alle anderen), Partnerziel, Ersatz pro Slot | §8.2 | teilweise | Integration, Determinismus, Serde | ja (laufender Kampf) | Nur benachbarte Ziele über Positionen; Multi-, Dreifach-, Rotations-, Horden-, Himmels- und Umkehrkämpfe offen; Spieler-Ersatzwahl in der Runtime automatisch |
 | BTL-ORDER | Priorität, Initiative, Gleichstand | §8.3 | Logik | ja | — | Wechsel-Priorität vor Attacken, Flucht vor Wechsel |
 | BTL-ACC | Genauigkeit/Ausweichen mit Stufen | §8.3 | teilweise | indirekt | — | Gen-1-1/256-Fehlschlag (historische Eigenheit) nicht aktiviert |
 | BTL-CRIT | Volltreffer je Generation | §8.3 | teilweise | indirekt | — | Gen 1 nutzt aktuellen statt Basis-Initiativwert |
 | BTL-STATUS | Brand, Gift, schweres Gift, Paralyse, Schlaf, Frost | §8.3 | teilweise | ja | ja | temporäre Zustände (Verwirrung, Anziehung, …) offen |
 | BTL-STAGE | Statusstufen inkl. Volltreffer-Ignorieren | §8.3 | Logik | ja | ja | — |
-| BTL-EFFECT | Effektbausteine: Werte, Status, Absorption, Rückstoß, Heilung, Mehrfachtreffer, Zurückschrecken, hohe Volltrefferquote | §8.4 | teilweise | ja | — | Feld-, Item-, Form- und Positionseffekte offen; Effektphasen noch implizit |
+| BTL-EFFECT | Effektbausteine: Werte, Status, Absorption, Rückstoß, Heilung, Mehrfachtreffer, Zurückschrecken, hohe Volltrefferquote, Wetter setzen | §8.4 | teilweise | ja | — | Form- und Positionseffekte, Felder außer Wetter offen; Effektphasen noch implizit |
 | BTL-SWITCH | Wechsel, Ersatz nach Kampfunfähigkeit | §8.3 | teilweise | ja | ja | Zwangswechsel offen |
 | BTL-FLEE | Flucht aus wilden Kämpfen | §8.3 | teilweise | — | — | Formel Gen 3+ für alle Generationen |
 | BTL-STRUGGLE | Verzweifler bei leeren AP | §8.3 | Logik | — | — | — |
 | BTL-EXP | EP-Verteilung, Levelaufstieg, Attackenlernen | §8.3 | teilweise | ja | ja | Auswahl-Dialog bei 4 bekannten Attacken liegt bei der UI (Event `MoveNotLearned`) |
-| AI-BASIC | Zufalls- und Greedy-KI, Ersatzwahl, Bewertungsliste für Diagnose | §8.5 | teilweise | ja | — | Wechsel-, Item-, Partnerstrategien offen |
-| CNT-PACK | JSON-Content (Arten, Attacken) mit Validierung | §6.3, §14 | teilweise | ja | — | Items, Trainer, Begegnungen, Karten offen |
+| AI-BASIC | Zufalls- und Greedy-KI mit Zielwahl, Partnerschaden bei Flächenattacken, Ersatzwahl, Bewertungsliste für Diagnose | §8.5 | teilweise | ja | — | Wechsel-, Item-, Partnerstrategien offen |
+| CNT-PACK | JSON-Content (Arten, Attacken, Fähigkeiten, Items) mit Validierung; Laden aus Verzeichnis oder eingebettetem JSON | §6.3, §14 | teilweise | ja | — | Trainer, Begegnungen, Karten offen |
 | CNT-PROJECT | `monforge.toml` mit Profil-/Feature-/Plattformprüfung | §7.4 | teilweise | ja | — | Modulabhängigkeiten über Features hinaus offen |
-| SAVE-CORE | Versionierte Speicherstände, Prüfsumme, atomares Schreiben, Backup, Migrationen | §13 | teilweise | ja | — | regelmäßige Checkpoints und Event-Ausführungsposition offen |
-| CLI-BASE | `monforge profiles/validate/new/battle` | §4 | teilweise | manuell | — | Build-Pipeline (§15.1) offen |
+| SAVE-CORE | Versionierte Speicherstände, Prüfsumme, atomares Schreiben, Backup, Migrationen (Schema 1 → 2) | §13 | teilweise | ja | — | regelmäßige Checkpoints und Event-Ausführungsposition offen |
+| CLI-BASE | `monforge profiles/validate/new/battle` (Teams, `--double`) | §4 | teilweise | manuell | — | Build-Pipeline (§15.1) offen |
+
+### Kampf: Fähigkeiten, Items, Wetter
+
+| ID | Feature | Konzept | Logik | Tests | Speicherbar | Bekannte Abweichungen / offen |
+|---|---|---|---|---|---|---|
+| BTL-ABILITY | Datengetriebene Fähigkeiten (Gen 3+): Typ-Immunität/Absorption, Pinch-Boost, Status-Immunität, Eintritts-Wertänderung, Eintritts-Wetter, Kontakt-Status, Volltreffer-Schutz, Anpassung, Techniker, Wetter-Initiative, Steinhaupt, Robustheit (Gen 5+), Wetter-Immunität | §8.3, §8.4 | teilweise | ja | ja | Viele Fähigkeiten brauchen eigene Handler (Formwechsel, Fähigkeitstausch, Unterdrückung); Eintritts-Wetter dauert vor Gen 6 unbegrenzt |
+| BTL-HELD | Getragene Items (Gen 2+): Typ-Boost, Überreste, Pinch-Heilbeere, Statusbeere, Wahl-Items mit Attackensperre, Leben-Orb, Fokusgurt (Gen 4+), Scope-Linse | §8.3, §8.12 | teilweise | ja | ja (Verbrauch) | Gen-spezifische Prozentwerte liegen im Content; Itemverlust/-tausch durch Attacken offen |
+| BTL-BAG | Taschen-Items im Kampf: Heilen, Status heilen, Beleben, AP auffüllen, X-Items, Bälle (Fang Gen 3+) | §8.6, §8.12 | teilweise | ja | ja | Fang in Gen 1–2 abgelehnt (Formel fehlt); Ballspezifische Bedingungen (Netz-, Flottball …) offen |
+| BTL-WEATHER | Regen, Sonne, Sandsturm, Hagel (Gen 3+): Dauer, Schadensmodifikator, Restschaden, Sandsturm-SpV-Boost für Gestein (Gen 4+) | §8.3 | teilweise | ja | ja | Wetterabhängige Attacken (Genauigkeit, Kraft) offen |
+
+## Runtime und Plattformen (Phase 1)
+
+| ID | Feature | Konzept | Stand | Tests | Bekannte Abweichungen / offen |
+|---|---|---|---|---|---|
+| RT-CORE | Bevy-0.20-Runtime, getrennt in fensterlose Logik (`LogicPlugin`) und Darstellung (`PresentationPlugin`) | §5.1, §6.2 | teilweise | 5 Headless-Integrationstests | — |
+| RT-BATTLE-UI | Kampfbildschirm: Einzel- und Doppelkampf, KP-Animation, Trefferblitz, Log, Menü mit Untermenü Tasche | §12.4 | teilweise | Screenshot-Smoke-Test (Linux, Software-Vulkan) | Platzhalter-Grafik (Typfarben statt Sprites); keine Zielwahl für den Spieler (automatisch), keine Ersatzwahl |
+| RT-INPUT | Tastatur, Gamepad (Steuerkreuz, Stick, Tasten), Maus und Touch über dieselben Befehle | §12.3 | teilweise | Logik indirekt; Maus manuell geprüft | Tastenbelegung nicht konfigurierbar; Gamepad und Touch nicht auf Geräten geprüft |
+| RT-AUDIO | Prozedurale Soundeffekte und Musikschleife (WAV-Synthese ohne Assets), Pause im Hintergrund | §12.2 | teilweise | WAV-Format | Kein Audio-Gerät im CI; Lautstärke-Einstellungen offen |
+| RT-SAVE | Autosave nach jeder Runde, Speichern bei `WillSuspend`/Beenden, Fortsetzen eines laufenden Kampfes nach Neustart | §7.4, §13 | teilweise | ja (Headless + manuell) | Nur ein Speicherplatz |
+| RT-PLATFORM | Speicherorte je Plattform; Desktop-Launcher `monforge-play`; Mobile-Einstieg (`cdylib`/`staticlib`, `#[bevy_main]`) | §15 | teilweise | Builds in CI (Linux, Windows, macOS, Android `.so`, iOS `.a`) | APK-/Xcode-Paketierung, Signierung und Gerätetests (Abnahmekriterien §15.2) offen |
 
 ## Noch nicht begonnen
 
 Overworld (§8.10), Begegnungen (§8.7), Zucht (§8.9), Weltfortschritt/Events
-(§8.11, §10), Inventar/Verwaltung (§8.12), alle Zusatzmodule (§9),
-Multiplayer/Server (§11), Runtime/Rendering/Audio/UI/Eingabe (§12),
-MonForge Studio (§14.1), Plattform-Builds (§15).
+(§8.11, §10), Inventar-Verwaltung außerhalb des Kampfes (§8.12), alle
+Zusatzmodule (§9), Multiplayer/Server (§11), 2D-Sprite-/3D-Rendering und
+Animation (§12.1), Lokalisierung, MonForge Studio (§14.1).

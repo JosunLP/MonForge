@@ -9,7 +9,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
+  desktop:
     name: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -20,11 +20,100 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux system libraries for Bevy
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test --all
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
       - run: cargo run -p monforge-cli -- validate examples/starter-adventure
+      - name: Build desktop runtime
+        run: cargo build -p monforge-desktop --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monforge-play-${{ runner.os }}
+          path: |
+            target/release/monforge-play
+            target/release/monforge-play.exe
+          if-no-files-found: error
+
+  # Renders the real runtime with Mesa's software Vulkan driver and stores
+  # a screenshot, so UI regressions are visible in every run.
+  linux-smoke:
+    runs-on: ubuntu-latest
+    needs: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 xvfb mesa-vulkan-drivers imagemagick xdotool
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p monforge-desktop
+      - name: Start a battle and take screenshots
+        run: |
+          Xvfb :99 -screen 0 1280x720x24 &
+          export DISPLAY=:99
+          sleep 2
+          ./target/debug/monforge-play --fresh --save "$RUNNER_TEMP/smoke.sav" &
+          sleep 25
+          import -window root title.png
+          xdotool mousemove 320 610 mousedown 1 sleep 0.6 mouseup 1
+          sleep 15
+          import -window root battle.png
+          test -f "$RUNNER_TEMP/smoke.sav"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-smoke-screenshots
+          path: "*.png"
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --locked
+      - name: Build libmonforge_mobile.so (NativeActivity)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          cargo ndk -t arm64-v8a -t x86_64 --platform 26 \
+            -o apps/mobile/android/jniLibs build -p monforge-mobile --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-jniLibs
+          path: apps/mobile/android/jniLibs
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - name: Build static library for device and simulator
+        run: |
+          cargo build -p monforge-mobile --release --target aarch64-apple-ios
+          cargo build -p monforge-mobile --release --target aarch64-apple-ios-sim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-staticlib
+          path: |
+            target/aarch64-apple-ios/release/libmonforge_mobile.a
+            target/aarch64-apple-ios-sim/release/libmonforge_mobile.a
+          if-no-files-found: error

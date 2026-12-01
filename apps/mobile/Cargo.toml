@@ -1,0 +1,42 @@
+[package]
+name = "monforge-mobile"
+description = "Android and iOS entry point for the MonForge runtime prototype"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "monforge_mobile"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+monforge-runtime.workspace = true
+bevy.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { workspace = true, features = ["android-native-activity"] }
+
+[package.metadata.android]
+package = "org.monforge.starteradventure"
+apk_name = "monforge"
+assets = "assets"
+strip = "strip"
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 34
+
+[package.metadata.android.application]
+label = "MonForge"
+
+[package.metadata.android.application.activity]
+orientation = "landscape"
+
+# The mobile entry points need `#[no_mangle]` (an unsafe attribute), so
+# this crate does not inherit the workspace-wide `unsafe_code = "forbid"`.
+[lints.clippy]
+float_arithmetic = "warn"
