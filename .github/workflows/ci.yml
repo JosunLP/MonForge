@@ -47,7 +47,9 @@ jobs:
   # Renders the real runtime with Mesa's software Vulkan driver and stores
   # a screenshot, so UI regressions are visible in every run.
   linux-smoke:
-    runs-on: ubuntu-latest
+    # Pinned: the screenshot setup needs Mesa's Vulkan driver and X tools
+    # from the Ubuntu archive (matches the local test environment).
+    runs-on: ubuntu-24.04
     needs: desktop
     steps:
       - uses: actions/checkout@v4
