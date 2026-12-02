@@ -3643,6 +3643,7 @@ version = "0.1.0"
 dependencies = [
  "monforge-domain",
  "monforge-rules",
+ "monforge-world",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3704,6 +3705,16 @@ dependencies = [
  "monforge-content",
  "monforge-domain",
  "monforge-persistence",
+ "monforge-rules",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "monforge-world"
+version = "0.1.0"
+dependencies = [
+ "monforge-domain",
  "monforge-rules",
  "serde",
  "serde_json",

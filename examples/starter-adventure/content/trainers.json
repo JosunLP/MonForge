@@ -1,0 +1,33 @@
+[
+ {
+  "id": "demo:hiker_ilse",
+  "name": "Wanderin Ilse",
+  "reward": 300,
+  "party": [
+   {
+    "species": "demo:dustmite",
+    "level": 5
+   },
+   {
+    "species": "demo:pebblin",
+    "level": 6
+   }
+  ]
+ },
+ {
+  "id": "demo:twins_pia_pit",
+  "name": "Zwillinge Pia & Pit",
+  "reward": 400,
+  "double": true,
+  "party": [
+   {
+    "species": "demo:sparkwing",
+    "level": 6
+   },
+   {
+    "species": "demo:sproutle",
+    "level": 6
+   }
+  ]
+ }
+]

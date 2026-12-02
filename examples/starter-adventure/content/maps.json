@@ -1,0 +1,479 @@
+[
+ {
+  "id": "demo:hearthvale",
+  "name": "map.hearthvale",
+  "outdoor": true,
+  "tiles": [
+   "TTTTTTTTT,TTTTTTTTTT",
+   "T........,.........T",
+   "T.#####..,..#####..T",
+   "T.#####..,..#####..T",
+   "T.##D##..,..##D##..T",
+   "T........,.........T",
+   "T,,,,,,,,,,,,,,,,,,T",
+   "T........,.........T",
+   "T..~~~...,....TT...T",
+   "T..~~~...,.........T",
+   "T........,.........T",
+   "T...TT...,.........T",
+   "T........,.........T",
+   "TTTTTTTTTTTTTTTTTTTT"
+  ],
+  "warps": [
+   {
+    "at": {
+     "x": 9,
+     "y": 0
+    },
+    "map": "demo:route1",
+    "to": {
+     "x": 6,
+     "y": 15
+    },
+    "facing": "up"
+   },
+   {
+    "at": {
+     "x": 4,
+     "y": 4
+    },
+    "map": "demo:home",
+    "to": {
+     "x": 3,
+     "y": 4
+    },
+    "facing": "up"
+   },
+   {
+    "at": {
+     "x": 15,
+     "y": 4
+    },
+    "map": "demo:lab",
+    "to": {
+     "x": 4,
+     "y": 6
+    },
+    "facing": "up"
+   }
+  ],
+  "npcs": [
+   {
+    "id": "warden",
+    "at": {
+     "x": 9,
+     "y": 1
+    },
+    "facing": "down",
+    "look": "guard",
+    "hidden_if": "got_starter",
+    "script": [
+     {
+      "op": "say",
+      "text": "Ohne eigenes Wesen ist Route 1 zu gefährlich."
+     },
+     {
+      "op": "say",
+      "text": "Professorin Linde im Labor rechts kann dir helfen."
+     }
+    ]
+   },
+   {
+    "id": "gardener",
+    "at": {
+     "x": 13,
+     "y": 10
+    },
+    "facing": "left",
+    "look": "villager",
+    "script": [
+     {
+      "op": "say",
+      "text": "Im hohen Gras auf Route 1 verstecken sich wilde Wesen."
+     },
+     {
+      "op": "if_flag",
+      "flag": "got_starter",
+      "then": [
+       {
+        "op": "say",
+        "text": "Mit Fangkugeln kannst du sie in dein Team holen!"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "demo:home",
+  "name": "map.home",
+  "tiles": [
+   "########",
+   "#......#",
+   "#......#",
+   "#......#",
+   "#......#",
+   "###D####"
+  ],
+  "warps": [
+   {
+    "at": {
+     "x": 3,
+     "y": 5
+    },
+    "map": "demo:hearthvale",
+    "to": {
+     "x": 4,
+     "y": 5
+    },
+    "facing": "down"
+   }
+  ],
+  "npcs": [
+   {
+    "id": "mother",
+    "at": {
+     "x": 5,
+     "y": 2
+    },
+    "facing": "left",
+    "look": "parent",
+    "script": [
+     {
+      "op": "if_flag",
+      "flag": "got_starter",
+      "then": [
+       {
+        "op": "say",
+        "text": "Ruh dich kurz aus."
+       },
+       {
+        "op": "heal"
+       },
+       {
+        "op": "say",
+        "text": "Dein Team ist wieder fit!"
+       }
+      ],
+      "else": [
+       {
+        "op": "say",
+        "text": "Professorin Linde wartet im Labor auf dich."
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "demo:lab",
+  "name": "map.lab",
+  "tiles": [
+   "##########",
+   "#........#",
+   "#.======.#",
+   "#........#",
+   "#........#",
+   "#........#",
+   "#........#",
+   "####D#####"
+  ],
+  "warps": [
+   {
+    "at": {
+     "x": 4,
+     "y": 7
+    },
+    "map": "demo:hearthvale",
+    "to": {
+     "x": 15,
+     "y": 5
+    },
+    "facing": "down"
+   }
+  ],
+  "npcs": [
+   {
+    "id": "professor",
+    "at": {
+     "x": 4,
+     "y": 1
+    },
+    "facing": "down",
+    "look": "professor",
+    "script": [
+     {
+      "op": "if_flag",
+      "flag": "quest_done",
+      "then": [
+       {
+        "op": "say",
+        "text": "Danke nochmal für das Mondmoos! Viel Erfolg auf deiner Reise."
+       }
+      ],
+      "else": [
+       {
+        "op": "if_flag",
+        "flag": "got_starter",
+        "then": [
+         {
+          "op": "if_item",
+          "item": "demo:moon_moss",
+          "then": [
+           {
+            "op": "say",
+            "text": "Das ist ja Mondmoos! Wunderbar."
+           },
+           {
+            "op": "take_item",
+            "item": "demo:moon_moss"
+           },
+           {
+            "op": "say",
+            "text": "Als Dank bekommst du das hier."
+           },
+           {
+            "op": "give_item",
+            "item": "demo:rekindle",
+            "count": 2
+           },
+           {
+            "op": "give_money",
+            "amount": 500
+           },
+           {
+            "op": "set_flag",
+            "flag": "quest_done"
+           }
+          ],
+          "else": [
+           {
+            "op": "say",
+            "text": "Das Mondmoos wächst ganz im Norden von Route 1."
+           }
+          ]
+         }
+        ],
+        "else": [
+         {
+          "op": "say",
+          "text": "Da bist du ja! Ich bin Professorin Linde."
+         },
+         {
+          "op": "say",
+          "text": "Nimm dieses Emberkit. Es wird dich begleiten."
+         },
+         {
+          "op": "give_creature",
+          "species": "demo:emberkit",
+          "level": 5
+         },
+         {
+          "op": "give_item",
+          "item": "demo:snare_orb",
+          "count": 5
+         },
+         {
+          "op": "give_item",
+          "item": "demo:tonic",
+          "count": 3
+         },
+         {
+          "op": "set_flag",
+          "flag": "got_starter"
+         },
+         {
+          "op": "say",
+          "text": "Eine Bitte: Bring mir Mondmoos vom Ende der Route 1."
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "assistant",
+    "at": {
+     "x": 8,
+     "y": 4
+    },
+    "facing": "left",
+    "look": "assistant",
+    "script": [
+     {
+      "op": "say",
+      "text": "Soll ich dein Team untersuchen?"
+     },
+     {
+      "op": "heal"
+     },
+     {
+      "op": "say",
+      "text": "Alles wieder in bester Ordnung."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "demo:route1",
+  "name": "map.route1",
+  "outdoor": true,
+  "tiles": [
+   "TTTTTTTTTTTTTT",
+   "T....TTT.....T",
+   "T..\"\"\"\"\"\"\"\"..T",
+   "T..\"\"\"\"\"\"\"\"..T",
+   "T,,,,,,,,,,,,T",
+   "T.....TT.....T",
+   "T.\"\"\".TT.\"\"\".T",
+   "T.\"\"\".TT.\"\"\".T",
+   "T.\"\"\".TT.\"\"\".T",
+   "T.....,,.....T",
+   "T~~~..,,.....T",
+   "T~~~..,,..TT.T",
+   "T.....,,.....T",
+   "T.\"\"\"\",,\"\"\"\".T",
+   "T.\"\"\"\",,\"\"\"\".T",
+   "T.....,,.....T",
+   "TTTTTT,,TTTTTT"
+  ],
+  "warps": [
+   {
+    "at": {
+     "x": 6,
+     "y": 16
+    },
+    "map": "demo:hearthvale",
+    "to": {
+     "x": 9,
+     "y": 1
+    },
+    "facing": "down"
+   },
+   {
+    "at": {
+     "x": 7,
+     "y": 16
+    },
+    "map": "demo:hearthvale",
+    "to": {
+     "x": 9,
+     "y": 1
+    },
+    "facing": "down"
+   }
+  ],
+  "encounters": {
+   "rate": 12,
+   "slots": [
+    {
+     "species": "demo:dustmite",
+     "min_level": 2,
+     "max_level": 4,
+     "weight": 40
+    },
+    {
+     "species": "demo:sparkwing",
+     "min_level": 3,
+     "max_level": 5,
+     "weight": 25
+    },
+    {
+     "species": "demo:sproutle",
+     "min_level": 3,
+     "max_level": 4,
+     "weight": 20
+    },
+    {
+     "species": "demo:lumoth",
+     "min_level": 3,
+     "max_level": 4,
+     "weight": 15
+    }
+   ]
+  },
+  "npcs": [
+   {
+    "id": "hiker",
+    "at": {
+     "x": 9,
+     "y": 12
+    },
+    "facing": "left",
+    "sight": 3,
+    "look": "hiker",
+    "trainer": "demo:hiker_ilse",
+    "script": [
+     {
+      "op": "say",
+      "text": "Halt! Erst ein Kampf, dann darfst du weiter."
+     },
+     {
+      "op": "battle",
+      "trainer": "demo:hiker_ilse"
+     }
+    ],
+    "after_defeat": [
+     {
+      "op": "say",
+      "text": "Gut gekämpft. Im Norden ist es noch wilder."
+     }
+    ]
+   },
+   {
+    "id": "twins",
+    "at": {
+     "x": 12,
+     "y": 5
+    },
+    "facing": "left",
+    "sight": 4,
+    "look": "twins",
+    "trainer": "demo:twins_pia_pit",
+    "script": [
+     {
+      "op": "say",
+      "text": "Wir kämpfen nur zu zweit!"
+     },
+     {
+      "op": "battle",
+      "trainer": "demo:twins_pia_pit"
+     }
+    ],
+    "after_defeat": [
+     {
+      "op": "say",
+      "text": "Zu zweit waren wir trotzdem zu langsam."
+     }
+    ]
+   },
+   {
+    "id": "moss",
+    "at": {
+     "x": 2,
+     "y": 1
+    },
+    "look": "item",
+    "hidden_if": "got_moss",
+    "script": [
+     {
+      "op": "say",
+      "text": "Du findest Mondmoos!"
+     },
+     {
+      "op": "give_item",
+      "item": "demo:moon_moss"
+     },
+     {
+      "op": "set_flag",
+      "flag": "got_moss"
+     }
+    ]
+   }
+  ]
+ }
+]

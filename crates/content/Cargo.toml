@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 monforge-domain.workspace = true
 monforge-rules.workspace = true
+monforge-world.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

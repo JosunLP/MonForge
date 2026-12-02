@@ -15,22 +15,85 @@ fn starter_adventure_validates() {
     assert!(pack.species.len() >= 8);
     assert!(pack.abilities.len() >= 8);
     assert!(pack.items.len() >= 10);
+    assert!(pack.maps.len() >= 4);
+    assert!(pack.trainers.len() >= 2);
+    let world = cfg.world.as_ref().expect("example has a world start");
+    assert_eq!(pack.validate_start(world), vec![]);
+}
+
+#[test]
+fn broken_maps_and_trainers_are_reported() {
+    let pack = ContentPack::from_documents(&[
+        (
+            "species.json",
+            r#"[{ "id": "x:a", "name": "a", "types": ["normal"],
+                  "base_stats": { "hp": 9, "attack": 9, "defense": 9, "sp_attack": 9, "sp_defense": 9, "speed": 9 },
+                  "growth_rate": "fast", "base_exp": 1, "catch_rate": 1, "learnset": [] }]"#,
+        ),
+        (
+            "trainers.json",
+            r#"[{ "id": "x:t", "name": "T", "double": true,
+                  "party": [{ "species": "x:nope", "level": 0 }] }]"#,
+        ),
+        (
+            "maps.json",
+            r#"[{ "id": "x:m", "name": "m",
+                  "tiles": ["TTTTT", "T..?T", "T.T"],
+                  "warps": [{ "at": { "x": 1, "y": 1 }, "map": "x:gone", "to": { "x": 0, "y": 0 } }],
+                  "npcs": [
+                    { "id": "n", "at": { "x": 2, "y": 1 }, "trainer": "x:missing",
+                      "script": [{ "op": "give_item", "item": "x:air" }, { "op": "battle", "trainer": "x:t" }] },
+                    { "id": "n", "at": { "x": 9, "y": 9 } }
+                  ],
+                  "encounters": { "rate": 0, "slots": [{ "species": "x:a", "min_level": 5, "max_level": 2, "weight": 0 }] } }]"#,
+        ),
+    ])
+    .unwrap();
+    let rb = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::RedBlue,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    let msgs: Vec<_> = pack.validate(&rb).into_iter().map(|d| d.message).collect();
+    let has = |needle: &str| msgs.iter().any(|m| m.contains(needle));
+    for needle in [
+        "double battle needs at least two",
+        "has no double battles",
+        "unknown species `x:nope`",
+        "level 0",
+        "row 2 has a different length",
+        "unknown tile `?`",
+        "unknown map `x:gone`",
+        "duplicate npc id `n`",
+        "outside the map",
+        "unknown trainer `x:missing`",
+        "unknown item `x:air`",
+        "encounter rate 0",
+        "invalid encounter levels 5..=2",
+        "weight must be above 0",
+        "no tall grass",
+    ] {
+        assert!(has(needle), "missing `{needle}` in {msgs:?}");
+    }
+    assert!(matches!(
+        ContentPack::from_documents(&[("monsters.json", "[]")]),
+        Err(monforge_content::PackError::UnknownDocument(_))
+    ));
 }
 
 #[test]
 fn broken_abilities_and_items_are_reported() {
-    let pack = ContentPack::from_json(
-        "",
-        r#"[{ "id": "x:empty", "name": "a" },
-            { "id": "x:rain", "name": "b", "effects": [{ "kind": "entry_weather", "weather": "hail" }] }]"#,
-        r#"[{ "id": "x:orb", "name": "c", "category": "held",
+    let pack = ContentPack::from_documents(&[
+        ("moves.json", ""),
+        ("abilities.json", r#"[{ "id": "x:empty", "name": "a" },
+            { "id": "x:rain", "name": "b", "effects": [{ "kind": "entry_weather", "weather": "hail" }] }]"#),
+        ("items.json", r#"[{ "id": "x:orb", "name": "c", "category": "held",
               "held": [{ "kind": "pinch_heal" }] },
-            { "id": "x:fake", "name": "d", "category": "medicine", "usable_in_battle": true }]"#,
-        r#"[{ "id": "x:a", "name": "a", "types": ["normal"],
+            { "id": "x:fake", "name": "d", "category": "medicine", "usable_in_battle": true }]"#),
+        ("species.json", r#"[{ "id": "x:a", "name": "a", "types": ["normal"],
               "base_stats": { "hp": 1, "attack": 1, "defense": 1, "sp_attack": 1, "sp_defense": 1, "speed": 1 },
               "growth_rate": "fast", "base_exp": 1, "catch_rate": 1,
-              "learnset": [], "abilities": ["x:missing"] }]"#,
-    )
+              "learnset": [], "abilities": ["x:missing"] }]"#),
+    ])
     .unwrap();
     let gs = monforge_rules::RuleProfile::new(
         monforge_rules::Edition::GoldSilver,

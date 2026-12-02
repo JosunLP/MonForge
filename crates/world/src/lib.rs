@@ -1,0 +1,20 @@
+//! # MonForge World
+//!
+//! Engine-independent overworld core (concept §8.7, §8.10, §8.11, §10):
+//! tile maps, grid movement with collisions, warps between maps, wild
+//! encounters in tall grass, trainers with line of sight and data-driven
+//! event scripts with flags.
+//!
+//! Everything is deterministic: random checks use the save game's
+//! [`monforge_rules::Rng`], so a replayed input sequence gives the same
+//! encounters.
+
+mod map;
+pub mod script;
+mod state;
+mod trainer;
+
+pub use map::{Direction, EncounterSlot, EncounterTable, MapDef, NpcDef, Point, Tile, Warp};
+pub use script::{Op, ScriptContext, ScriptRunner, Step};
+pub use state::{MapSource, StepOutcome, WorldState};
+pub use trainer::{TrainerDef, TrainerMember};

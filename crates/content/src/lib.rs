@@ -7,9 +7,10 @@
 
 mod pack;
 mod project;
+mod world_check;
 
 pub use pack::{CONTENT_FILES, ContentPack, PackError};
-pub use project::{Feature, Platform, ProjectConfig, ProjectError};
+pub use project::{Feature, Platform, ProjectConfig, ProjectError, WorldSection};
 
 /// A single validation finding with a human-readable location.
 #[derive(Debug, Clone, PartialEq, Eq)]

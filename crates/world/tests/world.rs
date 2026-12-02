@@ -1,0 +1,239 @@
+use monforge_domain::ContentId;
+use monforge_rules::Rng;
+use monforge_world::*;
+use std::collections::{BTreeSet, HashMap};
+
+fn id(s: &str) -> ContentId {
+    ContentId::new(format!("t:{s}")).unwrap()
+}
+
+struct Maps(HashMap<ContentId, MapDef>);
+
+impl MapSource for Maps {
+    fn map(&self, id: &ContentId) -> Option<&MapDef> {
+        self.0.get(id)
+    }
+}
+
+fn maps() -> Maps {
+    let town: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:town", "name": "Town", "outdoor": true,
+        "tiles": [
+            "#########",
+            "#...D...#",
+            "#.......#",
+            "#.\"\"\"...#",
+            "#.\"\"\"...#",
+            "#.......#",
+            "#########"
+        ],
+        "warps": [{ "at": { "x": 4, "y": 1 }, "map": "t:house", "to": { "x": 2, "y": 2 }, "facing": "up" }],
+        "npcs": [
+            { "id": "guard", "at": { "x": 7, "y": 5 }, "hidden_if": "pass",
+              "script": [{ "op": "say", "text": "Halt!" }] },
+            { "id": "kid", "at": { "x": 7, "y": 1 }, "facing": "down", "sight": 3,
+              "trainer": "t:kid" }
+        ],
+        "encounters": { "rate": 100, "slots": [
+            { "species": "t:mouse", "min_level": 2, "max_level": 4, "weight": 3 },
+            { "species": "t:bird", "min_level": 3, "max_level": 3, "weight": 1 }
+        ]}
+    }))
+    .unwrap();
+    let house: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:house", "name": "House",
+        "tiles": [
+            "#####",
+            "#.=.#",
+            "#...#",
+            "##D##"
+        ],
+        "warps": [{ "at": { "x": 2, "y": 3 }, "map": "t:town", "to": { "x": 4, "y": 2 } }],
+        "npcs": [{ "id": "clerk", "at": { "x": 2, "y": 0 }, "script": [{ "op": "heal" }] }]
+    }))
+    .unwrap();
+    Maps([(town.id.clone(), town), (house.id.clone(), house)].into())
+}
+
+fn no_flags(_: &str) -> bool {
+    false
+}
+
+#[test]
+fn walls_and_npcs_block_movement() {
+    let maps = maps();
+    let mut rng = Rng::from_seed(1);
+    let mut w = WorldState::new(id("town"), Point::new(1, 1));
+    assert_eq!(
+        w.step(&maps, Direction::Up, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+    assert_eq!(w.facing, Direction::Up);
+    assert_eq!(w.pos, Point::new(1, 1));
+    // The guard stands on (7, 5).
+    let mut w = WorldState::new(id("town"), Point::new(6, 5));
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+    // Once the flag is set the guard is gone.
+    let pass = |f: &str| f == "pass";
+    assert_eq!(
+        w.step(&maps, Direction::Right, &pass, &mut rng),
+        StepOutcome::Moved
+    );
+}
+
+#[test]
+fn warps_move_between_maps_and_back() {
+    let maps = maps();
+    let mut rng = Rng::from_seed(1);
+    let mut w = WorldState::new(id("town"), Point::new(4, 2));
+    assert_eq!(
+        w.step(&maps, Direction::Up, &no_flags, &mut rng),
+        StepOutcome::Warped { map: id("house") }
+    );
+    assert_eq!((w.map.clone(), w.pos), (id("house"), Point::new(2, 2)));
+    assert_eq!(w.facing, Direction::Up);
+    assert_eq!(
+        w.step(&maps, Direction::Down, &no_flags, &mut rng),
+        StepOutcome::Warped { map: id("town") }
+    );
+    assert_eq!(w.pos, Point::new(4, 2));
+}
+
+#[test]
+fn npcs_can_be_talked_to_across_counters() {
+    let maps = maps();
+    let mut w = WorldState::new(id("house"), Point::new(2, 2));
+    w.facing = Direction::Up;
+    assert_eq!(
+        w.facing_npc(&maps, &no_flags).map(|n| n.id.as_str()),
+        Some("clerk")
+    );
+    w.facing = Direction::Left;
+    assert!(w.facing_npc(&maps, &no_flags).is_none());
+}
+
+#[test]
+fn grass_encounters_are_weighted_and_deterministic() {
+    let maps = maps();
+    let run = |seed| {
+        let mut rng = Rng::from_seed(seed);
+        let mut counts: HashMap<ContentId, u32> = HashMap::new();
+        for _ in 0..400 {
+            let mut w = WorldState::new(id("town"), Point::new(2, 3));
+            match w.step(&maps, Direction::Down, &no_flags, &mut rng) {
+                StepOutcome::WildEncounter { species, level } => {
+                    assert!((2..=4).contains(&level));
+                    *counts.entry(species).or_default() += 1;
+                }
+                other => panic!("rate 100 must always encounter, got {other:?}"),
+            }
+        }
+        counts
+    };
+    let a = run(9);
+    assert_eq!(a, run(9));
+    let mice = a[&id("mouse")];
+    let birds = a[&id("bird")];
+    assert_eq!(mice + birds, 400);
+    // Weights 3:1.
+    assert!((250..=350).contains(&mice), "{mice}");
+    // Floor tiles never trigger encounters.
+    let mut rng = Rng::from_seed(1);
+    let mut w = WorldState::new(id("town"), Point::new(6, 2));
+    assert_eq!(
+        w.step(&maps, Direction::Down, &no_flags, &mut rng),
+        StepOutcome::Moved
+    );
+}
+
+#[test]
+fn trainers_spot_the_player_until_defeated() {
+    let maps = maps();
+    let mut rng = Rng::from_seed(1);
+    // The kid at (7, 1) looks down three tiles: (7,2), (7,3), (7,4).
+    let mut w = WorldState::new(id("town"), Point::new(6, 3));
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Spotted {
+            npc: "kid".into(),
+            trainer: id("kid")
+        }
+    );
+    let defeated: BTreeSet<String> = [TrainerDef::defeat_flag(&id("kid"))].into();
+    let flags = |f: &str| defeated.contains(f);
+    let mut w = WorldState::new(id("town"), Point::new(6, 3));
+    assert_eq!(
+        w.step(&maps, Direction::Right, &flags, &mut rng),
+        StepOutcome::Moved
+    );
+}
+
+struct Ctx(BTreeSet<String>);
+
+impl ScriptContext for Ctx {
+    fn flag(&self, flag: &str) -> bool {
+        self.0.contains(flag)
+    }
+    fn has_item(&self, item: &ContentId) -> bool {
+        item.name() == "parcel"
+    }
+}
+
+#[test]
+fn scripts_branch_on_flags_at_the_time_they_are_reached() {
+    let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
+        { "op": "if_flag", "flag": "met",
+          "then": [{ "op": "say", "text": "Again?" }],
+          "else": [
+            { "op": "say", "text": "Hello!" },
+            { "op": "set_flag", "flag": "met" },
+            { "op": "if_flag", "flag": "met", "then": [{ "op": "give_item", "item": "t:tonic", "count": 2 }] }
+          ]},
+        { "op": "if_item", "item": "t:parcel", "then": [{ "op": "take_item", "item": "t:parcel" }] },
+        { "op": "battle", "trainer": "t:kid" },
+        { "op": "say", "text": "Done." }
+    ]))
+    .unwrap();
+    let mut ctx = Ctx(BTreeSet::new());
+    let mut runner = ScriptRunner::new(None, steps.clone());
+    let mut ops = Vec::new();
+    while let Some(op) = runner.next(&ctx) {
+        if let Op::SetFlag(f) = &op {
+            ctx.0.insert(f.clone());
+        }
+        ops.push(op);
+    }
+    assert_eq!(
+        ops,
+        vec![
+            Op::Say("Hello!".into()),
+            Op::SetFlag("met".into()),
+            Op::GiveItem(id("tonic"), 2),
+            Op::TakeItem(id("parcel"), 1),
+            Op::Battle(id("kid")),
+            Op::Say("Done.".into()),
+        ]
+    );
+    // Second conversation takes the other branch.
+    let mut runner = ScriptRunner::new(None, steps);
+    assert_eq!(runner.next(&ctx), Some(Op::Say("Again?".into())));
+
+    // A runner saved mid-script resumes at the same instruction.
+    let json = serde_json::to_string(&runner).unwrap();
+    let mut back: ScriptRunner = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.next(&ctx), runner.next(&ctx));
+    back.abort();
+    assert!(back.is_finished());
+}
+
+#[test]
+fn tiles_outside_the_map_are_walls() {
+    let maps = maps();
+    let m = maps.map(&id("town")).unwrap();
+    assert_eq!(m.tile(Point::new(-1, 0)), Tile::Wall);
+    assert_eq!(m.tile(Point::new(100, 1)), Tile::Wall);
+    assert_eq!((m.width(), m.height()), (9, 7));
+}

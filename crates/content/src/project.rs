@@ -145,6 +145,18 @@ impl Default for ContentSection {
     }
 }
 
+/// Where a new game starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldSection {
+    pub start_map: monforge_domain::ContentId,
+    /// Start tile `[x, y]`.
+    pub start: [i32; 2],
+    /// Starting money.
+    #[serde(default)]
+    pub money: u32,
+}
+
 /// `monforge.toml` (concept §7.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,6 +171,9 @@ pub struct ProjectConfig {
     pub mobile: Option<MobileSection>,
     #[serde(default)]
     pub content: ContentSection,
+    /// Overworld start; projects without one only offer battles.
+    #[serde(default)]
+    pub world: Option<WorldSection>,
 }
 
 /// Known presentation profiles (concept §7.3).

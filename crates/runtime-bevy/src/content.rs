@@ -14,6 +14,8 @@ const MOVES: &str = include_str!("../../../examples/starter-adventure/content/mo
 const ABILITIES: &str = include_str!("../../../examples/starter-adventure/content/abilities.json");
 const ITEMS: &str = include_str!("../../../examples/starter-adventure/content/items.json");
 const SPECIES: &str = include_str!("../../../examples/starter-adventure/content/species.json");
+const TRAINERS: &str = include_str!("../../../examples/starter-adventure/content/trainers.json");
+const MAPS: &str = include_str!("../../../examples/starter-adventure/content/maps.json");
 
 /// Loaded project content and the active rule profile.
 #[derive(Resource, Clone)]
@@ -28,8 +30,15 @@ impl GameData {
     /// The example project compiled into the binary.
     pub fn embedded() -> Result<Self, String> {
         let cfg = ProjectConfig::parse(MANIFEST).map_err(|e| e.to_string())?;
-        let pack =
-            ContentPack::from_json(MOVES, ABILITIES, ITEMS, SPECIES).map_err(|e| e.to_string())?;
+        let pack = ContentPack::from_documents(&[
+            ("moves.json", MOVES),
+            ("abilities.json", ABILITIES),
+            ("items.json", ITEMS),
+            ("species.json", SPECIES),
+            ("trainers.json", TRAINERS),
+            ("maps.json", MAPS),
+        ])
+        .map_err(|e| e.to_string())?;
         Self::from_parts(&cfg, pack)
     }
 

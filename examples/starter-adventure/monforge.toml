@@ -27,3 +27,8 @@ touch_controls = true
 
 [content]
 dir = "content"
+
+[world]
+start_map = "demo:home"
+start = [3, 3]
+money = 3000

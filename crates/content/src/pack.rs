@@ -4,6 +4,7 @@ use monforge_domain::{
     MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
 };
 use monforge_rules::RuleProfile;
+use monforge_world::{MapDef, MapSource, TrainerDef};
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,8 @@ pub enum PackError {
     },
     #[error("duplicate content id `{0}`")]
     Duplicate(ContentId),
+    #[error("unknown content document `{0}`")]
+    UnknownDocument(String),
 }
 
 /// Species, move, ability and item definitions of a project.
@@ -36,6 +39,14 @@ pub struct ContentPack {
     pub moves: BTreeMap<ContentId, MoveDef>,
     pub abilities: BTreeMap<ContentId, AbilityDef>,
     pub items: BTreeMap<ContentId, ItemDef>,
+    pub trainers: BTreeMap<ContentId, TrainerDef>,
+    pub maps: BTreeMap<ContentId, MapDef>,
+}
+
+impl MapSource for ContentPack {
+    fn map(&self, id: &ContentId) -> Option<&MapDef> {
+        self.maps.get(id)
+    }
 }
 
 impl Dex for ContentPack {
@@ -53,12 +64,19 @@ impl Dex for ContentPack {
     }
 }
 
-/// File names of a content directory.
-pub const CONTENT_FILES: [&str; 4] = ["moves.json", "abilities.json", "items.json", "species.json"];
+/// File names of a content directory, in load order.
+pub const CONTENT_FILES: [&str; 6] = [
+    "moves.json",
+    "abilities.json",
+    "items.json",
+    "species.json",
+    "trainers.json",
+    "maps.json",
+];
 
-fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<Vec<T>>, PackError> {
+fn read_text(path: &Path) -> Result<String, PackError> {
     if !path.exists() {
-        return Ok(None);
+        return Ok(String::new());
     }
     let meta = std::fs::metadata(path).map_err(|source| PackError::Io {
         path: path.into(),
@@ -67,67 +85,70 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<Vec<T>>, PackErr
     if meta.len() > MAX_FILE_BYTES {
         return Err(PackError::TooLarge { path: path.into() });
     }
-    let text = std::fs::read_to_string(path).map_err(|source| PackError::Io {
+    std::fs::read_to_string(path).map_err(|source| PackError::Io {
         path: path.into(),
         source,
-    })?;
-    serde_json::from_str(&text)
-        .map(Some)
-        .map_err(|source| PackError::Json {
-            path: path.into(),
-            source,
-        })
+    })
+}
+
+fn parse<T: DeserializeOwned>(name: &str, text: &str) -> Result<Vec<T>, PackError> {
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    serde_json::from_str(text).map_err(|source| PackError::Json {
+        path: name.into(),
+        source,
+    })
 }
 
 impl ContentPack {
     /// Loads the [`CONTENT_FILES`] of a content directory. Missing files
     /// are treated as empty.
     pub fn load_dir(dir: &Path) -> Result<Self, PackError> {
-        let mut pack = ContentPack::default();
-        for m in read_json::<MoveDef>(&dir.join("moves.json"))?.unwrap_or_default() {
-            pack.add_move(m)?;
+        let mut docs = Vec::new();
+        for name in CONTENT_FILES {
+            docs.push((name, read_text(&dir.join(name))?));
         }
-        for a in read_json::<AbilityDef>(&dir.join("abilities.json"))?.unwrap_or_default() {
-            pack.add_ability(a)?;
-        }
-        for i in read_json::<ItemDef>(&dir.join("items.json"))?.unwrap_or_default() {
-            pack.add_item(i)?;
-        }
-        for s in read_json::<SpeciesDef>(&dir.join("species.json"))?.unwrap_or_default() {
-            pack.add_species(s)?;
-        }
-        Ok(pack)
+        let refs: Vec<(&str, &str)> = docs.iter().map(|(n, t)| (*n, t.as_str())).collect();
+        Self::from_documents(&refs)
     }
 
-    /// Builds a pack from in-memory JSON documents, e.g. content embedded
-    /// into a mobile build. Each argument may be empty.
-    pub fn from_json(
-        moves: &str,
-        abilities: &str,
-        items: &str,
-        species: &str,
-    ) -> Result<Self, PackError> {
-        fn parse<T: DeserializeOwned>(name: &str, text: &str) -> Result<Vec<T>, PackError> {
-            if text.trim().is_empty() {
-                return Ok(Vec::new());
-            }
-            serde_json::from_str(text).map_err(|source| PackError::Json {
-                path: name.into(),
-                source,
-            })
+    /// Builds a pack from in-memory JSON documents named like the
+    /// [`CONTENT_FILES`], e.g. content embedded into a mobile build.
+    /// Missing documents are treated as empty; unknown names are an error.
+    pub fn from_documents(docs: &[(&str, &str)]) -> Result<Self, PackError> {
+        let doc = |name: &str| {
+            docs.iter()
+                .find(|(n, _)| *n == name)
+                .map_or("", |(_, t)| *t)
+        };
+        if let Some((unknown, _)) = docs.iter().find(|(n, _)| !CONTENT_FILES.contains(n)) {
+            return Err(PackError::UnknownDocument((*unknown).to_string()));
         }
         let mut pack = ContentPack::default();
-        for m in parse::<MoveDef>("moves.json", moves)? {
+        for m in parse::<MoveDef>("moves.json", doc("moves.json"))? {
             pack.add_move(m)?;
         }
-        for a in parse::<AbilityDef>("abilities.json", abilities)? {
+        for a in parse::<AbilityDef>("abilities.json", doc("abilities.json"))? {
             pack.add_ability(a)?;
         }
-        for i in parse::<ItemDef>("items.json", items)? {
+        for i in parse::<ItemDef>("items.json", doc("items.json"))? {
             pack.add_item(i)?;
         }
-        for s in parse::<SpeciesDef>("species.json", species)? {
+        for s in parse::<SpeciesDef>("species.json", doc("species.json"))? {
             pack.add_species(s)?;
+        }
+        for t in parse::<TrainerDef>("trainers.json", doc("trainers.json"))? {
+            if pack.trainers.contains_key(&t.id) {
+                return Err(PackError::Duplicate(t.id));
+            }
+            pack.trainers.insert(t.id.clone(), t);
+        }
+        for m in parse::<MapDef>("maps.json", doc("maps.json"))? {
+            if pack.maps.contains_key(&m.id) {
+                return Err(PackError::Duplicate(m.id));
+            }
+            pack.maps.insert(m.id.clone(), m);
         }
         Ok(pack)
     }
@@ -162,6 +183,25 @@ impl ContentPack {
         }
         self.species.insert(s.id.clone(), s);
         Ok(())
+    }
+
+    /// Checks that a project's world start points at a walkable tile.
+    pub fn validate_start(&self, world: &crate::WorldSection) -> Vec<Diagnostic> {
+        let at = monforge_world::Point::new(world.start[0], world.start[1]);
+        let message = match self.maps.get(&world.start_map) {
+            None => format!("start map `{}` does not exist", world.start_map),
+            Some(m) if !m.tile(at).walkable() => {
+                format!("start tile ({}, {}) is not walkable", at.x, at.y)
+            }
+            Some(m) if m.npcs.iter().any(|n| n.at == at) => {
+                format!("an npc stands on the start tile ({}, {})", at.x, at.y)
+            }
+            Some(_) => return Vec::new(),
+        };
+        vec![Diagnostic {
+            location: "monforge.toml [world]".into(),
+            message,
+        }]
     }
 
     /// Validates references and value ranges against a rule profile.
@@ -414,6 +454,7 @@ impl ContentPack {
                 }
             }
         }
+        crate::world_check::validate(self, profile, &mut out);
         out
     }
 }

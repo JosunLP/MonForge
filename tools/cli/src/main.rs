@@ -106,15 +106,22 @@ fn validate(project: &Path) -> Result<(), String> {
     if let Some(profile) = cfg.rule_profile() {
         diagnostics.extend(pack.validate(&profile));
     }
+    if let Some(world) = &cfg.world {
+        diagnostics.extend(pack.validate_start(world));
+    }
     for d in &diagnostics {
         println!("{d}");
     }
     if diagnostics.is_empty() {
         println!(
-            "ok: `{}` — {} species, {} moves, profile {}",
+            "ok: `{}` — {} species, {} moves, {} abilities, {} items, {} trainers, {} maps, profile {}",
             cfg.game.title,
             pack.species.len(),
             pack.moves.len(),
+            pack.abilities.len(),
+            pack.items.len(),
+            pack.trainers.len(),
+            pack.maps.len(),
             cfg.rules.profile
         );
         Ok(())
