@@ -492,6 +492,17 @@ fn language_can_be_switched_on_the_title_screen() {
         "{}",
         session(&app).prompt
     );
+
+    // The choice is saved: a fresh start loads the save in English.
+    // (Entering the lab already autosaved.)
+    let app2 = self::app(&save, true);
+    let entry = session(&app2)
+        .menu
+        .iter()
+        .find(|e| e.entry == Entry::Language)
+        .cloned()
+        .unwrap();
+    assert!(entry.label.ends_with("English"), "{}", entry.label);
 }
 
 #[test]
@@ -856,4 +867,70 @@ fn field_moves_cut_trees_push_boulders_and_bikes_ride() {
         *e == Entry::Item(ContentId::new("demo:bike").unwrap())
     });
     assert!(session(&app).world.as_ref().unwrap().cycling);
+}
+
+#[test]
+fn party_members_can_be_nicknamed_and_walking_saves_checkpoints() {
+    let mut app = with_starter("nickname");
+    choose(&mut app, |e| *e == Entry::Team);
+    choose(&mut app, |e| *e == Entry::Member(0));
+    choose(&mut app, |e| *e == Entry::Rename);
+    for (group, letter) in [(1, 'K'), (5, 'i'), (6, 'r'), (4, 'a')] {
+        choose(&mut app, move |e| *e == Entry::LetterGroup(group));
+        choose(&mut app, move |e| *e == Entry::Letter(letter));
+    }
+    choose(&mut app, |e| *e == Entry::Erase);
+    assert!(
+        session(&app).prompt.contains("Kir_"),
+        "{}",
+        session(&app).prompt
+    );
+    choose(&mut app, |e| *e == Entry::LetterGroup(4));
+    choose(&mut app, |e| *e == Entry::Letter('a'));
+    choose(&mut app, |e| *e == Entry::NameDone);
+    assert_eq!(session(&app).party[0].nickname.as_deref(), Some("Kira"));
+    // Gen 6 allows twelve characters; the entry starts with the old name.
+    choose(&mut app, |e| *e == Entry::Rename);
+    assert!(session(&app).prompt.contains("Kira_"));
+    for _ in 0..4 {
+        choose(&mut app, |e| *e == Entry::Erase);
+    }
+    for _ in 0..12 {
+        choose(&mut app, |e| *e == Entry::LetterGroup(0));
+        choose(&mut app, |e| *e == Entry::Letter('A'));
+    }
+    assert!(
+        session(&app)
+            .menu
+            .iter()
+            .all(|e| !matches!(e.entry, Entry::LetterGroup(_)) || !e.enabled)
+    );
+    choose(&mut app, |e| *e == Entry::NameDone);
+    assert_eq!(
+        session(&app).party[0].nickname.as_deref().map(str::len),
+        Some(12)
+    );
+    // An empty name restores the species name.
+    choose(&mut app, |e| *e == Entry::Rename);
+    for _ in 0..12 {
+        choose(&mut app, |e| *e == Entry::Erase);
+    }
+    choose(&mut app, |e| *e == Entry::NameDone);
+    assert_eq!(session(&app).party[0].nickname, None);
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    assert!(session(&app).can_walk());
+
+    // Walking saves a checkpoint every 64 steps.
+    assert!(session(&app).steps_since_save < 64);
+    for _ in 0..40 {
+        walk(&mut app, Down, 1);
+        walk(&mut app, Up, 1);
+    }
+    assert!(
+        session(&app).steps_since_save < 64,
+        "{}",
+        session(&app).steps_since_save
+    );
 }

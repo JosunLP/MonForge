@@ -162,6 +162,13 @@ pub struct WorldSection {
     /// minutes).
     #[serde(default = "default_clock_rate")]
     pub clock_rate: u32,
+    /// Autosave after this many steps (0 = only on events, concept §13).
+    #[serde(default = "default_checkpoint_steps")]
+    pub checkpoint_steps: u32,
+}
+
+fn default_checkpoint_steps() -> u32 {
+    64
 }
 
 fn default_start_hour() -> u8 {

@@ -579,6 +579,20 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{name} surft los!",
         "{name} starts to surf!",
     ),
+    ("ui.name.rename", "Spitzname", "Nickname"),
+    ("ui.name.erase", "Löschen", "Delete"),
+    ("ui.name.done", "Fertig", "Done"),
+    ("ui.name.space", "Leerzeichen", "Space"),
+    (
+        "ui.name.prompt",
+        "Name: {name}  ({len}/{max})",
+        "Name: {name}  ({len}/{max})",
+    ),
+    (
+        "ui.name.named",
+        "Es heißt jetzt {name}.",
+        "It is now called {name}.",
+    ),
     (
         "ui.box.title",
         "Box {number} ({count}/{size}).",

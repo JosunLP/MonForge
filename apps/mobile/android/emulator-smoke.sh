@@ -26,12 +26,22 @@ trap report EXIT
 adb wait-for-device
 adb install -r "$APK"
 adb logcat -c
-adb shell am start -W -n "$PKG/android.app.NativeActivity"
 # Wait until the renderer is up (software Vulkan can take a while on a
-# busy runner), then give the first frames some time.
-for _ in $(seq 1 60); do
-    adb logcat -d | grep -qiE "wgpu|bevy_render|AdapterInfo" && break
-    sleep 3
+# busy runner). A start that never reaches the renderer is retried once.
+started=no
+for attempt in 1 2; do
+    adb shell am start -W -n "$PKG/android.app.NativeActivity"
+    for _ in $(seq 1 40); do
+        if adb logcat -d | grep -qiE "wgpu|bevy_render|AdapterInfo"; then
+            started=yes
+            break
+        fi
+        sleep 3
+    done
+    [ "$started" = yes ] && break
+    echo "attempt $attempt: renderer did not start, restarting the app" >&2
+    adb shell am force-stop "$PKG"
+    sleep 5
 done
 sleep 20
 adb shell pidof "$PKG" || { echo "the app is not running" >&2; exit 1; }

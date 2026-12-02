@@ -192,6 +192,7 @@ impl Session {
                         Entry::TakeHeld,
                         c.held_item.is_some(),
                     ),
+                    entry(text::t(&data.pack, "ui.name.rename"), Entry::Rename, true),
                     back(),
                 ];
                 self.set_menu(prompt, menu);
@@ -233,6 +234,56 @@ impl Session {
                     text::t(&data.pack, "ui.world.withdraw_who")
                 };
                 self.set_menu(format!("{title}  {hint}"), menu);
+                return;
+            }
+            FieldMenu::Nickname(_, ref name, group) => {
+                let max = data.profile.nickname_max_len();
+                let len = name.chars().count();
+                let mut menu: Vec<MenuEntry> = match group {
+                    None => {
+                        let mut m: Vec<MenuEntry> = NAME_GROUPS
+                            .iter()
+                            .enumerate()
+                            .map(|(g, letters)| {
+                                entry(letters.to_string(), Entry::LetterGroup(g as u8), len < max)
+                            })
+                            .collect();
+                        m.push(entry(
+                            text::t(&data.pack, "ui.name.erase"),
+                            Entry::Erase,
+                            len > 0,
+                        ));
+                        m.push(entry(
+                            text::t(&data.pack, "ui.name.done"),
+                            Entry::NameDone,
+                            true,
+                        ));
+                        m
+                    }
+                    Some(g) => NAME_GROUPS
+                        .get(usize::from(g))
+                        .map(|letters| {
+                            letters
+                                .chars()
+                                .map(|c| {
+                                    let label = if c == ' ' {
+                                        text::t(&data.pack, "ui.name.space")
+                                    } else {
+                                        c.to_string()
+                                    };
+                                    entry(label, Entry::Letter(c), len < max)
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                };
+                menu.push(back());
+                let prompt = text::tf(
+                    &data.pack,
+                    "ui.name.prompt",
+                    &[("name", &format!("{name}_")), ("len", &len), ("max", &max)],
+                );
+                self.set_menu(prompt, menu);
                 return;
             }
             FieldMenu::GiveItem(i) => {
@@ -505,6 +556,8 @@ impl Session {
         self.field_menu = match std::mem::take(&mut self.field_menu) {
             FieldMenu::Member(_) | FieldMenu::Storage => FieldMenu::Team,
             FieldMenu::GiveItem(i) => FieldMenu::Member(i),
+            FieldMenu::Nickname(i, name, Some(_)) => FieldMenu::Nickname(i, name, None),
+            FieldMenu::Nickname(i, _, None) => FieldMenu::Member(i),
             FieldMenu::ItemTarget(_) => FieldMenu::Bag,
             FieldMenu::Sell(items) => FieldMenu::Shop(items),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
@@ -545,6 +598,12 @@ impl Session {
         self.world_version += 1;
         if !matches!(outcome, StepOutcome::Blocked) {
             self.breeding_step(data);
+            self.steps_since_save += 1;
+            let every = data.start.as_ref().map_or(0, |s| s.checkpoint_steps);
+            if every > 0 && self.steps_since_save >= every {
+                // Regular checkpoint (concept §13).
+                self.save_on_idle = true;
+            }
             if self.repel_steps > 0 {
                 self.repel_steps -= 1;
                 if self.repel_steps == 0 {
@@ -1109,6 +1168,46 @@ impl Session {
                     self.open(data, FieldMenu::Member(i));
                 }
             }
+            Entry::Rename => {
+                if let FieldMenu::Member(i) = self.field_menu
+                    && let Some(c) = self.party.get(i)
+                {
+                    let name = c.nickname.clone().unwrap_or_default();
+                    self.open(data, FieldMenu::Nickname(i, name, None));
+                }
+            }
+            Entry::LetterGroup(g) => {
+                if let FieldMenu::Nickname(i, name, _) = self.field_menu.clone() {
+                    self.open(data, FieldMenu::Nickname(i, name, Some(g)));
+                }
+            }
+            Entry::Letter(c) => {
+                if let FieldMenu::Nickname(i, mut name, _) = self.field_menu.clone() {
+                    if name.chars().count() < data.profile.nickname_max_len() {
+                        name.push(c);
+                    }
+                    self.open(data, FieldMenu::Nickname(i, name, None));
+                }
+            }
+            Entry::Erase => {
+                if let FieldMenu::Nickname(i, mut name, group) = self.field_menu.clone() {
+                    name.pop();
+                    self.open(data, FieldMenu::Nickname(i, name, group));
+                }
+            }
+            Entry::NameDone => {
+                if let FieldMenu::Nickname(i, name, _) = self.field_menu.clone()
+                    && let Some(c) = self.party.get_mut(i)
+                {
+                    let name = name.trim().to_string();
+                    c.nickname = (!name.is_empty()).then_some(name);
+                    let shown = text::creature_name(&data.pack, c);
+                    self.log
+                        .push(text::tf(&data.pack, "ui.name.named", &[("name", &shown)]));
+                    self.save_on_idle = true;
+                    self.open(data, FieldMenu::Member(i));
+                }
+            }
             Entry::TakeHeld => {
                 if let FieldMenu::Member(i) = self.field_menu
                     && let Some(c) = self.party.get_mut(i)
@@ -1277,6 +1376,19 @@ impl Session {
         self.party.iter().filter(|c| !c.is_fainted())
     }
 }
+
+/// Letter groups of the name entry (concept §8.12).
+const NAME_GROUPS: [&str; 9] = [
+    "ABCDEFG",
+    "HIJKLMN",
+    "OPQRSTU",
+    "VWXYZ -",
+    "abcdefg",
+    "hijklmn",
+    "opqrstu",
+    "vwxyz.'",
+    "ÄÖÜäöüß",
+];
 
 fn item_name(data: &GameData, id: &ContentId) -> String {
     data.pack

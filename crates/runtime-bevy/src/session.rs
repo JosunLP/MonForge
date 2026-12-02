@@ -100,6 +100,16 @@ pub enum Entry {
     Give(ContentId),
     /// Overworld: takes the selected member's held item.
     TakeHeld,
+    /// Overworld: opens the name entry for the selected member.
+    Rename,
+    /// Name entry: opens a group of letters.
+    LetterGroup(u8),
+    /// Name entry: appends a character.
+    Letter(char),
+    /// Name entry: removes the last character.
+    Erase,
+    /// Name entry: keeps the entered name (empty restores the species name).
+    NameDone,
     /// Overworld: moves a boxed creature into the party.
     Withdraw(u16),
     /// Overworld: uses the selected item on a party member.
@@ -147,6 +157,9 @@ pub enum FieldMenu {
     GiveItem(usize),
     /// A script question (prompt and answer labels, text keys or literals).
     Choice(String, Vec<String>),
+    /// Entering a nickname for party member `n`: text so far and the open
+    /// letter group.
+    Nickname(usize, String, Option<u8>),
 }
 
 /// Battle sub-menus.
@@ -258,6 +271,8 @@ pub struct Session {
     pub adventure_available: bool,
     pub(crate) rng: Rng,
     pub(crate) save_on_idle: bool,
+    /// Steps walked since the last save (checkpoints, concept §13).
+    pub steps_since_save: u32,
     /// The last battle was lost (black-out handling).
     pub(crate) lost: bool,
     /// Display name of the content language, if there is a choice.
@@ -300,6 +315,7 @@ impl Session {
             adventure_available: false,
             rng: Rng::from_seed(seed),
             save_on_idle: false,
+            steps_since_save: 0,
             lost: false,
             language: None,
             language_requested: false,
@@ -1078,6 +1094,7 @@ impl Session {
             active_battle: self.battle.clone(),
             pending_transactions: Vec::new(),
             active_script: self.script.clone(),
+            language: data.language().map(str::to_string),
             battle_origin: self.battle.as_ref().and(self.origin.clone()),
             daycare: self.daycare.clone(),
             eggs: self.eggs.clone(),
@@ -1085,6 +1102,7 @@ impl Session {
     }
 
     pub fn write_save(&mut self, data: &GameData, path: &SavePath) {
+        self.steps_since_save = 0;
         if self.party.is_empty() && self.world.is_none() {
             return;
         }
@@ -1342,9 +1360,19 @@ pub(crate) fn lifecycle(
 }
 
 /// Loads an existing save at startup.
-pub(crate) fn load_save(mut session: ResMut<Session>, data: Res<GameData>, path: Res<SavePath>) {
+pub(crate) fn load_save(
+    mut session: ResMut<Session>,
+    mut data: ResMut<GameData>,
+    path: Res<SavePath>,
+) {
     match monforge_persistence::load(&path.0) {
         Ok(save) => {
+            // The saved language choice applies before any text is built.
+            if let Some(language) = &save.language
+                && data.languages.contains(language)
+            {
+                data.pack.set_language(language);
+            }
             let running = session.restore(&data, save);
             info!("save loaded (battle running: {running})");
         }

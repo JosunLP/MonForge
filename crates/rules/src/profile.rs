@@ -192,6 +192,12 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Maximum nickname length in characters (concept §8.12): ten up to
+    /// Gen 5, twelve from Gen 6.
+    pub fn nickname_max_len(&self) -> usize {
+        if self.gen_no() >= 6 { 12 } else { 10 }
+    }
+
     pub fn has_held_items(&self) -> bool {
         self.gen_no() >= 2
     }

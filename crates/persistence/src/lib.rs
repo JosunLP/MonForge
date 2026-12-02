@@ -83,6 +83,9 @@ pub struct SaveGame {
     /// Eggs the player carries (counted towards the party size).
     #[serde(default)]
     pub eggs: Vec<Egg>,
+    /// The content language the player chose.
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -306,6 +309,7 @@ mod tests {
             battle_origin: None,
             daycare: Daycare::default(),
             eggs: Vec::new(),
+            language: None,
         }
     }
 
