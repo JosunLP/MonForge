@@ -3,7 +3,8 @@
 
 use bevy::prelude::*;
 use bevy::window::AppLifecycle;
-use monforge_runtime::session::{Command, Entry, Screen, Session};
+use monforge_battle::Position;
+use monforge_runtime::session::{Command, Entry, Screen, Session, Submenu};
 use monforge_runtime::{LogicPlugin, RuntimeConfig};
 use std::path::{Path, PathBuf};
 
@@ -41,13 +42,31 @@ fn choose(app: &mut App, entry: impl Fn(&Entry) -> bool) {
     app.update();
 }
 
-/// Picks the first usable move until the battle is over.
-fn fight(app: &mut App, max_turns: usize) {
-    for _ in 0..max_turns {
+/// Makes one battle choice: a move (and its target if asked), or a
+/// replacement after a faint.
+fn act(app: &mut App) {
+    choose(app, |e| {
+        matches!(e, Entry::Move(_) | Entry::Target(_) | Entry::Replace(_))
+    });
+}
+
+/// Acts until the battle is over.
+fn fight(app: &mut App, max_steps: usize) {
+    for _ in 0..max_steps {
         if session(app).screen != Screen::Battle {
             return;
         }
-        choose(app, |e| matches!(e, Entry::Move(_)));
+        act(app);
+    }
+}
+
+/// Chooses a move for the acting creature, picking a target if asked.
+fn attack(app: &mut App) {
+    choose(app, |e| matches!(e, Entry::Move(_)));
+    if session(app).submenu == Submenu::Target(0)
+        || matches!(session(app).submenu, Submenu::Target(_))
+    {
+        choose(app, |e| matches!(e, Entry::Target(_)));
     }
 }
 
@@ -59,7 +78,7 @@ fn wild_battle_runs_to_completion_and_autosaves() {
     choose(&mut app, |e| *e == Entry::StartWild);
     assert_eq!(session(&app).screen, Screen::Battle);
     assert!(!session(&app).field.is_empty());
-    fight(&mut app, 200);
+    fight(&mut app, 400);
     assert_eq!(session(&app).screen, Screen::Result);
     assert!(save.exists(), "autosave missing");
     choose(&mut app, |e| *e == Entry::Continue);
@@ -79,14 +98,40 @@ fn double_battle_uses_two_player_choices_per_turn() {
     let battle = s.battle.as_ref().unwrap();
     assert_eq!(battle.live_slots(0).len(), 2);
     let first = s.acting_position().unwrap();
-    choose(&mut app, |e| matches!(e, Entry::Move(_)));
+    // A single-target move asks for one of the two opponents or the ally.
+    choose(&mut app, |e| *e == Entry::Move(0));
+    assert_eq!(session(&app).submenu, Submenu::Target(0));
+    let targets: Vec<Position> = session(&app)
+        .menu
+        .iter()
+        .filter_map(|e| match e.entry {
+            Entry::Target(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        vec![
+            Position::new(1, 0),
+            Position::new(1, 1),
+            Position::new(0, 1)
+        ]
+    );
+    choose(&mut app, |e| *e == Entry::Target(Position::new(1, 1)));
     // The first choice is stored; the second creature is asked next.
     let s = session(&app);
     assert_eq!(s.battle.as_ref().unwrap().turn, 0);
     assert_ne!(s.acting_position(), Some(first));
-    choose(&mut app, |e| matches!(e, Entry::Move(_)));
+    assert_eq!(
+        s.pending[0].1,
+        monforge_battle::Action::Move {
+            slot: 0,
+            target: Some(Position::new(1, 1))
+        }
+    );
+    attack(&mut app);
     assert_eq!(session(&app).battle.as_ref().unwrap().turn, 1);
-    fight(&mut app, 400);
+    fight(&mut app, 800);
     assert_eq!(session(&app).screen, Screen::Result);
 }
 
@@ -106,7 +151,7 @@ fn bag_items_are_spent_and_persisted() {
         &mut app,
         |e| matches!(e, Entry::Item(id) if id.name() == "snare_orb"),
     );
-    fight(&mut app, 200);
+    fight(&mut app, 400);
     assert_eq!(session(&app).screen, Screen::Result);
     let orbs_after = session(&app)
         .bag
@@ -130,8 +175,8 @@ fn suspend_saves_running_battle_and_resume_continues_it() {
     let save = save_file("suspend");
     let mut app = app(&save, false, 11);
     choose(&mut app, |e| *e == Entry::StartDouble);
-    choose(&mut app, |e| matches!(e, Entry::Move(_)));
-    choose(&mut app, |e| matches!(e, Entry::Move(_)));
+    attack(&mut app);
+    attack(&mut app);
     let battle = session(&app).battle.clone().unwrap();
     assert!(!battle.is_over());
 
@@ -152,8 +197,75 @@ fn suspend_saves_running_battle_and_resume_continues_it() {
     assert_eq!(s.screen, Screen::Battle);
     assert_eq!(s.battle.as_ref(), Some(&battle));
     assert_eq!(s.field.len(), battle.positions().len());
-    fight(&mut resumed, 400);
+    fight(&mut resumed, 800);
     assert_eq!(session(&resumed).screen, Screen::Result);
+}
+
+#[test]
+fn player_switches_and_chooses_replacements() {
+    let save = save_file("switch");
+    let mut app = app(&save, false, 21);
+    choose(&mut app, |e| *e == Entry::StartWild);
+    let active = session(&app).battle.as_ref().unwrap().side(0).active[0];
+    choose(&mut app, |e| *e == Entry::Team);
+    assert_eq!(session(&app).submenu, Submenu::Team);
+    // Back returns to the main menu without using the turn.
+    app.world_mut().write_message(Command::Back);
+    app.update();
+    assert_eq!(session(&app).submenu, Submenu::Main);
+    choose(&mut app, |e| *e == Entry::Team);
+    choose(&mut app, |e| matches!(e, Entry::Switch(_)));
+    let battle = session(&app).battle.as_ref().unwrap();
+    assert_eq!(battle.turn, 1);
+    assert_ne!(battle.side(0).active[0], active);
+
+    // Leave the active creature at 1 HP until it faints; the player
+    // must then pick the replacement.
+    let mut replaced = false;
+    for _ in 0..100 {
+        if session(&app).screen != Screen::Battle {
+            break;
+        }
+        if session(&app).submenu == Submenu::Replace {
+            let s = session(&app);
+            let b = s.battle.as_ref().unwrap();
+            assert!(b.needs_replacement(0));
+            let options: Vec<_> = s.menu.iter().map(|e| e.entry.clone()).collect();
+            let expected: Vec<_> = b
+                .side(0)
+                .reserves()
+                .into_iter()
+                .map(|i| Entry::Replace(i as u8))
+                .collect();
+            assert_eq!(options, expected);
+            let Entry::Replace(pick) = options.last().cloned().unwrap() else {
+                unreachable!()
+            };
+            choose(&mut app, |e| *e == Entry::Replace(pick));
+            let b = session(&app).battle.as_ref().unwrap();
+            assert!(!b.needs_replacement(0));
+            assert_eq!(b.side(0).active[0], usize::from(pick));
+            replaced = true;
+            break;
+        }
+        {
+            let world = app.world_mut();
+            let mut session = world.resource_mut::<Session>();
+            let b = session.battle.as_mut().unwrap();
+            let i = b.sides[0].active[0];
+            b.sides[0].party[i].creature.current_hp = 1;
+            // Keep the wild creature at full HP so it cannot lose first.
+            let foe = &mut b.sides[1].party[0];
+            foe.creature.current_hp = foe.max_hp();
+        }
+        act(&mut app);
+    }
+    assert!(
+        replaced,
+        "no replacement was requested: {:?} {:?}",
+        session(&app).screen,
+        session(&app).log
+    );
 }
 
 #[test]
@@ -161,7 +273,7 @@ fn rest_heals_the_team() {
     let save = save_file("rest");
     let mut app = app(&save, false, 5);
     choose(&mut app, |e| *e == Entry::StartWild);
-    fight(&mut app, 200);
+    fight(&mut app, 400);
     choose(&mut app, |e| *e == Entry::Continue);
     choose(&mut app, |e| *e == Entry::Rest);
     let data = app.world().resource::<monforge_runtime::GameData>().clone();

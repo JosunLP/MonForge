@@ -32,7 +32,7 @@ aktuell **kein** Feature den Status `fertig`.
 | CAP-34 | Fangformel Gen 3–4 (für Gen 3–6 verwendet) | §8.6 | teilweise | statistisch | — | Gen 1/2 liefern `Unsupported`; Gen-5-Gras-Modifikator und kritische Fänge fehlen |
 | EVO-LEVEL | Level-Entwicklung | §8.8 | teilweise | ja | ja | alle übrigen Auslöser offen |
 | BTL-SINGLE | Einzelkampf (wild, Trainer) | §8.2 | teilweise | Integration, Determinismus | ja (laufender Kampf) | — |
-| BTL-DOUBLE | Doppelkampf (wild, Trainer): Positionen, Zielwahl, Umleitung, Flächenattacken (alle Gegner / alle anderen), Partnerziel, Ersatz pro Slot | §8.2 | teilweise | Integration, Determinismus, Serde | ja (laufender Kampf) | Nur benachbarte Ziele über Positionen; Multi-, Dreifach-, Rotations-, Horden-, Himmels- und Umkehrkämpfe offen; Spieler-Ersatzwahl in der Runtime automatisch |
+| BTL-DOUBLE | Doppelkampf (wild, Trainer): Positionen, Zielwahl, Umleitung, Flächenattacken (alle Gegner / alle anderen), Partnerziel, Ersatz pro Slot | §8.2 | teilweise | Integration, Determinismus, Serde | ja (laufender Kampf) | Nur benachbarte Ziele über Positionen; Multi-, Dreifach-, Rotations-, Horden-, Himmels- und Umkehrkämpfe offen; — |
 | BTL-ORDER | Priorität, Initiative, Gleichstand | §8.3 | Logik | ja | — | Wechsel-Priorität vor Attacken, Flucht vor Wechsel |
 | BTL-ACC | Genauigkeit/Ausweichen mit Stufen | §8.3 | teilweise | indirekt | — | Gen-1-1/256-Fehlschlag (historische Eigenheit) nicht aktiviert |
 | BTL-CRIT | Volltreffer je Generation | §8.3 | teilweise | indirekt | — | Gen 1 nutzt aktuellen statt Basis-Initiativwert |
@@ -63,7 +63,7 @@ aktuell **kein** Feature den Status `fertig`.
 | ID | Feature | Konzept | Stand | Tests | Bekannte Abweichungen / offen |
 |---|---|---|---|---|---|
 | RT-CORE | Bevy-0.20-Runtime, getrennt in fensterlose Logik (`LogicPlugin`) und Darstellung (`PresentationPlugin`) | §5.1, §6.2 | teilweise | 5 Headless-Integrationstests | — |
-| RT-BATTLE-UI | Kampfbildschirm: Einzel- und Doppelkampf, KP-Animation, Trefferblitz, Log, Menü mit Untermenü Tasche | §12.4 | teilweise | Screenshot-Smoke-Test (Linux, Software-Vulkan) | Platzhalter-Grafik (Typfarben statt Sprites); keine Zielwahl für den Spieler (automatisch), keine Ersatzwahl |
+| RT-BATTLE-UI | Kampfbildschirm: Einzel- und Doppelkampf, KP-Animation, Trefferblitz, Log; Untermenüs Tasche, Team (Wechsel), Zielwahl, Ersatzwahl nach Kampfunfähigkeit | §12.4 | teilweise | Screenshot-Smoke-Test (Linux, Software-Vulkan) | Platzhalter-Grafik (Typfarben statt Sprites) |
 | RT-INPUT | Tastatur, Gamepad (Steuerkreuz, Stick, Tasten), Maus und Touch über dieselben Befehle | §12.3 | teilweise | Logik indirekt; Maus manuell geprüft | Tastenbelegung nicht konfigurierbar; Gamepad und Touch nicht auf Geräten geprüft |
 | RT-AUDIO | Prozedurale Soundeffekte und Musikschleife (WAV-Synthese ohne Assets), Pause im Hintergrund | §12.2 | teilweise | WAV-Format | Kein Audio-Gerät im CI; Lautstärke-Einstellungen offen |
 | RT-SAVE | Autosave nach jeder Runde, Speichern bei `WillSuspend`/Beenden, Fortsetzen eines laufenden Kampfes nach Neustart | §7.4, §13 | teilweise | ja (Headless + manuell) | Nur ein Speicherplatz |

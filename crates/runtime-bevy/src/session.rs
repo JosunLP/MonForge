@@ -13,7 +13,7 @@ use monforge_battle::{
     Action, Battle, BattleEvent, BattleFormat, BattleKind, Outcome, Position,
     ai::{AiPolicy, auto_replace, choose_actions},
 };
-use monforge_domain::{ContentId, Creature, Dex, NonVolatileStatus, UseEffect};
+use monforge_domain::{ContentId, Creature, Dex, MoveTarget, NonVolatileStatus, UseEffect};
 use monforge_persistence::{PlayerState, SaveGame};
 use monforge_rules::{Rng, evolution, factory::generate};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -50,10 +50,31 @@ pub enum Entry {
     /// Opens the bag sub-menu.
     Bag,
     Item(ContentId),
+    /// Opens the team sub-menu (voluntary switch).
+    Team,
+    /// Switches to the given party member.
+    Switch(u8),
+    /// Target for the move chosen before.
+    Target(Position),
+    /// Sends in a party member after a faint.
+    Replace(u8),
     /// Leaves a sub-menu.
     Back,
     Run,
     Continue,
+}
+
+/// Battle sub-menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Submenu {
+    #[default]
+    Main,
+    Bag,
+    Team,
+    /// Choosing the target of the given move slot.
+    Target(u8),
+    /// A fainted creature must be replaced.
+    Replace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,8 +145,8 @@ pub struct Session {
     pub menu_version: u64,
     pub wins: u32,
     pub captures: u32,
-    /// The bag sub-menu is open.
-    pub bag_open: bool,
+    /// The open battle sub-menu.
+    pub submenu: Submenu,
     rng: Rng,
     save_on_idle: bool,
 }
@@ -149,7 +170,7 @@ impl Session {
             menu_version: 0,
             wins: 0,
             captures: 0,
-            bag_open: false,
+            submenu: Submenu::Main,
             rng: Rng::from_seed(seed),
             save_on_idle: false,
         };
@@ -330,6 +351,39 @@ impl Session {
 
     fn battle_menu(&mut self, data: &GameData) {
         let Some(battle) = &self.battle else { return };
+        let entry = |label: String, entry, enabled| MenuEntry {
+            label,
+            entry,
+            enabled,
+        };
+        let back = || entry("Zurück".into(), Entry::Back, true);
+        let member = |i: usize| {
+            let c = &battle.side(0).party[i];
+            format!(
+                "{} Lv{}  {}/{} KP",
+                text::creature_name(&data.pack, &c.creature),
+                c.creature.level,
+                c.hp(),
+                c.max_hp()
+            )
+        };
+        if self.submenu == Submenu::Replace {
+            let Some(pos) = battle.pending_replacements(0).first().copied() else {
+                return;
+            };
+            let menu = battle
+                .side(0)
+                .reserves()
+                .into_iter()
+                .map(|i| entry(member(i), Entry::Replace(i as u8), true))
+                .collect();
+            let prompt = format!(
+                "Wer ersetzt {}?",
+                text::creature_name(&data.pack, &battle.combatant(pos).creature)
+            );
+            self.set_menu(prompt, menu);
+            return;
+        }
         let Some(pos) = self.acting_position() else {
             return;
         };
@@ -337,50 +391,83 @@ impl Session {
         let legal = battle.legal_actions(pos);
         let party_index = battle.side(0).active[usize::from(pos.slot)];
         let mut menu = Vec::new();
-        if self.bag_open {
-            for (id, n) in &battle.side(0).bag {
-                let Some(def) = data.pack.item(id) else {
-                    continue;
-                };
-                let action = item_action(battle, def.use_effect.as_ref(), id, party_index);
-                let Some(action) = action else { continue };
-                menu.push(MenuEntry {
-                    label: format!("{} x{n}", text::display_name(&def.name)),
-                    entry: Entry::Item(id.clone()),
-                    enabled: battle.validate(&data.pack, pos, &action).is_ok(),
-                });
+        match self.submenu {
+            Submenu::Bag => {
+                for (id, n) in &battle.side(0).bag {
+                    let Some(def) = data.pack.item(id) else {
+                        continue;
+                    };
+                    let action = item_action(battle, def.use_effect.as_ref(), id, party_index);
+                    let Some(action) = action else { continue };
+                    menu.push(entry(
+                        format!("{} x{n}", text::display_name(&def.name)),
+                        Entry::Item(id.clone()),
+                        battle.validate(&data.pack, pos, &action).is_ok(),
+                    ));
+                }
+                menu.push(back());
+                let prompt = format!("Tasche - für {}", self.name_at(data, pos));
+                self.set_menu(prompt, menu);
+                return;
             }
-            menu.push(MenuEntry {
-                label: "Zurück".into(),
-                entry: Entry::Back,
-                enabled: true,
-            });
-            let prompt = format!("Tasche - für {}", self.name_at(data, pos));
-            self.set_menu(prompt, menu);
-            return;
+            Submenu::Team => {
+                // Creatures already chosen to switch in this turn are excluded.
+                let chosen: Vec<u8> = self
+                    .pending
+                    .iter()
+                    .filter_map(|(_, a)| match a {
+                        Action::Switch { party } => Some(*party),
+                        _ => None,
+                    })
+                    .collect();
+                for i in battle.side(0).reserves() {
+                    let ok = !chosen.contains(&(i as u8));
+                    menu.push(entry(member(i), Entry::Switch(i as u8), ok));
+                }
+                menu.push(back());
+                let prompt = format!("Wen statt {} einwechseln?", self.name_at(data, pos));
+                self.set_menu(prompt, menu);
+                return;
+            }
+            Submenu::Target(slot) => {
+                for t in target_candidates(battle, data, pos, slot) {
+                    let name = text::creature_name(&data.pack, &battle.combatant(t).creature);
+                    let label = if t.side == 0 {
+                        format!("Partner {name}")
+                    } else {
+                        format!("Gegn. {name}")
+                    };
+                    menu.push(entry(label, Entry::Target(t), true));
+                }
+                menu.push(back());
+                self.set_menu("Welches Ziel?", menu);
+                return;
+            }
+            Submenu::Main | Submenu::Replace => {}
         }
         menu.extend(c.creature.moves.iter().enumerate().map(|(i, m)| {
             let name = data
                 .pack
                 .move_def(&m.id)
                 .map_or_else(|| m.id.to_string(), |d| text::display_name(&d.name));
-            MenuEntry {
-                label: format!("{name}  {}/{}", m.pp, m.max_pp),
-                entry: Entry::Move(i as u8),
-                enabled: legal.contains(&Action::mv(i as u8)),
-            }
+            entry(
+                format!("{name}  {}/{}", m.pp, m.max_pp),
+                Entry::Move(i as u8),
+                legal.contains(&Action::mv(i as u8)),
+            )
         }));
-        menu.push(MenuEntry {
-            label: "Tasche".into(),
-            entry: Entry::Bag,
-            enabled: !battle.side(0).bag.is_empty(),
-        });
+        menu.push(entry(
+            "Tasche".into(),
+            Entry::Bag,
+            !battle.side(0).bag.is_empty(),
+        ));
+        menu.push(entry(
+            "Team".into(),
+            Entry::Team,
+            battle.side(0).has_reserves(),
+        ));
         if legal.contains(&Action::Run) {
-            menu.push(MenuEntry {
-                label: "Flucht".into(),
-                entry: Entry::Run,
-                enabled: true,
-            });
+            menu.push(entry("Flucht".into(), Entry::Run, true));
         }
         let prompt = format!("Was soll {} tun?", self.name_at(data, pos));
         self.set_menu(prompt, menu);
@@ -393,18 +480,44 @@ impl Session {
     }
 
     fn choose_in_battle(&mut self, data: &GameData, entry: Entry) {
+        if let Entry::Replace(party) = entry {
+            self.replace(data, party);
+            return;
+        }
         let Some(pos) = self.acting_position() else {
             return;
         };
         let Some(battle) = &self.battle else { return };
         let party_index = battle.side(0).active[usize::from(pos.slot)];
         let action = match entry {
-            Entry::Bag | Entry::Back => {
-                self.bag_open = entry == Entry::Bag;
+            Entry::Bag | Entry::Team | Entry::Back => {
+                self.submenu = match entry {
+                    Entry::Bag => Submenu::Bag,
+                    Entry::Team => Submenu::Team,
+                    _ => Submenu::Main,
+                };
                 self.battle_menu(data);
                 return;
             }
-            Entry::Move(slot) => Action::mv(slot),
+            Entry::Move(slot) => {
+                // Ask for a target when the choice matters (double battles).
+                if target_candidates(battle, data, pos, slot).len() > 1 {
+                    self.submenu = Submenu::Target(slot);
+                    self.battle_menu(data);
+                    return;
+                }
+                Action::mv(slot)
+            }
+            Entry::Target(t) => {
+                let Submenu::Target(slot) = self.submenu else {
+                    return;
+                };
+                Action::Move {
+                    slot,
+                    target: Some(t),
+                }
+            }
+            Entry::Switch(party) => Action::Switch { party },
             Entry::Run => Action::Run,
             Entry::Item(id) => {
                 let def = data.pack.item(&id);
@@ -432,12 +545,34 @@ impl Session {
             action
         };
         self.pending.push((pos, action));
-        self.bag_open = false;
+        self.submenu = Submenu::Main;
         if self.acting_position().is_some() {
             self.battle_menu(data);
             return;
         }
         self.resolve_turn(data);
+    }
+
+    /// Sends in the player's replacement for the first pending slot.
+    fn replace(&mut self, data: &GameData, party: u8) {
+        let Some(battle) = self.battle.as_mut() else {
+            return;
+        };
+        let Some(pos) = battle.pending_replacements(0).first().copied() else {
+            return;
+        };
+        match battle.replace(pos, party) {
+            Ok(events) => {
+                self.queue.extend(events);
+                self.save_on_idle = true;
+                self.menu.clear();
+                self.menu_version += 1;
+            }
+            Err(e) => self.log.push(format!("Ungültige Auswahl: {e}")),
+        }
+        if self.queue.is_empty() {
+            self.after_playback(data);
+        }
     }
 
     fn resolve_turn(&mut self, data: &GameData) {
@@ -461,10 +596,9 @@ impl Session {
             Err(e) => self.log.push(format!("Ungültige Aktion: {e}")),
         }
         if !battle.is_over() {
-            // Replacements: the AI picks for both sides in this prototype.
-            for side in [1, 0] {
-                self.queue.extend(auto_replace(&mut battle, side));
-            }
+            // The opponent replaces immediately; the player chooses after
+            // the turn has been presented (see `after_playback`).
+            self.queue.extend(auto_replace(&mut battle, 1));
         }
         self.battle = Some(battle);
         self.save_on_idle = true;
@@ -476,6 +610,11 @@ impl Session {
     fn after_playback(&mut self, data: &GameData) {
         let Some(battle) = &self.battle else { return };
         if !battle.is_over() {
+            self.submenu = if battle.needs_replacement(0) {
+                Submenu::Replace
+            } else {
+                Submenu::Main
+            };
             self.battle_menu(data);
             return;
         }
@@ -546,8 +685,9 @@ impl Session {
             Command::Save => self.write_save(data, save),
             Command::Skip => {}
             Command::Back => {
-                if self.screen == Screen::Battle && self.bag_open && self.is_idle() {
-                    self.bag_open = false;
+                let leavable = !matches!(self.submenu, Submenu::Main | Submenu::Replace);
+                if self.screen == Screen::Battle && leavable && self.is_idle() {
+                    self.submenu = Submenu::Main;
                     self.battle_menu(data);
                 }
             }
@@ -767,6 +907,26 @@ impl Session {
         self.screen = Screen::Battle;
         self.after_playback(data);
     }
+}
+
+/// Valid targets for a single-target move in a double battle: live
+/// opponents first, then the ally. Empty for moves without a choice.
+fn target_candidates(battle: &Battle, data: &GameData, pos: Position, slot: u8) -> Vec<Position> {
+    let Some(mv) = battle
+        .combatant(pos)
+        .creature
+        .moves
+        .get(usize::from(slot))
+        .and_then(|m| data.pack.move_def(&m.id))
+    else {
+        return Vec::new();
+    };
+    if mv.target != MoveTarget::Opponent {
+        return Vec::new();
+    }
+    let mut out = battle.live_slots(1);
+    out.extend(battle.live_slots(0).into_iter().filter(|p| *p != pos));
+    out
 }
 
 /// The battle action for using a bag item from the given creature's slot.
