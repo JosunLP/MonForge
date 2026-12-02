@@ -98,6 +98,67 @@
        {
         "op": "say",
         "text": "text.hearthvale.gardener.2"
+       },
+       {
+        "op": "choice",
+        "text": "text.hearthvale.gardener.ask",
+        "options": [
+         {
+          "label": "text.common.yes",
+          "steps": [
+           {
+            "op": "if_var",
+            "var": "gardener_berries",
+            "cmp": "lt",
+            "value": 3,
+            "then": [
+             {
+              "op": "give_item",
+              "item": "demo:pith_berry"
+             },
+             {
+              "op": "add_var",
+              "var": "gardener_berries",
+              "amount": 1
+             }
+            ],
+            "else": [
+             {
+              "op": "say",
+              "text": "text.hearthvale.gardener.empty"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "label": "text.common.no",
+          "steps": [
+           {
+            "op": "say",
+            "text": "text.hearthvale.gardener.no"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "face",
+        "npc": "gardener",
+        "direction": "down"
+       },
+       {
+        "op": "move_npc",
+        "npc": "gardener",
+        "path": [
+         "right",
+         "left"
+        ]
+       },
+       {
+        "op": "face",
+        "npc": "gardener",
+        "direction": "left"
        }
       ]
      }

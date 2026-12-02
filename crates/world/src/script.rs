@@ -6,7 +6,7 @@
 //! resumes. The runner is serialisable, so a save made in the middle of
 //! a script continues at the same instruction.
 
-use crate::map::Point;
+use crate::map::{Direction, Point};
 use monforge_domain::ContentId;
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +71,83 @@ pub enum Step {
     /// Opens the daycare (concept §8.9); the script continues once the
     /// player leaves it.
     Daycare,
+    /// Sets a script variable.
+    SetVar {
+        var: String,
+        value: i64,
+    },
+    /// Adds to a script variable (negative amounts subtract).
+    AddVar {
+        var: String,
+        amount: i64,
+    },
+    /// Branches on a variable; unset variables are 0.
+    IfVar {
+        var: String,
+        #[serde(default)]
+        cmp: Compare,
+        value: i64,
+        #[serde(default)]
+        then: Vec<Step>,
+        #[serde(default, rename = "else")]
+        otherwise: Vec<Step>,
+    },
+    /// Asks the player to pick one option; its steps run next.
+    Choice {
+        text: String,
+        options: Vec<ChoiceOption>,
+    },
+    /// Walks an NPC of the current map along a path.
+    MoveNpc {
+        npc: String,
+        path: Vec<Direction>,
+    },
+    /// Walks the player along a path (no encounters, no warps).
+    MovePlayer {
+        path: Vec<Direction>,
+    },
+    /// Turns an NPC, or the player when `npc` is omitted.
+    Face {
+        #[serde(default)]
+        npc: Option<String>,
+        direction: Direction,
+    },
+}
+
+/// Comparison of an `if_var` step.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Compare {
+    #[default]
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl Compare {
+    pub fn holds(self, left: i64, right: i64) -> bool {
+        match self {
+            Self::Eq => left == right,
+            Self::Ne => left != right,
+            Self::Lt => left < right,
+            Self::Le => left <= right,
+            Self::Gt => left > right,
+            Self::Ge => left >= right,
+        }
+    }
+}
+
+/// One answer of a `choice` step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChoiceOption {
+    /// Text key or literal label.
+    pub label: String,
+    #[serde(default)]
+    pub steps: Vec<Step>,
 }
 
 const fn one() -> u16 {
@@ -93,12 +170,26 @@ pub enum Op {
     Warp(ContentId, Point),
     Shop(Vec<ContentId>),
     Daycare,
+    SetVar(String, i64),
+    AddVar(String, i64),
+    /// Waits for [`ScriptRunner::choose`]; repeated until answered.
+    Choice {
+        text: String,
+        labels: Vec<String>,
+    },
+    MoveNpc(String, Vec<Direction>),
+    MovePlayer(Vec<Direction>),
+    Face(Option<String>, Direction),
 }
 
 /// Answers the runner's questions about game state.
 pub trait ScriptContext {
     fn flag(&self, flag: &str) -> bool;
     fn has_item(&self, item: &ContentId) -> bool;
+    /// A script variable; unset variables are 0.
+    fn var(&self, _name: &str) -> i64 {
+        0
+    }
 }
 
 /// Position inside a script, including nested branches.
@@ -107,6 +198,9 @@ pub struct ScriptRunner {
     /// Owner of the script (map id and NPC id) for resuming after load.
     pub source: Option<(ContentId, String)>,
     frames: Vec<(Vec<Step>, usize)>,
+    /// An unanswered `choice` step.
+    #[serde(default)]
+    pending: Option<(String, Vec<ChoiceOption>)>,
 }
 
 impl ScriptRunner {
@@ -114,7 +208,23 @@ impl ScriptRunner {
         Self {
             source,
             frames: vec![(steps, 0)],
+            pending: None,
         }
+    }
+
+    /// Answers the pending choice; its steps run next. Returns false if
+    /// no choice is pending or the index is out of range.
+    pub fn choose(&mut self, index: usize) -> bool {
+        let Some((_, options)) = &self.pending else {
+            return false;
+        };
+        let Some(option) = options.get(index) else {
+            return false;
+        };
+        let steps = option.steps.clone();
+        self.pending = None;
+        self.frames.push((steps, 0));
+        true
     }
 
     pub fn is_finished(&self) -> bool {
@@ -124,11 +234,18 @@ impl ScriptRunner {
     /// Stops the script (e.g. after a lost battle).
     pub fn abort(&mut self) {
         self.frames.clear();
+        self.pending = None;
     }
 
     /// Returns the next operation, evaluating branches against `ctx` at
     /// the moment they are reached.
     pub fn next(&mut self, ctx: &dyn ScriptContext) -> Option<Op> {
+        if let Some((text, options)) = &self.pending {
+            return Some(Op::Choice {
+                text: text.clone(),
+                labels: options.iter().map(|o| o.label.clone()).collect(),
+            });
+        }
         loop {
             let (steps, idx) = self.frames.last_mut()?;
             let Some(step) = steps.get(*idx).cloned() else {
@@ -151,6 +268,27 @@ impl ScriptRunner {
                 Step::Battle { trainer } => Op::Battle(trainer),
                 Step::Warp { map, to } => Op::Warp(map, to),
                 Step::Shop { items } => Op::Shop(items),
+                Step::SetVar { var, value } => Op::SetVar(var, value),
+                Step::AddVar { var, amount } => Op::AddVar(var, amount),
+                Step::MoveNpc { npc, path } => Op::MoveNpc(npc, path),
+                Step::MovePlayer { path } => Op::MovePlayer(path),
+                Step::Face { npc, direction } => Op::Face(npc, direction),
+                Step::Choice { text, options } => {
+                    let labels = options.iter().map(|o| o.label.clone()).collect();
+                    self.pending = Some((text.clone(), options));
+                    Op::Choice { text, labels }
+                }
+                Step::IfVar {
+                    var,
+                    cmp,
+                    value,
+                    then,
+                    otherwise,
+                } => {
+                    let body = branch(cmp.holds(ctx.var(&var), value), then, otherwise);
+                    self.frames.push((body, 0));
+                    continue;
+                }
                 Step::Daycare => Op::Daycare,
                 Step::IfFlag {
                     flag,
@@ -179,15 +317,25 @@ impl ScriptRunner {
 pub fn walk(steps: &[Step], f: &mut dyn FnMut(&Step)) {
     for s in steps {
         f(s);
-        if let Step::IfFlag {
-            then, otherwise, ..
-        }
-        | Step::IfItem {
-            then, otherwise, ..
-        } = s
-        {
-            walk(then, f);
-            walk(otherwise, f);
+        match s {
+            Step::IfFlag {
+                then, otherwise, ..
+            }
+            | Step::IfItem {
+                then, otherwise, ..
+            }
+            | Step::IfVar {
+                then, otherwise, ..
+            } => {
+                walk(then, f);
+                walk(otherwise, f);
+            }
+            Step::Choice { options, .. } => {
+                for o in options {
+                    walk(&o.steps, f);
+                }
+            }
+            _ => {}
         }
     }
 }

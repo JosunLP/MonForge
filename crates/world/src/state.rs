@@ -3,6 +3,7 @@ use crate::trainer::TrainerDef;
 use monforge_domain::ContentId;
 use monforge_rules::Rng;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Read access to map definitions.
 pub trait MapSource {
@@ -38,6 +39,10 @@ pub struct WorldState {
     pub pos: Point,
     #[serde(default)]
     pub facing: Direction,
+    /// NPCs moved by scripts on the current map: id → (tile, facing).
+    /// Cleared when the map changes.
+    #[serde(default)]
+    pub moved: BTreeMap<String, (Point, Direction)>,
 }
 
 impl WorldState {
@@ -46,6 +51,69 @@ impl WorldState {
             map,
             pos,
             facing: Direction::Down,
+            moved: BTreeMap::new(),
+        }
+    }
+
+    /// Where an NPC currently stands and looks.
+    pub fn npc_place(&self, npc: &NpcDef) -> (Point, Direction) {
+        self.moved
+            .get(&npc.id)
+            .copied()
+            .unwrap_or((npc.at, npc.facing))
+    }
+
+    /// Moves to another map; script-moved NPCs return to their places.
+    pub fn enter(&mut self, map: ContentId, pos: Point) {
+        self.map = map;
+        self.pos = pos;
+        self.moved.clear();
+    }
+
+    /// Whether `p` is free to stand on (walkable, no NPC, not the player).
+    pub fn is_free(&self, maps: &dyn MapSource, flags: &dyn Fn(&str) -> bool, p: Point) -> bool {
+        maps.map(&self.map).is_some_and(|m| m.tile(p).walkable())
+            && !self.occupied(maps, flags, p)
+            && p != self.pos
+    }
+
+    /// Walks an NPC along `path`, one tile per direction; blocked steps
+    /// only turn it. Returns whether the NPC exists.
+    pub fn move_npc(
+        &mut self,
+        maps: &dyn MapSource,
+        flags: &dyn Fn(&str) -> bool,
+        id: &str,
+        path: &[Direction],
+    ) -> bool {
+        let Some(npc) = self.npcs(maps, flags).find(|n| n.id == id) else {
+            return false;
+        };
+        let (mut at, _) = self.npc_place(npc);
+        for dir in path {
+            let next = at.step(*dir);
+            // The NPC's own tile does not block it.
+            self.moved
+                .insert(id.to_string(), (Point::new(i32::MIN, i32::MIN), *dir));
+            if self.is_free(maps, flags, next) {
+                at = next;
+            }
+            self.moved.insert(id.to_string(), (at, *dir));
+        }
+        true
+    }
+
+    /// Turns an NPC.
+    pub fn face_npc(
+        &mut self,
+        maps: &dyn MapSource,
+        flags: &dyn Fn(&str) -> bool,
+        id: &str,
+        dir: Direction,
+    ) {
+        if let Some(npc) = self.npcs(maps, flags).find(|n| n.id == id) {
+            let (at, _) = self.npc_place(npc);
+            self.moved.insert(id.to_string(), (at, dir));
         }
     }
 
@@ -62,7 +130,7 @@ impl WorldState {
     }
 
     fn occupied(&self, maps: &dyn MapSource, flags: &dyn Fn(&str) -> bool, p: Point) -> bool {
-        self.npcs(maps, flags).any(|n| n.at == p)
+        self.npcs(maps, flags).any(|n| self.npc_place(n).0 == p)
     }
 
     /// Tries to walk one tile. Encounter and trainer checks use `rng`, so
@@ -84,8 +152,7 @@ impl WorldState {
         }
         self.pos = target;
         if let Some(w) = map.warp_at(target) {
-            self.map = w.map.clone();
-            self.pos = w.to;
+            self.enter(w.map.clone(), w.to);
             if let Some(f) = w.facing {
                 self.facing = f;
             }
@@ -133,9 +200,9 @@ impl WorldState {
             if flags(&TrainerDef::defeat_flag(trainer)) {
                 continue;
             }
-            let mut p = npc.at;
+            let (mut p, facing) = self.npc_place(npc);
             for _ in 0..npc.sight {
-                p = p.step(npc.facing);
+                p = p.step(facing);
                 if p == self.pos {
                     return Some((npc.id.clone(), trainer.clone()));
                 }
@@ -158,6 +225,6 @@ impl WorldState {
         if map.tile(p) == Tile::Counter {
             p = p.step(self.facing);
         }
-        self.npcs(maps, flags).find(|n| n.at == p)
+        self.npcs(maps, flags).find(|n| self.npc_place(n).0 == p)
     }
 }

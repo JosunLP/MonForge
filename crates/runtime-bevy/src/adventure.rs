@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Ctx<'a> {
     flags: &'a BTreeSet<String>,
     bag: &'a BTreeMap<ContentId, u16>,
+    vars: &'a BTreeMap<String, i64>,
 }
 
 impl ScriptContext for Ctx<'_> {
@@ -25,6 +26,9 @@ impl ScriptContext for Ctx<'_> {
     }
     fn has_item(&self, item: &ContentId) -> bool {
         self.bag.get(item).is_some_and(|n| *n > 0)
+    }
+    fn var(&self, name: &str) -> i64 {
+        self.vars.get(name).copied().unwrap_or(0)
     }
 }
 
@@ -45,6 +49,7 @@ impl Session {
         self.boxed.clear();
         self.bag.clear();
         self.flags.clear();
+        self.vars.clear();
         self.money = start.money;
         self.clock = GameClock::at_hour(start.start_hour);
         self.daycare = monforge_breeding::Daycare::default();
@@ -289,6 +294,15 @@ impl Session {
                 self.set_menu(prompt, menu);
                 return;
             }
+            FieldMenu::Choice(prompt, labels) => {
+                let menu = labels
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| entry(text::dialog(&data.pack, l), Entry::Answer(i as u8), true))
+                    .collect();
+                self.set_menu(text::dialog(&data.pack, &prompt), menu);
+                return;
+            }
             FieldMenu::Daycare => {
                 let mut menu: Vec<MenuEntry> = self
                     .daycare
@@ -416,6 +430,8 @@ impl Session {
             FieldMenu::ItemTarget(_) => FieldMenu::Bag,
             FieldMenu::Sell(items) => FieldMenu::Shop(items),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
+            // A choice must be answered.
+            m @ FieldMenu::Choice(..) => m,
             FieldMenu::Shop(_) | FieldMenu::Daycare => {
                 // Leaving the shop or daycare resumes the script that
                 // opened it.
@@ -546,6 +562,7 @@ impl Session {
             let op = runner.next(&Ctx {
                 flags: &self.flags,
                 bag: &self.bag,
+                vars: &self.vars,
             });
             let Some(op) = op else {
                 // Finished: flags may have changed what is on the map.
@@ -619,8 +636,7 @@ impl Session {
                 Op::Heal => self.rest(data),
                 Op::Warp(map, to) => {
                     if let Some(w) = &mut self.world {
-                        w.map = map;
-                        w.pos = to;
+                        w.enter(map, to);
                     }
                     self.world_version += 1;
                 }
@@ -631,6 +647,50 @@ impl Session {
                 Op::Daycare => {
                     self.field_menu = FieldMenu::Daycare;
                     break;
+                }
+                Op::SetVar(var, value) => {
+                    self.vars.insert(var, value);
+                }
+                Op::AddVar(var, amount) => {
+                    let v = self.vars.entry(var).or_default();
+                    *v = v.saturating_add(amount);
+                }
+                Op::Choice { text, labels } => {
+                    self.field_menu = FieldMenu::Choice(text, labels);
+                    break;
+                }
+                Op::MoveNpc(npc, path) => {
+                    let flags = self.flags.clone();
+                    let check = |f: &str| flags.contains(f);
+                    if let Some(w) = &mut self.world {
+                        w.move_npc(&data.pack, &check, &npc, &path);
+                    }
+                    self.world_version += 1;
+                }
+                Op::MovePlayer(path) => {
+                    let flags = self.flags.clone();
+                    let check = |f: &str| flags.contains(f);
+                    if let Some(w) = &mut self.world {
+                        for dir in path {
+                            w.facing = dir;
+                            let next = w.pos.step(dir);
+                            if w.is_free(&data.pack, &check, next) {
+                                w.pos = next;
+                            }
+                        }
+                    }
+                    self.world_version += 1;
+                }
+                Op::Face(npc, dir) => {
+                    let flags = self.flags.clone();
+                    let check = |f: &str| flags.contains(f);
+                    if let Some(w) = &mut self.world {
+                        match npc {
+                            Some(id) => w.face_npc(&data.pack, &check, &id, dir),
+                            None => w.facing = dir,
+                        }
+                    }
+                    self.world_version += 1;
                 }
                 Op::Battle(trainer) => {
                     if self.start_trainer_battle(data, &trainer) {
@@ -723,8 +783,10 @@ impl Session {
         self.script = None;
         self.rest(data);
         if let (Some(start), Some(w)) = (&data.start, &mut self.world) {
-            w.map = start.start_map.clone();
-            w.pos = Point::new(start.start[0], start.start[1]);
+            w.enter(
+                start.start_map.clone(),
+                Point::new(start.start[0], start.start[1]),
+            );
             w.facing = Direction::Down;
         }
         self.money /= 2;
@@ -785,6 +847,14 @@ impl Session {
                 }
             }
             Entry::Item(id) => self.open(data, FieldMenu::ItemTarget(id)),
+            Entry::Answer(i) => {
+                if let Some(runner) = &mut self.script
+                    && runner.choose(usize::from(i))
+                {
+                    self.field_menu = FieldMenu::Main;
+                    self.run_script(data);
+                }
+            }
             Entry::DaycareLeaveMenu => {
                 // `open` refuses while the keeper's script is paused.
                 self.field_menu = FieldMenu::DaycareLeave;

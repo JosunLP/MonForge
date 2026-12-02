@@ -628,3 +628,71 @@ fn the_daycare_produces_an_egg_that_hatches() {
         s.log
     );
 }
+
+#[test]
+fn script_choices_and_variables_are_remembered() {
+    let mut app = with_starter("choice");
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let w = s.world.as_mut().unwrap();
+        w.map = monforge_domain::ContentId::new("demo:hearthvale").unwrap();
+        w.pos = Point::new(12, 10);
+        w.facing = Right;
+    }
+    let berries = |app: &App| {
+        session(app)
+            .bag
+            .iter()
+            .find(|(id, _)| id.name() == "pith_berry")
+            .map_or(0, |(_, n)| *n)
+    };
+    // Talks until the question, answers, and finishes the conversation.
+    let ask = |app: &mut App, answer: u8| -> Vec<String> {
+        send(app, Command::Interact);
+        let mut lines = Vec::new();
+        while session(app).dialog.is_some() {
+            lines.push(session(app).dialog.clone().unwrap());
+            send(app, Command::Interact);
+        }
+        assert!(
+            session(app).prompt.contains("Markbeeren"),
+            "{}",
+            session(app).prompt
+        );
+        // The question cannot be skipped.
+        send(app, Command::Back);
+        assert!(!session(app).can_walk());
+        choose(app, |e| *e == Entry::Answer(answer));
+        lines.extend(settle(app));
+        lines
+    };
+    let before = berries(&app);
+    let lines = ask(&mut app, 1);
+    assert!(lines.iter().any(|l| l.contains("gieße")), "{lines:?}");
+    assert_eq!(berries(&app), before);
+    for n in 1..=3 {
+        ask(&mut app, 0);
+        assert_eq!(berries(&app), before + n);
+    }
+    let lines = ask(&mut app, 0);
+    assert!(
+        lines.iter().any(|l| l.contains("leer geerntet")),
+        "{lines:?}"
+    );
+    assert_eq!(session(&app).vars["gardener_berries"], 3);
+
+    // The gardener walked a step and back and faces the player again.
+    let w = session(&app).world.clone().unwrap();
+    let data = app
+        .world()
+        .resource::<monforge_runtime::content::GameData>()
+        .clone();
+    let map = data.pack.maps.get(&w.map).unwrap();
+    let gardener = map.npc("gardener").unwrap();
+    assert_eq!(w.npc_place(gardener), (Point::new(13, 10), Left));
+
+    // Variables survive a save.
+    send(&mut app, Command::Save);
+    let resumed = self::app(&save_path_of(&app), true);
+    assert_eq!(session(&resumed).vars["gardener_berries"], 3);
+}

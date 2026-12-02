@@ -111,6 +111,8 @@ pub enum Entry {
     DaycareTake(u8),
     /// Daycare: collects the waiting egg.
     DaycareEgg,
+    /// Answers a script choice.
+    Answer(u8),
 }
 
 /// Overworld menus.
@@ -132,6 +134,8 @@ pub enum FieldMenu {
     Daycare,
     /// Choosing whom to leave at the daycare.
     DaycareLeave,
+    /// A script question (prompt and answer labels, text keys or literals).
+    Choice(String, Vec<String>),
 }
 
 /// Battle sub-menus.
@@ -202,6 +206,8 @@ pub struct Session {
     pub money: u32,
     /// In-game clock (time of day).
     pub clock: GameClock,
+    /// Script variables.
+    pub vars: BTreeMap<String, i64>,
     /// Creatures at the daycare.
     pub daycare: Daycare,
     /// Eggs carried by the player (count towards the party size).
@@ -257,6 +263,7 @@ impl Session {
             money: 3000,
             clock: GameClock::default(),
             daycare: Daycare::default(),
+            vars: BTreeMap::new(),
             eggs: Vec::new(),
             flags: BTreeSet::new(),
             battle: None,
@@ -1026,6 +1033,9 @@ impl Session {
         let mut variables = BTreeMap::new();
         variables.insert("wins".into(), i64::from(self.wins));
         variables.insert("captures".into(), i64::from(self.captures));
+        for (k, v) in &self.vars {
+            variables.insert(format!("{SCRIPT_VAR_PREFIX}{k}"), *v);
+        }
         let bag = match &self.battle {
             Some(b) => synced_bag(data, &self.bag, b),
             None => self.bag.clone(),
@@ -1087,6 +1097,11 @@ impl Session {
         self.flags = save.flags;
         self.wins = save.variables.get("wins").copied().unwrap_or(0) as u32;
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;
+        self.vars = save
+            .variables
+            .iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(SCRIPT_VAR_PREFIX)?.to_string(), *v)))
+            .collect();
         self.rng = save.rng;
         self.battle = save.active_battle;
         self.origin = save.battle_origin;
@@ -1095,6 +1110,7 @@ impl Session {
             map,
             pos: Point::new(save.player.position.0, save.player.position.1),
             facing: save.player.facing,
+            moved: Default::default(),
         });
         self.world_version += 1;
         let running = self.battle.is_some();
@@ -1325,6 +1341,9 @@ pub(crate) fn autostart(mut session: ResMut<Session>, data: Res<GameData>) {
         info!("autostart: new adventure");
     }
 }
+
+/// Save-file prefix of script variables (beside runtime counters).
+const SCRIPT_VAR_PREFIX: &str = "script.";
 
 /// Advances the in-game clock while an adventure runs.
 pub(crate) fn tick_clock(

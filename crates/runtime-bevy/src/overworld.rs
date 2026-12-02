@@ -199,11 +199,12 @@ fn sync_scene(
         if !npc.visible(&|f| session.flag(f)) {
             continue;
         }
+        let (at, facing) = world.npc_place(npc);
         let e = character(
             &mut commands,
-            world_pos(npc.at),
+            world_pos(at),
             npc_color(&npc.look),
-            npc.facing,
+            facing,
             1.0,
         );
         commands.entity(e).insert(NpcSprite);

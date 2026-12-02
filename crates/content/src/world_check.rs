@@ -121,6 +121,19 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
                 if let Some(msg) = check_step(pack, profile, step) {
                     err(format!("npc `{}`: {msg}", npc.id));
                 }
+                let moved = match step {
+                    Step::MoveNpc { npc, .. } => Some(npc),
+                    Step::Face { npc, .. } => npc.as_ref(),
+                    _ => None,
+                };
+                if let Some(other) = moved
+                    && map.npc(other).is_none()
+                {
+                    err(format!(
+                        "npc `{}`: unknown npc `{other}` on this map",
+                        npc.id
+                    ));
+                }
             });
         }
     }
@@ -204,6 +217,17 @@ fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<
             if flag.trim().is_empty() =>
         {
             Some("flag names must not be empty".into())
+        }
+        Step::SetVar { var, .. } | Step::AddVar { var, .. } | Step::IfVar { var, .. }
+            if var.trim().is_empty() =>
+        {
+            Some("variable names must not be empty".into())
+        }
+        Step::Choice { options, .. } if options.is_empty() || options.len() > 6 => {
+            Some("a choice needs one to six options".into())
+        }
+        Step::MoveNpc { path, .. } | Step::MovePlayer { path } if path.is_empty() => {
+            Some("a movement needs at least one direction".into())
         }
         _ => None,
     }

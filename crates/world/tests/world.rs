@@ -237,3 +237,88 @@ fn tiles_outside_the_map_are_walls() {
     assert_eq!(m.tile(Point::new(100, 1)), Tile::Wall);
     assert_eq!((m.width(), m.height()), (9, 7));
 }
+
+struct Vars(std::collections::BTreeMap<String, i64>);
+
+impl ScriptContext for Vars {
+    fn flag(&self, _: &str) -> bool {
+        false
+    }
+    fn has_item(&self, _: &ContentId) -> bool {
+        false
+    }
+    fn var(&self, name: &str) -> i64 {
+        self.0.get(name).copied().unwrap_or(0)
+    }
+}
+
+#[test]
+fn variables_and_choices_drive_scripts() {
+    let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
+        { "op": "add_var", "var": "visits", "amount": 1 },
+        { "op": "if_var", "var": "visits", "cmp": "ge", "value": 2,
+          "then": [{ "op": "say", "text": "Back again!" }] },
+        { "op": "choice", "text": "Tea?", "options": [
+            { "label": "Yes", "steps": [{ "op": "set_var", "var": "tea", "value": 1 }] },
+            { "label": "No" }
+        ]},
+        { "op": "say", "text": "Bye." }
+    ]))
+    .unwrap();
+    let run = |vars: &mut Vars, answer: usize| {
+        let mut runner = ScriptRunner::new(None, steps.clone());
+        let mut ops = Vec::new();
+        while let Some(op) = runner.next(vars) {
+            match &op {
+                Op::AddVar(v, n) => *vars.0.entry(v.clone()).or_default() += n,
+                Op::SetVar(v, n) => {
+                    vars.0.insert(v.clone(), *n);
+                }
+                Op::Choice { labels, .. } => {
+                    assert_eq!(labels, &["Yes", "No"]);
+                    // Unanswered, the runner keeps asking, also after a save.
+                    let json = serde_json::to_string(&runner).unwrap();
+                    let mut back: ScriptRunner = serde_json::from_str(&json).unwrap();
+                    assert_eq!(back.next(vars), Some(op.clone()));
+                    assert!(!runner.choose(7));
+                    assert!(runner.choose(answer));
+                }
+                _ => {}
+            }
+            ops.push(op);
+        }
+        ops
+    };
+    let mut vars = Vars(Default::default());
+    let first = run(&mut vars, 1);
+    assert!(!first.contains(&Op::Say("Back again!".into())));
+    assert_eq!(vars.var("tea"), 0);
+    let second = run(&mut vars, 0);
+    assert!(second.contains(&Op::Say("Back again!".into())));
+    assert_eq!(second.last(), Some(&Op::Say("Bye.".into())));
+    assert_eq!(vars.var("tea"), 1);
+    assert_eq!(vars.var("visits"), 2);
+    assert!(Compare::Lt.holds(1, 2) && !Compare::Ne.holds(3, 3));
+}
+
+#[test]
+fn scripts_move_npcs_around_obstacles_until_the_map_changes() {
+    let maps = maps();
+    let mut w = WorldState::new(id("town"), Point::new(1, 5));
+    // The guard walks left until the player blocks it.
+    assert!(w.move_npc(&maps, &no_flags, "guard", &[Direction::Left; 6]));
+    let guard = maps.0[&id("town")].npc("guard").unwrap();
+    assert_eq!(w.npc_place(guard), (Point::new(2, 5), Direction::Left));
+    // Its new tile blocks the player, its old tile is free.
+    let mut rng = Rng::from_seed(1);
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+    assert!(w.is_free(&maps, &no_flags, Point::new(7, 5)));
+    w.face_npc(&maps, &no_flags, "guard", Direction::Up);
+    assert_eq!(w.npc_place(guard).1, Direction::Up);
+    assert!(!w.move_npc(&maps, &no_flags, "nobody", &[Direction::Up]));
+    w.enter(id("house"), Point::new(2, 2));
+    assert!(w.moved.is_empty());
+}

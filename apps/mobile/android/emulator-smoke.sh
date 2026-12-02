@@ -27,7 +27,13 @@ adb wait-for-device
 adb install -r "$APK"
 adb logcat -c
 adb shell am start -W -n "$PKG/android.app.NativeActivity"
-sleep 40
+# Wait until the renderer is up (software Vulkan can take a while on a
+# busy runner), then give the first frames some time.
+for _ in $(seq 1 60); do
+    adb logcat -d | grep -qiE "wgpu|bevy_render|AdapterInfo" && break
+    sleep 3
+done
+sleep 20
 adb shell pidof "$PKG" || { echo "the app is not running" >&2; exit 1; }
 adb exec-out screencap -p > "$OUT/1-title.png"
 
@@ -47,8 +53,12 @@ adb exec-out screencap -p > "$OUT/2-adventure.png"
 
 # Lifecycle: background (saves on WillSuspend), then resume.
 adb shell input keyevent KEYCODE_HOME
-sleep 8
-adb shell run-as "$PKG" find files -type f | tee "$OUT/files.txt"
+for _ in $(seq 1 15); do
+    sleep 2
+    adb shell run-as "$PKG" find files -type f > "$OUT/files.txt" || true
+    grep -q 'slot1.sav' "$OUT/files.txt" && break
+done
+cat "$OUT/files.txt"
 grep -q 'slot1.sav' "$OUT/files.txt"
 adb shell am start -n "$PKG/android.app.NativeActivity"
 sleep 10

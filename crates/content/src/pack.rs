@@ -233,11 +233,19 @@ impl ContentPack {
             for npc in &map.npcs {
                 for script in [&npc.script, &npc.after_defeat] {
                     monforge_world::script::walk(script, &mut |step| {
-                        if let monforge_world::Step::Say { text } = step
-                            && text.starts_with(TEXT_KEY_PREFIX)
-                        {
-                            keys.push(text.clone());
-                        }
+                        let texts: Vec<&String> = match step {
+                            monforge_world::Step::Say { text } => vec![text],
+                            monforge_world::Step::Choice { text, options } => std::iter::once(text)
+                                .chain(options.iter().map(|o| &o.label))
+                                .collect(),
+                            _ => vec![],
+                        };
+                        keys.extend(
+                            texts
+                                .into_iter()
+                                .filter(|t| t.starts_with(TEXT_KEY_PREFIX))
+                                .cloned(),
+                        );
                     });
                 }
             }
