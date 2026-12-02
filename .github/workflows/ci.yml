@@ -102,11 +102,44 @@ jobs:
           echo "Using NDK at $ANDROID_NDK_HOME"
           cargo ndk -t arm64-v8a -t x86_64 --platform 26 \
             -o apps/mobile/android/jniLibs build -p monforge-mobile --release
+      - name: Package a debug-signed APK
+        run: DEBUGGABLE=1 apps/mobile/android/build-apk.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: android-jniLibs
-          path: apps/mobile/android/jniLibs
+          name: android-apk
+          path: target/android-apk/monforge.apk
           if-no-files-found: error
+
+  # Runs the APK in an x86_64 emulator: start, touch input, background
+  # and resume, save file, no crash (concept §15.2).
+  android-emulator:
+    runs-on: ubuntu-latest
+    needs: android
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: target/android-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: apps/mobile/android/emulator-smoke.sh target/android-apk/monforge.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke
+          path: android-smoke
 
   ios:
     runs-on: macos-latest
