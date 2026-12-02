@@ -44,6 +44,9 @@ pub struct PlayerState {
     /// The player travels on water.
     #[serde(default)]
     pub surfing: bool,
+    /// The player rides a bike.
+    #[serde(default)]
+    pub cycling: bool,
     /// Steps left on an active repel (concept §8.7).
     #[serde(default)]
     pub repel_steps: u16,
@@ -287,6 +290,7 @@ mod tests {
                 facing: Direction::Down,
                 clock: GameClock::default(),
                 surfing: false,
+                cycling: false,
                 repel_steps: 0,
             },
             party: vec![],

@@ -46,6 +46,7 @@ fn broken_maps_and_trainers_are_reported() {
                     { "id": "n", "at": { "x": 9, "y": 9 } }
                   ],
                   "encounters": { "rate": 0, "slots": [{ "species": "x:a", "min_level": 5, "max_level": 2, "weight": 0 }] },
+                  "connections": [{ "side": "up", "map": "x:void" }, { "side": "up", "map": "x:m" }],
                   "encounter_tables": [
                     { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1, "time": ["night"] }] },
                     { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1 }] }
@@ -79,6 +80,9 @@ fn broken_maps_and_trainers_are_reported() {
         "more than one Surf encounter table",
         "Surf encounters but no water",
         "has no time of day for encounter slots",
+        "connection leads to unknown map `x:void`",
+        "more than one connection to the Up side",
+        "cannot connect to itself",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");
     }

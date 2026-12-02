@@ -103,6 +103,18 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
         }
     }
 
+    let mut sides = BTreeSet::new();
+    for c in &map.connections {
+        if !sides.insert(c.side) {
+            err(format!("more than one connection to the {:?} side", c.side));
+        }
+        if !pack.maps.contains_key(&c.map) {
+            err(format!("connection leads to unknown map `{}`", c.map));
+        } else if c.map == map.id {
+            err("a map cannot connect to itself".into());
+        }
+    }
+
     let mut ids = BTreeSet::new();
     for npc in &map.npcs {
         if !ids.insert(npc.id.as_str()) {

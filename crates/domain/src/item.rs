@@ -47,6 +47,8 @@ pub enum UseEffect {
     Fish { rod: Rod },
     /// Keeps weaker wild creatures away for `steps` steps (concept §8.7).
     Repel { steps: u16 },
+    /// Gets on or off a bike on outdoor maps (concept §8.10).
+    Bike,
 }
 
 /// Fishing rod quality; each has its own encounter table.

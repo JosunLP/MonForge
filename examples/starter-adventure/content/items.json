@@ -15,5 +15,6 @@
   {"id": "demo:moon_moss", "name": "item.moon_moss", "category": "key", "price": 0},
   {"id": "demo:sun_shard", "name": "item.sun_shard", "category": "other", "price": 2100, "held": [], "usable_in_battle": false, "use_effect": {"kind": "evolve"}},
   {"id": "demo:old_rod", "name": "item.old_rod", "category": "key", "price": 0, "usable_in_battle": false, "use_effect": {"kind": "fish", "rod": "old"}},
-  {"id": "demo:repel", "name": "item.repel", "category": "other", "price": 350, "usable_in_battle": false, "use_effect": {"kind": "repel", "steps": 100}}
+  {"id": "demo:repel", "name": "item.repel", "category": "other", "price": 350, "usable_in_battle": false, "use_effect": {"kind": "repel", "steps": 100}},
+  {"id": "demo:bike", "name": "item.bike", "category": "key", "price": 0, "usable_in_battle": false, "use_effect": {"kind": "bike"}}
 ]

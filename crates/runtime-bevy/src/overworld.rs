@@ -106,6 +106,14 @@ fn tile_colors(tile: Tile, outdoor: bool) -> (Color, Option<Color>) {
             Some(Color::srgb(0.30, 0.18, 0.10)),
         ),
         Tile::Counter => (Color::srgb(0.58, 0.44, 0.30), None),
+        Tile::Cuttable => (
+            Color::srgb(0.47, 0.70, 0.40),
+            Some(Color::srgb(0.18, 0.46, 0.20)),
+        ),
+        Tile::Boulder => (
+            Color::srgb(0.47, 0.70, 0.40),
+            Some(Color::srgb(0.52, 0.50, 0.48)),
+        ),
     }
 }
 
@@ -168,7 +176,7 @@ fn sync_scene(
         for y in 0..map.height() {
             for x in 0..map.width() {
                 let p = Point::new(x, y);
-                let (base, detail) = tile_colors(map.tile(p), map.outdoor);
+                let (base, detail) = tile_colors(world.tile(map, p), map.outdoor);
                 let mut tile = commands.spawn((
                     OverworldEntity,
                     MapTile,
@@ -250,7 +258,13 @@ fn animate_player(
         };
     }
     if motion.moving() {
-        motion.progress = (motion.progress + time.delta_secs() / STEP_TIME).min(1.0);
+        // Riding a bike walks at double speed.
+        let step = if world.cycling {
+            STEP_TIME / 2.0
+        } else {
+            STEP_TIME
+        };
+        motion.progress = (motion.progress + time.delta_secs() / step).min(1.0);
     }
     let pos = motion.position();
     for mut t in &mut player {

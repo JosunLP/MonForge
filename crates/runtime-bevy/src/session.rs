@@ -1065,6 +1065,7 @@ impl Session {
                 facing: self.world.as_ref().map(|w| w.facing).unwrap_or_default(),
                 clock: self.clock,
                 surfing: self.world.as_ref().is_some_and(|w| w.surfing),
+                cycling: self.world.as_ref().is_some_and(|w| w.cycling),
                 repel_steps: self.repel_steps,
             },
             party: self.party.clone(),
@@ -1128,6 +1129,9 @@ impl Session {
             facing: save.player.facing,
             moved: Default::default(),
             surfing: save.player.surfing,
+            cycling: save.player.cycling,
+            strength: false,
+            changed: Vec::new(),
         });
         self.repel_steps = save.player.repel_steps;
         self.world_version += 1;
@@ -1201,7 +1205,9 @@ fn item_action(
 ) -> Option<Action> {
     let party = match effect? {
         UseEffect::Ball { .. } | UseEffect::StatBoost { .. } => None,
-        UseEffect::Evolve | UseEffect::Fish { .. } | UseEffect::Repel { .. } => return None,
+        UseEffect::Evolve | UseEffect::Fish { .. } | UseEffect::Repel { .. } | UseEffect::Bike => {
+            return None;
+        }
         UseEffect::Revive { .. } => battle
             .side(0)
             .party

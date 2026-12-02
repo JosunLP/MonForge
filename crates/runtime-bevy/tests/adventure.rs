@@ -803,3 +803,57 @@ fn repels_surfing_and_fishing_work_in_the_field() {
         "{last}"
     );
 }
+
+#[test]
+fn field_moves_cut_trees_push_boulders_and_bikes_ride() {
+    use monforge_domain::{ContentId, MoveSlot};
+    use monforge_world::Tile;
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("fieldmoves");
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        let w = s.world.as_mut().unwrap();
+        w.enter(id("demo:route1"), Point::new(9, 1));
+        w.facing = Right;
+        s.bag.insert(id("demo:bike"), 1);
+        s.party[0].level = 50;
+        for m in ["demo:leaf_flick", "demo:pebble_volley"] {
+            s.party[0].moves.push(MoveSlot {
+                id: id(m),
+                pp: 10,
+                max_pp: 10,
+            });
+        }
+    }
+    let tile = |app: &App, x: i32| {
+        let data = app
+            .world()
+            .resource::<monforge_runtime::content::GameData>();
+        let w = session(app).world.as_ref().unwrap();
+        let map = monforge_world::MapSource::map(&data.pack, &w.map).unwrap();
+        w.tile(map, Point::new(x, 1))
+    };
+    // Without strength the boulder does not move.
+    walk(&mut app, Right, 1);
+    assert_eq!(tile(&app, 10), Tile::Boulder);
+    send(&mut app, Command::Interact);
+    assert!(session(&app).world.as_ref().unwrap().strength);
+    walk(&mut app, Right, 1);
+    assert_eq!(
+        (tile(&app, 10), tile(&app, 11)),
+        (Tile::Floor, Tile::Boulder)
+    );
+    // The small tree behind it stops the boulder until it is cut.
+    walk(&mut app, Right, 1);
+    walk(&mut app, Right, 1);
+    assert_eq!(tile(&app, 11), Tile::Boulder);
+    assert_eq!(tile(&app, 12), Tile::Cuttable);
+
+    // The bike is used from the bag outdoors.
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(&mut app, |e| {
+        *e == Entry::Item(ContentId::new("demo:bike").unwrap())
+    });
+    assert!(session(&app).world.as_ref().unwrap().cycling);
+}

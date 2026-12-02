@@ -267,7 +267,8 @@ pub fn use_on_in(
             UseEffect::Ball { .. }
             | UseEffect::StatBoost { .. }
             | UseEffect::Fish { .. }
-            | UseEffect::Repel { .. },
+            | UseEffect::Repel { .. }
+            | UseEffect::Bike,
         )
         | None => {
             return Err(UseError::NotUsable(item.clone()));

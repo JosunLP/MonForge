@@ -359,6 +359,11 @@
             "count": 1
            },
            {
+            "op": "give_item",
+            "item": "demo:bike",
+            "count": 1
+           },
+           {
             "op": "give_money",
             "amount": 500
            },
@@ -443,7 +448,7 @@
   "outdoor": true,
   "tiles": [
    "TTTTTTTTTTTTTT",
-   "T....TTT.....T",
+   "T....TTT..O.cT",
    "T..\"\"\"\"\"\"\"\"..T",
    "T..\"\"\"\"\"\"\"\"..T",
    "T,,,,,,,,,,,,T",

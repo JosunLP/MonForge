@@ -122,7 +122,8 @@
       {
         "kind": "high_crit"
       }
-    ]
+    ],
+    "field": "cut"
   },
   {
     "id": "demo:sap_drain",
@@ -201,7 +202,8 @@
         "min": 2,
         "max": 5
       }
-    ]
+    ],
+    "field": "strength"
   },
   {
     "id": "demo:lull_song",

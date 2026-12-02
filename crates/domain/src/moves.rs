@@ -131,6 +131,10 @@ pub struct MoveDef {
 pub enum FieldMove {
     /// Lets the player travel across water.
     Surf,
+    /// Cuts down small trees.
+    Cut,
+    /// Lets the player push boulders until the map changes.
+    Strength,
 }
 
 const fn default_target() -> MoveTarget {

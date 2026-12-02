@@ -55,6 +55,8 @@ impl Direction {
 /// | `~` | water |
 /// | `D` | door (walkable, usually a warp) |
 /// | `=` | counter (blocks, NPCs behind it can be talked to) |
+/// | `c` | small tree (blocks, can be cut down with a cut field move) |
+/// | `O` | boulder (blocks, can be pushed with a strength field move) |
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tile {
@@ -66,6 +68,8 @@ pub enum Tile {
     Water,
     Door,
     Counter,
+    Cuttable,
+    Boulder,
 }
 
 impl Tile {
@@ -79,6 +83,8 @@ impl Tile {
             '~' => Tile::Water,
             'D' => Tile::Door,
             '=' => Tile::Counter,
+            'c' => Tile::Cuttable,
+            'O' => Tile::Boulder,
             _ => return None,
         })
     }
@@ -121,6 +127,31 @@ pub struct Warp {
     /// Facing after the warp; keeps the walking direction when omitted.
     #[serde(default)]
     pub facing: Option<Direction>,
+}
+
+/// Walking off the map edge on `side` continues on `map` without a warp
+/// (concept §8.10). `offset` shifts the neighbour along the shared edge:
+/// a tile at `x` (top/bottom) or `y` (left/right) continues at
+/// `x - offset` / `y - offset` on the neighbour.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Connection {
+    pub side: Direction,
+    pub map: ContentId,
+    #[serde(default)]
+    pub offset: i32,
+}
+
+impl Connection {
+    /// Where a player leaving `from` across this edge arrives on `target`.
+    pub fn arrival(&self, from: Point, target: &MapDef) -> Point {
+        match self.side {
+            Direction::Up => Point::new(from.x - self.offset, target.height() - 1),
+            Direction::Down => Point::new(from.x - self.offset, 0),
+            Direction::Left => Point::new(target.width() - 1, from.y - self.offset),
+            Direction::Right => Point::new(0, from.y - self.offset),
+        }
+    }
 }
 
 /// A non-player character or object on a map.
@@ -299,9 +330,13 @@ pub struct MapDef {
     /// Further tables: cave, surf and fishing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub encounter_tables: Vec<EncounterTable>,
-    /// Outdoor maps use daylight colours and allow escaping items.
+    /// Outdoor maps use daylight colours and allow escaping items and
+    /// cycling.
     #[serde(default)]
     pub outdoor: bool,
+    /// Neighbouring maps reached by walking off an edge.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connections: Vec<Connection>,
 }
 
 impl MapDef {
@@ -323,6 +358,14 @@ impl MapDef {
             .and_then(|row| row.chars().nth(p.x as usize))
             .and_then(Tile::from_char)
             .unwrap_or(Tile::Wall)
+    }
+
+    pub fn connection(&self, side: Direction) -> Option<&Connection> {
+        self.connections.iter().find(|c| c.side == side)
+    }
+
+    pub fn inside(&self, p: Point) -> bool {
+        p.x >= 0 && p.y >= 0 && p.x < self.width() && p.y < self.height()
     }
 
     pub fn warp_at(&self, p: Point) -> Option<&Warp> {

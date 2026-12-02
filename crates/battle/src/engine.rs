@@ -714,9 +714,10 @@ impl Battle {
                 Some(c) if c.creature.moves.iter().any(|m| m.pp < m.max_pp) => Ok(()),
                 _ => bad(),
             },
-            UseEffect::Evolve | UseEffect::Fish { .. } | UseEffect::Repel { .. } => {
-                Err(ActionError::ItemNotUsable(item.clone()))
-            }
+            UseEffect::Evolve
+            | UseEffect::Fish { .. }
+            | UseEffect::Repel { .. }
+            | UseEffect::Bike => Err(ActionError::ItemNotUsable(item.clone())),
         }
     }
 
@@ -1035,7 +1036,10 @@ impl Battle {
         match effect {
             UseEffect::Ball { modifier } => self.throw_ball(dex, pos, modifier, events),
             // Rejected by validation.
-            UseEffect::Evolve | UseEffect::Fish { .. } | UseEffect::Repel { .. } => {}
+            UseEffect::Evolve
+            | UseEffect::Fish { .. }
+            | UseEffect::Repel { .. }
+            | UseEffect::Bike => {}
             UseEffect::StatBoost { stat, stages } => self.change_stage(pos, stat, stages, events),
             UseEffect::HealHp { amount } => {
                 let Some(i) = member else { return };

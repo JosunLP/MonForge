@@ -446,3 +446,130 @@ fn surfing_and_fishing_use_their_own_tables() {
     let json = serde_json::to_string(&w).unwrap();
     assert_eq!(serde_json::from_str::<WorldState>(&json).unwrap(), w);
 }
+
+fn field() -> Maps {
+    let west: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:west", "name": "West", "outdoor": true,
+        "tiles": [
+            "#####",
+            "#.c..",
+            "#.O..",
+            "#....",
+            "#####"
+        ],
+        "connections": [{ "side": "right", "map": "t:east", "offset": -1 }]
+    }))
+    .unwrap();
+    let east: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:east", "name": "East", "outdoor": true,
+        "tiles": [
+            "####",
+            "####",
+            "...#",
+            "...#",
+            "...#",
+            "####"
+        ],
+        "connections": [{ "side": "left", "map": "t:west", "offset": 1 }]
+    }))
+    .unwrap();
+    let hut: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:hut", "name": "Hut", "tiles": ["...", "..."]
+    }))
+    .unwrap();
+    Maps(
+        [
+            (west.id.clone(), west),
+            (east.id.clone(), east),
+            (hut.id.clone(), hut),
+        ]
+        .into(),
+    )
+}
+
+#[test]
+fn map_connections_continue_on_the_neighbour() {
+    let maps = field();
+    let mut rng = Rng::new(1, 1);
+    let mut w = WorldState::new(id("west"), Point::new(4, 1));
+    // Row 1 continues on row 2 of the east map.
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Warped { map: id("east") }
+    );
+    assert_eq!(w.pos, Point::new(0, 2));
+    assert_eq!(
+        w.step(&maps, Direction::Left, &no_flags, &mut rng),
+        StepOutcome::Warped { map: id("west") }
+    );
+    assert_eq!((w.map.clone(), w.pos), (id("west"), Point::new(4, 1)));
+    // Arriving on a wall of the neighbour is blocked.
+    w.pos = Point::new(4, 3);
+    let mut blocked = maps.0.get(&id("east")).unwrap().clone();
+    blocked.tiles[4] = "####".into();
+    let maps2 = Maps(
+        [
+            (id("west"), maps.0.get(&id("west")).unwrap().clone()),
+            (id("east"), blocked),
+        ]
+        .into(),
+    );
+    assert_eq!(
+        w.step(&maps2, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+}
+
+#[test]
+fn trees_can_be_cut_and_boulders_pushed_until_the_map_changes() {
+    let maps = field();
+    let mut rng = Rng::new(1, 1);
+    let mut w = WorldState::new(id("west"), Point::new(1, 1));
+    w.facing = Direction::Right;
+    assert_eq!(w.faced_obstacle(&maps), Some(Tile::Cuttable));
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+    assert!(w.cut(&maps));
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Moved
+    );
+    // Boulders block without strength and move with it.
+    w.pos = Point::new(1, 2);
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+    w.strength = true;
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Pushed
+    );
+    assert_eq!(w.pos, Point::new(1, 2));
+    let west = maps.0.get(&id("west")).unwrap();
+    assert_eq!(w.tile(west, Point::new(3, 2)), Tile::Boulder);
+    assert_eq!(w.tile(west, Point::new(2, 2)), Tile::Floor);
+    // The changes survive a save round trip ...
+    let json = serde_json::to_string(&w).unwrap();
+    assert_eq!(serde_json::from_str::<WorldState>(&json).unwrap(), w);
+    // ... but leaving the map restores it.
+    w.enter(id("east"), Point::new(0, 2));
+    w.enter(id("west"), Point::new(1, 1));
+    assert!(!w.strength);
+    assert_eq!(w.tile(west, Point::new(2, 1)), Tile::Cuttable);
+    assert_eq!(w.tile(west, Point::new(2, 2)), Tile::Boulder);
+}
+
+#[test]
+fn bikes_only_work_outdoors_and_not_while_surfing() {
+    let maps = field();
+    let mut w = WorldState::new(id("west"), Point::new(1, 3));
+    assert_eq!(w.toggle_bike(&maps), Some(true));
+    assert_eq!(w.toggle_bike(&maps), Some(false));
+    w.surfing = true;
+    assert_eq!(w.toggle_bike(&maps), None);
+    let mut inside = WorldState::new(id("hut"), Point::new(0, 0));
+    assert_eq!(inside.toggle_bike(&maps), None);
+}

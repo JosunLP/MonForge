@@ -540,6 +540,41 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "The water is deep. A creature could surf on it.",
     ),
     (
+        "ui.field.tree",
+        "Ein kleiner Baum. Ein Wesen könnte ihn zerschneiden.",
+        "A small tree. A creature could cut it down.",
+    ),
+    (
+        "ui.field.cut",
+        "{name} zerschneidet den Baum!",
+        "{name} cut the tree down!",
+    ),
+    (
+        "ui.field.boulder",
+        "Ein schwerer Felsen. Ein starkes Wesen könnte ihn schieben.",
+        "A heavy boulder. A strong creature could push it.",
+    ),
+    (
+        "ui.field.strength",
+        "{name} kann jetzt Felsen schieben!",
+        "{name} can now push boulders!",
+    ),
+    (
+        "ui.field.bike_on",
+        "Du steigst aufs Fahrrad.",
+        "You got on the bike.",
+    ),
+    (
+        "ui.field.bike_off",
+        "Du steigst vom Fahrrad.",
+        "You got off the bike.",
+    ),
+    (
+        "ui.field.no_bike",
+        "Hier kannst du nicht Fahrrad fahren.",
+        "You cannot ride a bike here.",
+    ),
+    (
         "ui.field.surf",
         "{name} surft los!",
         "{name} starts to surf!",

@@ -16,7 +16,10 @@ pub enum StepOutcome {
     /// Something is in the way; only the facing changed.
     Blocked,
     Moved,
-    /// The player stepped on a warp and is now on another map.
+    /// The player pushed a boulder one tile and stays in place.
+    Pushed,
+    /// The player stepped on a warp or across a map connection and is now
+    /// on another map.
     Warped {
         map: ContentId,
     },
@@ -46,6 +49,16 @@ pub struct WorldState {
     /// The player travels on water (concept §8.10).
     #[serde(default)]
     pub surfing: bool,
+    /// The player rides a bike (outdoor maps only).
+    #[serde(default)]
+    pub cycling: bool,
+    /// Boulders can be pushed (strength) until the map changes.
+    #[serde(default)]
+    pub strength: bool,
+    /// Tiles changed on the current map (cut trees, pushed boulders).
+    /// Cleared when the map changes, like reloading the map.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<(Point, Tile)>,
 }
 
 impl WorldState {
@@ -56,6 +69,9 @@ impl WorldState {
             facing: Direction::Down,
             moved: BTreeMap::new(),
             surfing: false,
+            cycling: false,
+            strength: false,
+            changed: Vec::new(),
         }
     }
 
@@ -73,13 +89,57 @@ impl WorldState {
         self.pos = pos;
         self.moved.clear();
         self.surfing = false;
+        self.strength = false;
+        self.changed.clear();
+    }
+
+    /// The tile at `p` on the current map, including changes.
+    pub fn tile(&self, map: &MapDef, p: Point) -> Tile {
+        self.changed
+            .iter()
+            .rev()
+            .find(|(at, _)| *at == p)
+            .map_or_else(|| map.tile(p), |(_, t)| *t)
+    }
+
+    fn set_tile(&mut self, p: Point, tile: Tile) {
+        self.changed.retain(|(at, _)| *at != p);
+        self.changed.push((p, tile));
+    }
+
+    /// The faced tile, if it is one a field move works on.
+    pub fn faced_obstacle(&self, maps: &dyn MapSource) -> Option<Tile> {
+        let map = maps.map(&self.map)?;
+        let t = self.tile(map, self.pos.step(self.facing));
+        matches!(t, Tile::Cuttable | Tile::Boulder).then_some(t)
+    }
+
+    /// Cuts down the faced small tree. Returns whether there was one.
+    pub fn cut(&mut self, maps: &dyn MapSource) -> bool {
+        if self.faced_obstacle(maps) != Some(Tile::Cuttable) {
+            return false;
+        }
+        self.set_tile(self.pos.step(self.facing), Tile::Floor);
+        true
+    }
+
+    /// Gets on or off the bike. Only possible on outdoor maps and not
+    /// while surfing. Returns the new state, or `None` when not allowed.
+    pub fn toggle_bike(&mut self, maps: &dyn MapSource) -> Option<bool> {
+        let outdoor = maps.map(&self.map)?.outdoor;
+        if self.surfing || (!self.cycling && !outdoor) {
+            return None;
+        }
+        self.cycling = !self.cycling;
+        Some(self.cycling)
     }
 
     /// The water tile the player faces, if surfing could start there.
     pub fn surf_target(&self, maps: &dyn MapSource, flags: &dyn Fn(&str) -> bool) -> Option<Point> {
         let map = maps.map(&self.map)?;
         let p = self.pos.step(self.facing);
-        (!self.surfing && map.tile(p).surfable() && !self.occupied(maps, flags, p)).then_some(p)
+        (!self.surfing && self.tile(map, p).surfable() && !self.occupied(maps, flags, p))
+            .then_some(p)
     }
 
     /// Moves onto the faced water and starts surfing.
@@ -88,6 +148,7 @@ impl WorldState {
             Some(p) => {
                 self.pos = p;
                 self.surfing = true;
+                self.cycling = false;
                 true
             }
             None => false,
@@ -97,7 +158,7 @@ impl WorldState {
     /// Whether the player faces water (fishing).
     pub fn faces_water(&self, maps: &dyn MapSource) -> bool {
         maps.map(&self.map)
-            .is_some_and(|m| m.tile(self.pos.step(self.facing)).surfable())
+            .is_some_and(|m| self.tile(m, self.pos.step(self.facing)).surfable())
     }
 
     /// Casts a rod into the faced water: rolls the bite chance and the
@@ -125,7 +186,8 @@ impl WorldState {
 
     /// Whether `p` is free to stand on (walkable, no NPC, not the player).
     pub fn is_free(&self, maps: &dyn MapSource, flags: &dyn Fn(&str) -> bool, p: Point) -> bool {
-        maps.map(&self.map).is_some_and(|m| m.tile(p).walkable())
+        maps.map(&self.map)
+            .is_some_and(|m| self.tile(m, p).walkable())
             && !self.occupied(maps, flags, p)
             && p != self.pos
     }
@@ -214,7 +276,35 @@ impl WorldState {
             return StepOutcome::Blocked;
         };
         let target = self.pos.step(dir);
-        let tile = map.tile(target);
+        if !map.inside(target)
+            && let Some(c) = map.connection(dir)
+            && let Some(next) = maps.map(&c.map)
+        {
+            let arrival = c.arrival(self.pos, next);
+            let tile = next.tile(arrival);
+            let ok = tile.walkable() || (self.surfing && tile.surfable());
+            if !ok || !next.inside(arrival) {
+                return StepOutcome::Blocked;
+            }
+            let (surfing, cycling) = (self.surfing, self.cycling && next.outdoor);
+            self.enter(c.map.clone(), arrival);
+            self.surfing = surfing;
+            self.cycling = cycling;
+            return StepOutcome::Warped { map: c.map.clone() };
+        }
+        let tile = self.tile(map, target);
+        if tile == Tile::Boulder && self.strength && !self.occupied(maps, flags, target) {
+            let beyond = target.step(dir);
+            if self.tile(map, beyond).walkable()
+                && map.warp_at(beyond).is_none()
+                && !self.occupied(maps, flags, beyond)
+            {
+                self.set_tile(target, Tile::Floor);
+                self.set_tile(beyond, Tile::Boulder);
+                return StepOutcome::Pushed;
+            }
+            return StepOutcome::Blocked;
+        }
         let passable = tile.walkable() || (self.surfing && tile.surfable());
         if !passable || self.occupied(maps, flags, target) {
             return StepOutcome::Blocked;
@@ -224,7 +314,10 @@ impl WorldState {
             self.surfing = false;
         }
         if let Some(w) = map.warp_at(target) {
+            let outdoor = maps.map(&w.map).is_some_and(|m| m.outdoor);
+            let cycling = self.cycling && outdoor;
             self.enter(w.map.clone(), w.to);
+            self.cycling = cycling;
             if let Some(f) = w.facing {
                 self.facing = f;
             }
@@ -264,7 +357,7 @@ impl WorldState {
                 if p == self.pos {
                     return Some((npc.id.clone(), trainer.clone()));
                 }
-                if !map.tile(p).walkable() || self.occupied(maps, flags, p) {
+                if !self.tile(map, p).walkable() || self.occupied(maps, flags, p) {
                     break;
                 }
             }
@@ -280,7 +373,7 @@ impl WorldState {
     ) -> Option<&'a NpcDef> {
         let map = maps.map(&self.map)?;
         let mut p = self.pos.step(self.facing);
-        if map.tile(p) == Tile::Counter {
+        if self.tile(map, p) == Tile::Counter {
             p = p.step(self.facing);
         }
         self.npcs(maps, flags).find(|n| self.npc_place(n).0 == p)

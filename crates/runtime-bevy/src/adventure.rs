@@ -5,11 +5,11 @@ use crate::content::GameData;
 use crate::session::{Entry, FieldMenu, MenuEntry, SavePath, Screen, Session, Submenu};
 use crate::text;
 use monforge_battle::{BattleFormat, BattleKind};
-use monforge_domain::{ContentId, Creature, Dex, MoveSlot, UseEffect};
+use monforge_domain::{ContentId, Creature, Dex, FieldMove, MoveSlot, UseEffect};
 use monforge_rules::factory::generate;
 use monforge_world::{
     BattleOrigin, Direction, EncounterMethod, EncounterRules, GameClock, MapSource, Op, Point,
-    ScriptContext, ScriptRunner, StepOutcome, TrainerDef, WorldState,
+    ScriptContext, ScriptRunner, StepOutcome, Tile, TrainerDef, WorldState,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -279,6 +279,7 @@ impl Session {
                                         | UseEffect::Evolve
                                         | UseEffect::Fish { .. }
                                         | UseEffect::Repel { .. }
+                                        | UseEffect::Bike
                                 )
                             )
                         });
@@ -552,7 +553,7 @@ impl Session {
             }
         }
         match outcome {
-            StepOutcome::Blocked | StepOutcome::Moved => {}
+            StepOutcome::Blocked | StepOutcome::Moved | StepOutcome::Pushed => {}
             StepOutcome::Warped { .. } => {
                 self.save_on_idle = true;
                 self.overworld_menu(data);
@@ -626,6 +627,18 @@ impl Session {
                 self.field_menu = FieldMenu::Main;
                 self.overworld_menu(data);
             }
+            Some(UseEffect::Bike) => {
+                self.field_menu = FieldMenu::Main;
+                let toggled = self.world.as_mut().and_then(|w| w.toggle_bike(&data.pack));
+                let key = match toggled {
+                    Some(true) => "ui.field.bike_on",
+                    Some(false) => "ui.field.bike_off",
+                    None => "ui.field.no_bike",
+                };
+                self.log.push(text::t(&data.pack, key));
+                self.world_version += 1;
+                self.overworld_menu(data);
+            }
             Some(UseEffect::Fish { rod }) => {
                 let Some(world) = self.world.clone() else {
                     return;
@@ -653,32 +666,57 @@ impl Session {
         }
     }
 
-    /// Starts surfing when facing water with a surfer in the party.
-    fn try_surf(&mut self, data: &GameData) -> bool {
+    /// The first healthy party member knowing a move with this field use.
+    fn field_user(&self, data: &GameData, field: FieldMove) -> Option<String> {
+        self.party
+            .iter()
+            .find(|c| {
+                !c.is_fainted()
+                    && c.moves
+                        .iter()
+                        .any(|m| data.pack.move_def(&m.id).and_then(|d| d.field) == Some(field))
+            })
+            .map(|c| text::creature_name(&data.pack, c))
+    }
+
+    /// Uses a field move on the faced water, small tree or boulder
+    /// (concept §8.10). Returns whether something was faced.
+    fn try_field_move(&mut self, data: &GameData) -> bool {
         let flags = self.flags.clone();
         let check = |f: &str| flags.contains(f);
+        let Some(world) = self.world.as_ref() else {
+            return false;
+        };
+        let (field, hint, done) = if world.surf_target(&data.pack, &check).is_some() {
+            (FieldMove::Surf, "ui.field.water", "ui.field.surf")
+        } else {
+            match world.faced_obstacle(&data.pack) {
+                Some(Tile::Cuttable) => (FieldMove::Cut, "ui.field.tree", "ui.field.cut"),
+                Some(Tile::Boulder) if !world.strength => {
+                    (FieldMove::Strength, "ui.field.boulder", "ui.field.strength")
+                }
+                _ => return false,
+            }
+        };
+        let Some(name) = self.field_user(data, field) else {
+            self.log.push(text::t(&data.pack, hint));
+            return true;
+        };
         let Some(world) = self.world.as_mut() else {
             return false;
         };
-        if world.surf_target(&data.pack, &check).is_none() {
-            return false;
+        match field {
+            FieldMove::Surf => {
+                world.start_surf(&data.pack, &check);
+            }
+            FieldMove::Cut => {
+                world.cut(&data.pack);
+            }
+            FieldMove::Strength => world.strength = true,
         }
-        let surfer = self.party.iter().find(|c| {
-            !c.is_fainted()
-                && c.moves.iter().any(|m| {
-                    data.pack.move_def(&m.id).and_then(|d| d.field)
-                        == Some(monforge_domain::FieldMove::Surf)
-                })
-        });
-        let Some(surfer) = surfer else {
-            self.log.push(text::t(&data.pack, "ui.field.water"));
-            return true;
-        };
-        let name = text::creature_name(&data.pack, surfer);
-        world.start_surf(&data.pack, &check);
         self.world_version += 1;
         self.log
-            .push(text::tf(&data.pack, "ui.field.surf", &[("name", &name)]));
+            .push(text::tf(&data.pack, done, &[("name", &name)]));
         true
     }
 
@@ -703,7 +741,7 @@ impl Session {
         if let Some(npc) = npc {
             self.start_npc_script(data, &npc);
         } else {
-            self.try_surf(data);
+            self.try_field_move(data);
         }
     }
 
@@ -1028,7 +1066,7 @@ impl Session {
                 let targetless = data.pack.item(&id).is_some_and(|d| {
                     matches!(
                         d.use_effect,
-                        Some(UseEffect::Fish { .. } | UseEffect::Repel { .. })
+                        Some(UseEffect::Fish { .. } | UseEffect::Repel { .. } | UseEffect::Bike)
                     )
                 });
                 if targetless {
