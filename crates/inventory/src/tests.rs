@@ -60,6 +60,7 @@ fn dex() -> TestDex {
             learnset: vec![(1, id("tackle"))],
             abilities: vec![],
             evolves_at_level: None,
+            evolutions: Vec::new(),
         },
     );
     let item = |name: &str, category, use_effect| ItemDef {

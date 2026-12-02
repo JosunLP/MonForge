@@ -18,7 +18,7 @@
 use monforge_battle::Battle;
 use monforge_domain::{ContentId, Creature};
 use monforge_rules::{Rng, RuleProfile};
-use monforge_world::{BattleOrigin, Direction, ScriptRunner};
+use monforge_world::{BattleOrigin, Direction, GameClock, ScriptRunner};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,6 +37,9 @@ pub struct PlayerState {
     pub position: (i32, i32),
     #[serde(default)]
     pub facing: Direction,
+    /// In-game clock.
+    #[serde(default)]
+    pub clock: GameClock,
 }
 
 /// The complete persisted game state (concept §13.1).
@@ -266,6 +269,7 @@ mod tests {
                 map: None,
                 position: (4, 7),
                 facing: Direction::Down,
+                clock: GameClock::default(),
             },
             party: vec![],
             boxes: vec![vec![]; 2],

@@ -13,10 +13,15 @@ use monforge_battle::{
     Action, Battle, BattleEvent, BattleFormat, BattleKind, Outcome, Position,
     ai::{AiPolicy, auto_replace, choose_actions},
 };
-use monforge_domain::{ContentId, Creature, Dex, MoveTarget, NonVolatileStatus, UseEffect};
+use monforge_domain::{
+    ContentId, Creature, Dex, EvolutionTrigger, MoveTarget, NonVolatileStatus, TimeOfDay, Type,
+    UseEffect,
+};
 use monforge_persistence::{PlayerState, SaveGame};
-use monforge_rules::{Rng, evolution, factory::generate};
-use monforge_world::{BattleOrigin, Direction, Point, ScriptRunner, TrainerDef, WorldState};
+use monforge_rules::{Rng, evolution, evolution::EvolutionContext, factory::generate};
+use monforge_world::{
+    BattleOrigin, Direction, GameClock, Point, ScriptRunner, TrainerDef, WorldState,
+};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 
@@ -182,6 +187,8 @@ pub struct Session {
     pub boxed: Vec<Creature>,
     pub bag: BTreeMap<ContentId, u16>,
     pub money: u32,
+    /// In-game clock (time of day).
+    pub clock: GameClock,
     pub flags: BTreeSet<String>,
     pub battle: Option<Battle>,
     /// Events not yet presented.
@@ -231,6 +238,7 @@ impl Session {
             boxed: Vec::new(),
             bag: BTreeMap::new(),
             money: 3000,
+            clock: GameClock::default(),
             flags: BTreeSet::new(),
             battle: None,
             queue: VecDeque::new(),
@@ -826,19 +834,16 @@ impl Session {
                 text::t(&data.pack, "ui.result.lost")
             }
         };
+        // Level-up evolutions for members that gained a level.
+        let leveled: Vec<bool> = party
+            .iter()
+            .enumerate()
+            .map(|(i, c)| self.party.get(i).is_none_or(|old| c.level > old.level))
+            .collect();
         self.party = party;
-        // Level-based evolutions after the battle.
-        for c in &mut self.party {
-            if let Some(target) = evolution::pending_level_evolution(&data.pack, c) {
-                let before = text::creature_name(&data.pack, c);
-                if evolution::evolve(&data.profile, &data.pack, c, &target) {
-                    let after = text::creature_name(&data.pack, c);
-                    self.log.push(text::tf(
-                        &data.pack,
-                        "ui.result.evolved",
-                        &[("before", &before), ("after", &after)],
-                    ));
-                }
+        for (i, up) in leveled.into_iter().enumerate() {
+            if up {
+                self.try_evolve(data, i, &EvolutionTrigger::LevelUp);
             }
         }
         self.log.push(msg.clone());
@@ -1016,6 +1021,7 @@ impl Session {
                 map: self.world.as_ref().map(|w| w.map.clone()),
                 position: self.world.as_ref().map_or((0, 0), |w| (w.pos.x, w.pos.y)),
                 facing: self.world.as_ref().map(|w| w.facing).unwrap_or_default(),
+                clock: self.clock,
             },
             party: self.party.clone(),
             boxes: vec![self.boxed.clone()],
@@ -1054,6 +1060,7 @@ impl Session {
         self.boxed = save.boxes.into_iter().flatten().collect();
         self.bag = save.inventory;
         self.money = save.player.money;
+        self.clock = save.player.clock;
         self.flags = save.flags;
         self.wins = save.variables.get("wins").copied().unwrap_or(0) as u32;
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;
@@ -1137,6 +1144,7 @@ fn item_action(
 ) -> Option<Action> {
     let party = match effect? {
         UseEffect::Ball { .. } | UseEffect::StatBoost { .. } => None,
+        UseEffect::Evolve => return None,
         UseEffect::Revive { .. } => battle
             .side(0)
             .party
@@ -1292,5 +1300,88 @@ pub(crate) fn autostart(mut session: ResMut<Session>, data: Res<GameData>) {
     } else {
         session.new_adventure(&data);
         info!("autostart: new adventure");
+    }
+}
+
+/// Advances the in-game clock while an adventure runs.
+pub(crate) fn tick_clock(
+    mut session: ResMut<Session>,
+    data: Res<GameData>,
+    time: Res<Time<Real>>,
+    mut carry: Local<f32>,
+) {
+    if session.world.is_none() {
+        return;
+    }
+    let rate = data.start.as_ref().map_or(60, |w| w.clock_rate);
+    *carry += time.delta_secs() * 1000.0;
+    let whole = carry.floor();
+    if whole >= 1.0 {
+        *carry -= whole;
+        // Bypass change detection: the clock alone does not redraw the UI.
+        session
+            .bypass_change_detection()
+            .clock
+            .advance(whole as u64, rate);
+    }
+}
+
+/// Owned inputs of an [`EvolutionContext`] (see [`EvolutionInputs::context`]).
+pub(crate) struct EvolutionInputs {
+    location: Option<String>,
+    time: Option<TimeOfDay>,
+    party: Vec<(ContentId, Vec<Type>)>,
+}
+
+impl EvolutionInputs {
+    pub(crate) fn context(&self) -> EvolutionContext<'_> {
+        EvolutionContext {
+            time: self.time,
+            location: self.location.as_deref(),
+            party: self.party.clone(),
+            traded_for: None,
+        }
+    }
+}
+
+impl Session {
+    /// World context for evolution checks of party member `index`.
+    pub(crate) fn evolution_inputs(&self, data: &GameData, index: usize) -> EvolutionInputs {
+        EvolutionInputs {
+            location: self.world.as_ref().map(|w| w.map.to_string()),
+            time: self.world.as_ref().map(|_| self.clock.time_of_day()),
+            party: self
+                .party
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != index)
+                .map(|(_, c)| {
+                    let types = data.pack.species(&c.species).map(|d| d.types.clone());
+                    (c.species.clone(), types.unwrap_or_default())
+                })
+                .collect(),
+        }
+    }
+
+    /// Evolves party member `index` if a method for `trigger` applies.
+    pub(crate) fn try_evolve(&mut self, data: &GameData, index: usize, trigger: &EvolutionTrigger) {
+        let inputs = self.evolution_inputs(data, index);
+        let Some(c) = self.party.get_mut(index) else {
+            return;
+        };
+        let ctx = inputs.context();
+        let Some(method) = evolution::find_evolution(&data.profile, &data.pack, c, trigger, &ctx)
+        else {
+            return;
+        };
+        let before = text::creature_name(&data.pack, c);
+        if evolution::apply_evolution(&data.profile, &data.pack, c, &method) {
+            let after = text::creature_name(&data.pack, c);
+            self.log.push(text::tf(
+                &data.pack,
+                "ui.result.evolved",
+                &[("before", &before), ("after", &after)],
+            ));
+        }
     }
 }

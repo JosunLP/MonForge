@@ -1,9 +1,13 @@
-//! Evolution checks (concept §8.8). Currently: level-based evolution.
-//! Further triggers (items, trade, friendship, time, …) are tracked in the
-//! feature register as `EVO-*`.
+//! Evolution checks (concept §8.8): level-up, item and trade triggers with
+//! conditions (friendship, time of day, moves, location, gender, held item,
+//! party, stats, personality), each gated by the generation that
+//! introduced it.
 
 use crate::{RuleProfile, stats::calc_stats};
-use monforge_domain::{ContentId, Creature, Dex, StatBlock};
+use monforge_domain::{
+    ContentId, Creature, DayPhase, Dex, EvolutionCondition, EvolutionMethod, EvolutionTrigger,
+    StatBlock, StatRelation, TimeOfDay, Type,
+};
 
 /// Recomputes the stats of a creature from its species definition.
 pub fn creature_stats(profile: &RuleProfile, dex: &dyn Dex, c: &Creature) -> Option<StatBlock> {
@@ -18,14 +22,123 @@ pub fn creature_stats(profile: &RuleProfile, dex: &dyn Dex, c: &Creature) -> Opt
     ))
 }
 
-/// Returns the target species if the creature currently qualifies for a
-/// level-based evolution.
-pub fn pending_level_evolution(dex: &dyn Dex, c: &Creature) -> Option<ContentId> {
-    let def = dex.species(&c.species)?;
-    match &def.evolves_at_level {
-        Some((lv, target)) if c.level >= *lv => Some(target.clone()),
-        _ => None,
+/// Everything outside the creature an evolution check may look at. Time
+/// is an explicit input (concept §5.2).
+#[derive(Debug, Clone, Default)]
+pub struct EvolutionContext<'a> {
+    pub time: Option<TimeOfDay>,
+    /// Current map id.
+    pub location: Option<&'a str>,
+    /// The other party members (species and types), excluding the creature.
+    pub party: Vec<(ContentId, Vec<Type>)>,
+    /// The species received in a trade (trade trigger only).
+    pub traded_for: Option<ContentId>,
+}
+
+/// The generation that introduced a trigger.
+pub fn trigger_generation(trigger: &EvolutionTrigger) -> u8 {
+    match trigger {
+        EvolutionTrigger::LevelUp | EvolutionTrigger::UseItem { .. } | EvolutionTrigger::Trade => 1,
     }
+}
+
+/// The generation that introduced a condition.
+pub fn condition_generation(condition: &EvolutionCondition) -> u8 {
+    use EvolutionCondition::*;
+    match condition {
+        MinLevel { .. } => 1,
+        MinFriendship { .. } | TimeOfDay { .. } | HoldsItem { .. } | Stats { .. } => 2,
+        PersonalityLow | PersonalityHigh => 3,
+        KnowsMove { .. } | AtLocation { .. } | Gender { .. } | PartyHas { .. } => 4,
+        KnowsMoveOfType { .. } | PartyHasType { .. } | TradedFor { .. } => 5,
+    }
+    .max(match condition {
+        // Fairy-type moves only exist from generation 6.
+        KnowsMoveOfType { r#type } if *r#type == Type::Fairy => 6,
+        _ => 0,
+    })
+}
+
+/// The first generation in which a method can occur.
+pub fn method_generation(method: &EvolutionMethod) -> u8 {
+    method
+        .conditions
+        .iter()
+        .map(condition_generation)
+        .chain([trigger_generation(&method.trigger)])
+        .max()
+        .unwrap_or(1)
+}
+
+fn trigger_matches(expected: &EvolutionTrigger, actual: &EvolutionTrigger) -> bool {
+    match (expected, actual) {
+        (EvolutionTrigger::UseItem { item: a }, EvolutionTrigger::UseItem { item: b }) => a == b,
+        (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
+    }
+}
+
+fn condition_holds(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    c: &Creature,
+    ctx: &EvolutionContext<'_>,
+    condition: &EvolutionCondition,
+) -> bool {
+    use EvolutionCondition::*;
+    match condition {
+        MinLevel { level } => c.level >= *level,
+        MinFriendship { value } => c.friendship >= *value,
+        TimeOfDay { phase } => ctx.time.is_some_and(|t| match phase {
+            DayPhase::Day => t.is_daytime(),
+            DayPhase::Night => !t.is_daytime(),
+        }),
+        KnowsMove { r#move } => c.moves.iter().any(|m| m.id == *r#move),
+        KnowsMoveOfType { r#type } => c
+            .moves
+            .iter()
+            .any(|m| dex.move_def(&m.id).is_some_and(|d| d.ty == *r#type)),
+        AtLocation { map } => ctx
+            .location
+            .is_some_and(|here| match map.strip_suffix('*') {
+                Some(prefix) => here.starts_with(prefix),
+                None => here == map,
+            }),
+        Gender { gender } => c.identity.gender == *gender,
+        HoldsItem { item } => c.held_item.as_ref() == Some(item),
+        PartyHas { species } => ctx.party.iter().any(|(s, _)| s == species),
+        PartyHasType { r#type } => ctx.party.iter().any(|(_, t)| t.contains(r#type)),
+        Stats { relation } => creature_stats(profile, dex, c).is_some_and(|s| {
+            let actual = match s.attack.cmp(&s.defense) {
+                std::cmp::Ordering::Greater => StatRelation::AttackHigher,
+                std::cmp::Ordering::Less => StatRelation::DefenseHigher,
+                std::cmp::Ordering::Equal => StatRelation::Equal,
+            };
+            actual == *relation
+        }),
+        PersonalityLow => (c.identity.personality >> 16) % 10 < 5,
+        PersonalityHigh => (c.identity.personality >> 16) % 10 >= 5,
+        TradedFor { species } => ctx.traded_for.as_ref() == Some(species),
+    }
+}
+
+/// The first method of the creature's species that applies to `trigger`
+/// in this profile and context.
+pub fn find_evolution(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    c: &Creature,
+    trigger: &EvolutionTrigger,
+    ctx: &EvolutionContext<'_>,
+) -> Option<EvolutionMethod> {
+    let def = dex.species(&c.species)?;
+    def.evolution_methods().into_iter().find(|m| {
+        trigger_matches(&m.trigger, trigger)
+            && method_generation(m) <= profile.gen_no()
+            && dex.species(&m.into).is_some()
+            && m.conditions
+                .iter()
+                .all(|cond| condition_holds(profile, dex, c, ctx, cond))
+    })
 }
 
 /// Evolves the creature into `target`, keeping damage taken constant.
@@ -52,4 +165,38 @@ pub fn evolve(profile: &RuleProfile, dex: &dyn Dex, c: &mut Creature, target: &C
         new.hp.saturating_sub(damage).max(1)
     };
     true
+}
+
+/// Applies a method: evolves and consumes a held item it required.
+pub fn apply_evolution(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    c: &mut Creature,
+    method: &EvolutionMethod,
+) -> bool {
+    if !evolve(profile, dex, c, &method.into) {
+        return false;
+    }
+    if method
+        .conditions
+        .iter()
+        .any(|cond| matches!(cond, EvolutionCondition::HoldsItem { .. }))
+    {
+        c.held_item = None;
+    }
+    true
+}
+
+/// Friendship gained on level-up (generation 2+): +5 below 100, +3 below
+/// 200, +2 from 200 (generation 3+ values; generation 2 uses the same).
+pub fn friendship_on_level_up(profile: &RuleProfile, friendship: u8) -> u8 {
+    if profile.gen_no() < 2 {
+        return friendship;
+    }
+    let gain = match friendship {
+        0..=99 => 5,
+        100..=199 => 3,
+        _ => 2,
+    };
+    friendship.saturating_add(gain)
 }

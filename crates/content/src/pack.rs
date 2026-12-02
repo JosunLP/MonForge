@@ -317,6 +317,75 @@ impl ContentPack {
         }]
     }
 
+    /// Checks one evolution method of species `s`.
+    fn check_evolution(
+        &self,
+        profile: &RuleProfile,
+        s: &monforge_domain::SpeciesDef,
+        m: &monforge_domain::EvolutionMethod,
+        err: &mut impl FnMut(&ContentId, String),
+    ) {
+        use monforge_domain::{EvolutionCondition as C, EvolutionTrigger as T};
+        if !self.species.contains_key(&m.into) {
+            err(&s.id, format!("evolves into unknown species `{}`", m.into));
+        }
+        if m.into == s.id {
+            err(&s.id, "a species cannot evolve into itself".into());
+        }
+        let needed = monforge_rules::evolution::method_generation(m);
+        if needed > profile.gen_no() {
+            err(
+                &s.id,
+                format!(
+                    "evolution into `{}` needs generation {needed}, profile {} is generation {}",
+                    m.into,
+                    profile.edition,
+                    profile.gen_no()
+                ),
+            );
+        }
+        let item = |i: &ContentId, err: &mut dyn FnMut(&ContentId, String)| {
+            if !self.items.contains_key(i) {
+                err(&s.id, format!("evolution references unknown item `{i}`"));
+            }
+        };
+        if let T::UseItem { item: i } = &m.trigger {
+            item(i, err);
+        }
+        for c in &m.conditions {
+            match c {
+                C::MinLevel { level } if !(2..=100).contains(level) => err(
+                    &s.id,
+                    format!("evolution level {level} must be within 2..=100"),
+                ),
+                C::HoldsItem { item: i } => item(i, err),
+                C::KnowsMove { r#move } if !self.moves.contains_key(r#move) => {
+                    err(&s.id, format!("evolution references unknown move `{move}`"))
+                }
+                C::PartyHas { species } | C::TradedFor { species }
+                    if !self.species.contains_key(species) =>
+                {
+                    err(
+                        &s.id,
+                        format!("evolution references unknown species `{species}`"),
+                    )
+                }
+                C::KnowsMoveOfType { r#type } | C::PartyHasType { r#type }
+                    if !profile.has_type(*r#type) =>
+                {
+                    err(
+                        &s.id,
+                        format!(
+                            "type {type:?} does not exist in profile {}",
+                            profile.edition
+                        ),
+                    )
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Validates references and value ranges against a rule profile.
     pub fn validate(&self, profile: &RuleProfile) -> Vec<Diagnostic> {
         let mut out = Vec::new();
@@ -565,6 +634,9 @@ impl ContentPack {
                         format!("evolution level {lv} must be within 2..=100"),
                     );
                 }
+            }
+            for m in &s.evolutions {
+                self.check_evolution(profile, s, m, &mut err);
             }
         }
         crate::world_check::validate(self, profile, &mut out);

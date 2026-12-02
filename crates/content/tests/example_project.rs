@@ -140,6 +140,35 @@ fn broken_references_are_reported() {
 }
 
 #[test]
+fn broken_evolution_methods_are_reported() {
+    let mut pack = ContentPack::default();
+    let species: monforge_domain::SpeciesDef = serde_json::from_str(
+        r#"{ "id": "x:a", "name": "a", "types": ["normal"],
+             "base_stats": { "hp": 1, "attack": 1, "defense": 1, "sp_attack": 1, "sp_defense": 1, "speed": 1 },
+             "growth_rate": "fast", "base_exp": 1, "catch_rate": 1, "learnset": [],
+             "evolutions": [
+               {"into": "x:a", "trigger": {"kind": "use_item", "item": "x:stone"}},
+               {"into": "x:b", "trigger": {"kind": "level_up"},
+                "conditions": [{"kind": "min_friendship", "value": 200},
+                               {"kind": "knows_move", "move": "x:nope"}]}
+             ] }"#,
+    )
+    .unwrap();
+    pack.add_species(species).unwrap();
+    let red = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::RedBlue,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    let msgs: Vec<_> = pack.validate(&red).into_iter().map(|d| d.message).collect();
+    let has = |needle: &str| msgs.iter().any(|m| m.contains(needle));
+    assert!(has("cannot evolve into itself"), "{msgs:?}");
+    assert!(has("unknown item `x:stone`"), "{msgs:?}");
+    assert!(has("unknown species `x:b`"), "{msgs:?}");
+    assert!(has("unknown move `x:nope`"), "{msgs:?}");
+    assert!(has("needs generation 4"), "{msgs:?}");
+}
+
+#[test]
 fn localisation_is_complete_and_selectable() {
     use monforge_domain::Dex;
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/starter-adventure");

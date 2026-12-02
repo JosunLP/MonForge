@@ -121,6 +121,7 @@
       "items": [
        "demo:tonic",
        "demo:super_tonic",
+       "demo:sun_shard",
        "demo:cure_all",
        "demo:snare_orb",
        "demo:snare_orb_plus"

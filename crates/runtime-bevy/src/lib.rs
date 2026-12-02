@@ -118,7 +118,8 @@ impl Plugin for LogicPlugin {
                     session::lifecycle,
                 )
                     .chain(),
-            );
+            )
+            .add_systems(Update, session::tick_clock.before(session::handle_commands));
         if self.load_save {
             app.add_systems(Startup, session::load_save);
         }

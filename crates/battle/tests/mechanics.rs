@@ -240,6 +240,7 @@ fn dex() -> TestDex {
             vec![id(ability)]
         },
         evolves_at_level: None,
+        evolutions: Vec::new(),
     };
     let species = vec![
         sp("mole", vec![Type::Ground], 80, &["quake", "tackle"], ""),

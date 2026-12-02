@@ -10,6 +10,7 @@
 
 mod ability;
 mod creature;
+mod evolution;
 mod field;
 mod id;
 mod item;
@@ -20,6 +21,9 @@ mod types;
 
 pub use ability::{AbilityDef, AbilityEffect};
 pub use creature::{Creature, CreatureIdentity, Gender, MoveSlot, NonVolatileStatus, Origin};
+pub use evolution::{
+    DayPhase, EvolutionCondition, EvolutionMethod, EvolutionTrigger, StatRelation, TimeOfDay,
+};
 pub use field::Weather;
 pub use id::{ContentId, ContentIdError};
 pub use item::{HeldEffect, ItemCategory, ItemDef, UseEffect};

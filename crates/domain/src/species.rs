@@ -1,4 +1,4 @@
-use crate::{ContentId, StatBlock, Type};
+use crate::{ContentId, EvolutionCondition, EvolutionMethod, EvolutionTrigger, StatBlock, Type};
 use serde::{Deserialize, Serialize};
 
 /// Experience growth curves.
@@ -37,8 +37,27 @@ pub struct SpeciesDef {
     /// Possible abilities (generation 3+); the personality value picks one.
     #[serde(default)]
     pub abilities: Vec<ContentId>,
-    /// Simple level-based evolutions (further triggers are modelled by
-    /// the evolution module).
+    /// Shorthand for a plain level-up evolution; equivalent to an entry in
+    /// `evolutions` with trigger `level_up` and condition `min_level`.
     #[serde(default)]
     pub evolves_at_level: Option<(u8, ContentId)>,
+    /// Evolution methods, checked in order (concept §8.8).
+    #[serde(default)]
+    pub evolutions: Vec<EvolutionMethod>,
+}
+
+impl SpeciesDef {
+    /// All evolution methods, the `evolves_at_level` shorthand first.
+    pub fn evolution_methods(&self) -> Vec<EvolutionMethod> {
+        let mut all = Vec::with_capacity(self.evolutions.len() + 1);
+        if let Some((level, into)) = &self.evolves_at_level {
+            all.push(EvolutionMethod {
+                into: into.clone(),
+                trigger: EvolutionTrigger::LevelUp,
+                conditions: vec![EvolutionCondition::MinLevel { level: *level }],
+            });
+        }
+        all.extend(self.evolutions.iter().cloned());
+        all
+    }
 }

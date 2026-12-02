@@ -110,6 +110,7 @@ fn dex() -> TestDex {
             learnset: learn.iter().map(|m| (1, id(&format!("t:{m}")))).collect(),
             abilities: Vec::new(),
             evolves_at_level: evo.map(|(l, s)| (l, id(&format!("t:{s}")))),
+            evolutions: Vec::new(),
         }
     };
     let species = vec![

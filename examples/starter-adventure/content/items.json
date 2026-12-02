@@ -12,5 +12,6 @@
   {"id": "demo:last_stand", "name": "item.last_stand", "category": "held", "price": 4000, "held": [{"kind": "focus_sash"}]},
   {"id": "demo:pith_berry", "name": "item.pith_berry", "category": "berry", "price": 100, "held": [{"kind": "pinch_heal", "denominator": 4}]},
   {"id": "demo:calm_berry", "name": "item.calm_berry", "category": "berry", "price": 100, "held": [{"kind": "status_berry"}]},
-  {"id": "demo:moon_moss", "name": "item.moon_moss", "category": "key", "price": 0}
+  {"id": "demo:moon_moss", "name": "item.moon_moss", "category": "key", "price": 0},
+  {"id": "demo:sun_shard", "name": "item.sun_shard", "category": "other", "price": 2100, "held": [], "usable_in_battle": false, "use_effect": {"kind": "evolve"}}
 ]

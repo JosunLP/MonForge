@@ -155,6 +155,21 @@ pub struct WorldSection {
     /// Starting money.
     #[serde(default)]
     pub money: u32,
+    /// Hour of day at the start of a new game.
+    #[serde(default = "default_start_hour")]
+    pub start_hour: u8,
+    /// Game seconds per real second (1 = real time, 60 = a day in 24
+    /// minutes).
+    #[serde(default = "default_clock_rate")]
+    pub clock_rate: u32,
+}
+
+fn default_start_hour() -> u8 {
+    10
+}
+
+fn default_clock_rate() -> u32 {
+    60
 }
 
 /// Languages of a project (concept §12.4).
@@ -248,6 +263,21 @@ impl ProjectConfig {
                         format!("`{lang}` is not a language code like `de` or `pt-BR`"),
                     );
                 }
+            }
+        }
+
+        if let Some(w) = &self.world {
+            if w.start_hour > 23 {
+                err(
+                    "world",
+                    format!("start_hour {} must be within 0..=23", w.start_hour),
+                );
+            }
+            if w.clock_rate == 0 || w.clock_rate > 3600 {
+                err(
+                    "world",
+                    format!("clock_rate {} must be within 1..=3600", w.clock_rate),
+                );
             }
         }
 

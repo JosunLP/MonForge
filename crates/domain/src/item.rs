@@ -40,6 +40,8 @@ pub enum UseEffect {
         #[serde(default)]
         modifier: Option<u32>,
     },
+    /// Triggers a `use_item` evolution of the target (outside battle only).
+    Evolve,
 }
 
 /// Trigger thresholds for consumable held items.

@@ -7,7 +7,7 @@ use monforge_rules::{
     Effectiveness, Rng, RuleProfile,
     capture::{CaptureInput, attempt_capture},
     damage::{DamageInput, WeatherModifier, calc_damage},
-    evolution::creature_stats,
+    evolution::{creature_stats, friendship_on_level_up},
     experience::{exp_for_level, exp_yield},
     stats::{accuracy_stage, apply_stage},
     typechart::effectiveness,
@@ -714,6 +714,7 @@ impl Battle {
                 Some(c) if c.creature.moves.iter().any(|m| m.pp < m.max_pp) => Ok(()),
                 _ => bad(),
             },
+            UseEffect::Evolve => Err(ActionError::ItemNotUsable(item.clone())),
         }
     }
 
@@ -1031,6 +1032,8 @@ impl Battle {
         let member = party.map(usize::from);
         match effect {
             UseEffect::Ball { modifier } => self.throw_ball(dex, pos, modifier, events),
+            // Rejected by validation.
+            UseEffect::Evolve => {}
             UseEffect::StatBoost { stat, stages } => self.change_stage(pos, stat, stages, events),
             UseEffect::HealHp { amount } => {
                 let Some(i) = member else { return };
@@ -2018,6 +2021,7 @@ impl Battle {
                 && c.creature.experience >= exp_for_level(def.growth_rate, c.creature.level + 1)
             {
                 c.creature.level += 1;
+                c.creature.friendship = friendship_on_level_up(&profile, c.creature.friendship);
                 let old_max = c.stats.hp;
                 if let Some(stats) = creature_stats(&profile, dex, &c.creature) {
                     c.stats = stats;

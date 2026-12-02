@@ -4,8 +4,12 @@
 //! (concept §8.12). Pure functions over save data, so editor, runtime
 //! and server validate the same way.
 
-use monforge_domain::{ContentId, Creature, Dex, ItemCategory, NonVolatileStatus, UseEffect};
-use monforge_rules::{RuleProfile, evolution::creature_stats};
+use monforge_domain::{
+    ContentId, Creature, Dex, EvolutionTrigger, ItemCategory, NonVolatileStatus, UseEffect,
+};
+use monforge_rules::RuleProfile;
+pub use monforge_rules::evolution::EvolutionContext;
+use monforge_rules::evolution::{apply_evolution, creature_stats, find_evolution};
 use std::collections::BTreeMap;
 
 /// Item counts as stored in save data.
@@ -75,12 +79,22 @@ pub enum UseError {
 }
 
 /// What an item did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UseOutcome {
-    Healed { amount: u16 },
-    Cured { status: NonVolatileStatus },
-    Revived { hp: u16 },
+    Healed {
+        amount: u16,
+    },
+    Cured {
+        status: NonVolatileStatus,
+    },
+    Revived {
+        hp: u16,
+    },
     PpRestored,
+    /// The creature evolved into this species.
+    Evolved {
+        into: ContentId,
+    },
 }
 
 /// Uses a bag item on a party member outside of battle. The item is only
@@ -91,6 +105,26 @@ pub fn use_on(
     bag: &mut Bag,
     item: &ContentId,
     target: &mut Creature,
+) -> Result<UseOutcome, UseError> {
+    use_on_in(
+        profile,
+        dex,
+        bag,
+        item,
+        target,
+        &EvolutionContext::default(),
+    )
+}
+
+/// Like [`use_on`], with the world context for evolution items (time of
+/// day, location, party).
+pub fn use_on_in(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    bag: &mut Bag,
+    item: &ContentId,
+    target: &mut Creature,
+    ctx: &EvolutionContext<'_>,
 ) -> Result<UseOutcome, UseError> {
     let def = dex
         .item(item)
@@ -134,6 +168,15 @@ pub fn use_on(
                 m.pp = m.pp.saturating_add(*amount).min(m.max_pp);
             }
             UseOutcome::PpRestored
+        }
+        Some(UseEffect::Evolve) => {
+            let trigger = EvolutionTrigger::UseItem { item: item.clone() };
+            let method =
+                find_evolution(profile, dex, target, &trigger, ctx).ok_or(UseError::NoEffect)?;
+            if !apply_evolution(profile, dex, target, &method) {
+                return Err(UseError::NoEffect);
+            }
+            UseOutcome::Evolved { into: method.into }
         }
         Some(UseEffect::Ball { .. } | UseEffect::StatBoost { .. }) | None => {
             return Err(UseError::NotUsable(item.clone()));

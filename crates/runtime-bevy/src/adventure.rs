@@ -8,8 +8,8 @@ use monforge_battle::{BattleFormat, BattleKind};
 use monforge_domain::{ContentId, Creature, Dex, MoveSlot, UseEffect};
 use monforge_rules::factory::generate;
 use monforge_world::{
-    BattleOrigin, Direction, MapSource, Op, Point, ScriptContext, ScriptRunner, StepOutcome,
-    TrainerDef, WorldState,
+    BattleOrigin, Direction, GameClock, MapSource, Op, Point, ScriptContext, ScriptRunner,
+    StepOutcome, TrainerDef, WorldState,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,6 +46,7 @@ impl Session {
         self.bag.clear();
         self.flags.clear();
         self.money = start.money;
+        self.clock = GameClock::at_hour(start.start_hour);
         self.wins = 0;
         self.captures = 0;
         self.script = None;
@@ -183,6 +184,7 @@ impl Session {
                                         | UseEffect::CureStatus { .. }
                                         | UseEffect::Revive { .. }
                                         | UseEffect::RestorePp { .. }
+                                        | UseEffect::Evolve
                                 )
                             )
                         });
@@ -730,16 +732,18 @@ impl Session {
                 let FieldMenu::ItemTarget(item) = self.field_menu.clone() else {
                     return;
                 };
+                let inputs = self.evolution_inputs(data, usize::from(i));
                 let Some(target) = self.party.get_mut(usize::from(i)) else {
                     return;
                 };
                 let name = text::creature_name(&data.pack, target);
-                match monforge_inventory::use_on(
+                match monforge_inventory::use_on_in(
                     &data.profile,
                     &data.pack,
                     &mut self.bag,
                     &item,
                     target,
+                    &inputs.context(),
                 ) {
                     Ok(outcome) => {
                         self.log.push(text::use_outcome(&data.pack, &name, outcome));

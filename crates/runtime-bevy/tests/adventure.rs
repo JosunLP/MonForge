@@ -482,3 +482,58 @@ fn autostart_begins_a_new_adventure_only_without_a_save() {
     second.update();
     assert_eq!(at(&second), moved);
 }
+
+#[test]
+fn evolution_items_work_from_the_bag_and_the_clock_is_saved() {
+    use monforge_runtime::content::GameData;
+    let mut app = with_starter("evolve");
+    {
+        let world = app.world_mut();
+        let data = world.resource::<GameData>().clone();
+        let sprout = monforge_domain::ContentId::new("demo:sproutle").unwrap();
+        let shard = monforge_domain::ContentId::new("demo:sun_shard").unwrap();
+        let c = monforge_rules::factory::generate(
+            &data.profile,
+            &data.pack,
+            &sprout,
+            8,
+            &mut monforge_rules::Rng::from_seed(1),
+        )
+        .unwrap();
+        let mut s = world.resource_mut::<Session>();
+        s.party.push(c);
+        s.bag.insert(shard, 1);
+    }
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(
+        &mut app,
+        |e| matches!(e, Entry::Item(id) if id.name() == "sun_shard"),
+    );
+    // No effect on the starter: the item stays.
+    choose(&mut app, |e| *e == Entry::UseOn(0));
+    assert!(session(&app).bag.keys().any(|id| id.name() == "sun_shard"));
+    choose(&mut app, |e| *e == Entry::UseOn(1));
+    let s = session(&app);
+    assert_eq!(s.party[1].species.name(), "bloomguard");
+    assert!(!s.bag.keys().any(|id| id.name() == "sun_shard"));
+    assert!(
+        s.log.last().unwrap().contains("Blütenwacht"),
+        "{:?}",
+        s.log.last()
+    );
+
+    // The clock starts at the project's start hour and survives a save.
+    app.world_mut().resource_mut::<Session>().clock = monforge_world::GameClock::at_hour(21);
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Save);
+    let resumed = self::app(&save_path_of(&app), true);
+    assert_eq!(session(&resumed).clock.hour(), 21);
+}
+
+fn save_path_of(app: &App) -> PathBuf {
+    app.world()
+        .resource::<monforge_runtime::session::SavePath>()
+        .0
+        .clone()
+}

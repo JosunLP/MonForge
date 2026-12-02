@@ -9,11 +9,13 @@
 //! [`monforge_rules::Rng`], so a replayed input sequence gives the same
 //! encounters.
 
+mod clock;
 mod map;
 pub mod script;
 mod state;
 mod trainer;
 
+pub use clock::GameClock;
 pub use map::{Direction, EncounterSlot, EncounterTable, MapDef, NpcDef, Point, Tile, Warp};
 pub use script::{Op, ScriptContext, ScriptRunner, Step};
 pub use state::{MapSource, StepOutcome, WorldState};
