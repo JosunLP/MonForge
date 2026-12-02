@@ -47,6 +47,8 @@ impl Session {
         self.flags.clear();
         self.money = start.money;
         self.clock = GameClock::at_hour(start.start_hour);
+        self.daycare = monforge_breeding::Daycare::default();
+        self.eggs.clear();
         self.wins = 0;
         self.captures = 0;
         self.script = None;
@@ -117,6 +119,17 @@ impl Session {
                     .enumerate()
                     .map(|(i, c)| entry(member(c), Entry::Member(i as u8), true))
                     .collect();
+                for egg in &self.eggs {
+                    menu.push(entry(
+                        text::tf(
+                            &data.pack,
+                            "ui.daycare.egg_line",
+                            &[("steps", &egg.steps_left)],
+                        ),
+                        Entry::Back,
+                        false,
+                    ));
+                }
                 menu.push(entry(
                     text::tf(&data.pack, "ui.world.box", &[("count", &self.boxed.len())]),
                     Entry::Storage,
@@ -156,7 +169,7 @@ impl Session {
                 return;
             }
             FieldMenu::Storage => {
-                let full = self.party.len() >= monforge_inventory::MAX_PARTY;
+                let full = self.party_full();
                 let mut menu: Vec<MenuEntry> = self
                     .boxed
                     .iter()
@@ -276,6 +289,77 @@ impl Session {
                 self.set_menu(prompt, menu);
                 return;
             }
+            FieldMenu::Daycare => {
+                let mut menu: Vec<MenuEntry> = self
+                    .daycare
+                    .boarders
+                    .iter()
+                    .enumerate()
+                    .map(|(i, b)| {
+                        let fee = monforge_breeding::fee(b);
+                        entry(
+                            text::tf(
+                                &data.pack,
+                                "ui.daycare.take_line",
+                                &[("member", &member(&b.creature)), ("fee", &fee)],
+                            ),
+                            Entry::DaycareTake(i as u8),
+                            fee <= self.money && !self.party_full(),
+                        )
+                    })
+                    .collect();
+                if self.daycare.egg.is_some() {
+                    menu.push(entry(
+                        text::t(&data.pack, "ui.daycare.egg"),
+                        Entry::DaycareEgg,
+                        !self.party_full(),
+                    ));
+                }
+                menu.push(entry(
+                    text::t(&data.pack, "ui.daycare.leave"),
+                    Entry::DaycareLeaveMenu,
+                    self.daycare.boarders.len() < monforge_breeding::DAYCARE_SLOTS
+                        && self.party.len() > 1,
+                ));
+                menu.push(entry(
+                    text::t(&data.pack, "ui.shop.done"),
+                    Entry::Back,
+                    true,
+                ));
+                let prompt = match self.daycare.boarders.as_slice() {
+                    [a, b] => {
+                        let key = match monforge_breeding::compatibility(
+                            &data.pack,
+                            &a.creature,
+                            &b.creature,
+                        ) {
+                            0 => "ui.daycare.compat_none",
+                            1..=20 => "ui.daycare.compat_low",
+                            21..=50 => "ui.daycare.compat_mid",
+                            _ => "ui.daycare.compat_high",
+                        };
+                        text::t(&data.pack, key)
+                    }
+                    _ => text::tf(
+                        &data.pack,
+                        "ui.daycare.prompt",
+                        &[("count", &self.daycare.boarders.len())],
+                    ),
+                };
+                self.set_menu(prompt, menu);
+                return;
+            }
+            FieldMenu::DaycareLeave => {
+                let mut menu: Vec<MenuEntry> = self
+                    .party
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| entry(member(c), Entry::DaycareLeave(i as u8), true))
+                    .collect();
+                menu.push(back());
+                self.set_menu(text::t(&data.pack, "ui.daycare.leave_who"), menu);
+                return;
+            }
             FieldMenu::ItemTarget(item) => {
                 let mut menu: Vec<MenuEntry> = self
                     .party
@@ -331,8 +415,10 @@ impl Session {
             FieldMenu::Member(_) | FieldMenu::Storage => FieldMenu::Team,
             FieldMenu::ItemTarget(_) => FieldMenu::Bag,
             FieldMenu::Sell(items) => FieldMenu::Shop(items),
-            FieldMenu::Shop(_) => {
-                // Leaving the shop resumes the script that opened it.
+            FieldMenu::DaycareLeave => FieldMenu::Daycare,
+            FieldMenu::Shop(_) | FieldMenu::Daycare => {
+                // Leaving the shop or daycare resumes the script that
+                // opened it.
                 self.run_script(data);
                 return;
             }
@@ -362,6 +448,9 @@ impl Session {
         let outcome = world.step(&data.pack, dir, &check, &mut self.rng);
         self.world = Some(world);
         self.world_version += 1;
+        if !matches!(outcome, StepOutcome::Blocked) {
+            self.breeding_step(data);
+        }
         match outcome {
             StepOutcome::Blocked | StepOutcome::Moved => {}
             StepOutcome::Warped { .. } => {
@@ -495,7 +584,7 @@ impl Session {
                         Ok(mut c) => {
                             c.origin.original_trainer = text::t(&data.pack, "ui.player");
                             let name = text::creature_name(&data.pack, &c);
-                            let text = if self.party.len() < 6 {
+                            let text = if !self.party_full() {
                                 self.party.push(c);
                                 text::tf(&data.pack, "ui.world.joined", &[("name", &name)])
                             } else {
@@ -537,6 +626,10 @@ impl Session {
                 }
                 Op::Shop(items) => {
                     self.field_menu = FieldMenu::Shop(items);
+                    break;
+                }
+                Op::Daycare => {
+                    self.field_menu = FieldMenu::Daycare;
                     break;
                 }
                 Op::Battle(trainer) => {
@@ -692,6 +785,65 @@ impl Session {
                 }
             }
             Entry::Item(id) => self.open(data, FieldMenu::ItemTarget(id)),
+            Entry::DaycareLeaveMenu => {
+                // `open` refuses while the keeper's script is paused.
+                self.field_menu = FieldMenu::DaycareLeave;
+                self.overworld_menu(data);
+            }
+            Entry::DaycareLeave(i) => {
+                let i = usize::from(i);
+                let others_fit = self
+                    .party
+                    .iter()
+                    .enumerate()
+                    .any(|(j, c)| j != i && !c.is_fainted());
+                let room = self.daycare.boarders.len() < monforge_breeding::DAYCARE_SLOTS;
+                if !room || !data.profile.has_breeding() {
+                    self.log.push(text::t(&data.pack, "ui.daycare.full"));
+                } else if i < self.party.len() && others_fit {
+                    let c = self.party.remove(i);
+                    let name = text::creature_name(&data.pack, &c);
+                    if monforge_breeding::deposit(&data.profile, &mut self.daycare, c).is_ok() {
+                        self.log
+                            .push(text::tf(&data.pack, "ui.daycare.left", &[("name", &name)]));
+                        self.save_on_idle = true;
+                    }
+                } else {
+                    self.log.push(text::t(&data.pack, "ui.party.last_healthy"));
+                }
+                self.field_menu = FieldMenu::Daycare;
+                self.overworld_menu(data);
+            }
+            Entry::DaycareTake(i) => {
+                let i = usize::from(i);
+                let fee = self.daycare.boarders.get(i).map(monforge_breeding::fee);
+                if let Some(fee) = fee
+                    && fee <= self.money
+                    && !self.party_full()
+                    && let Ok(c) = monforge_breeding::withdraw(&mut self.daycare, i)
+                {
+                    self.money -= fee;
+                    let name = text::creature_name(&data.pack, &c);
+                    self.log.push(text::tf(
+                        &data.pack,
+                        "ui.daycare.took",
+                        &[("name", &name), ("fee", &fee)],
+                    ));
+                    self.party.push(c);
+                    self.save_on_idle = true;
+                }
+                self.overworld_menu(data);
+            }
+            Entry::DaycareEgg => {
+                if !self.party_full()
+                    && let Some(egg) = self.daycare.egg.take()
+                {
+                    self.eggs.push(egg);
+                    self.log.push(text::t(&data.pack, "ui.daycare.got_egg"));
+                    self.save_on_idle = true;
+                }
+                self.overworld_menu(data);
+            }
             Entry::Buy(item) => {
                 match monforge_inventory::buy(&mut self.bag, &mut self.money, &data.pack, &item, 1)
                 {
@@ -780,4 +932,45 @@ fn item_name(data: &GameData, id: &ContentId) -> String {
     data.pack
         .item(id)
         .map_or_else(|| id.to_string(), |d| text::tr(&data.pack, &d.name))
+}
+
+impl Session {
+    /// Party plus carried eggs fill all slots.
+    pub(crate) fn party_full(&self) -> bool {
+        self.party.len() + self.eggs.len() >= monforge_inventory::MAX_PARTY
+    }
+
+    /// Daycare and egg progress for one step of the player.
+    fn breeding_step(&mut self, data: &GameData) {
+        if !self.daycare.boarders.is_empty() {
+            let events = monforge_breeding::step(
+                &data.profile,
+                &data.pack,
+                &mut self.daycare,
+                &mut self.rng,
+            );
+            if events.contains(&monforge_breeding::DaycareEvent::EggFound) {
+                self.log.push(text::t(&data.pack, "ui.daycare.egg_found"));
+            }
+        }
+        if self.eggs.is_empty() {
+            return;
+        }
+        let faster = monforge_breeding::faster_hatching(&data.profile, &data.pack, &self.party);
+        let ready = monforge_breeding::step_eggs(&mut self.eggs, faster);
+        for i in ready.into_iter().rev() {
+            let egg = self.eggs.remove(i);
+            let player = text::t(&data.pack, "ui.player");
+            let c = monforge_breeding::hatch(egg, &player, 4242);
+            let name = text::creature_name(&data.pack, &c);
+            let msg = text::tf(&data.pack, "ui.daycare.hatched", &[("name", &name)]);
+            self.log.push(msg.clone());
+            self.dialog = Some(msg);
+            self.party.push(c);
+            self.save_on_idle = true;
+        }
+        if self.dialog.is_some() {
+            self.overworld_menu(data);
+        }
+    }
 }

@@ -45,6 +45,8 @@ pub enum AbilityEffect {
     Sturdy,
     /// Not damaged by sandstorm or hail.
     WeatherImmunity,
+    /// Outside battle: eggs in the party hatch in half the cycles.
+    FasterHatching,
 }
 
 /// An ability definition (content).

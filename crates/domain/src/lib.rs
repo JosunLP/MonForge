@@ -28,7 +28,7 @@ pub use field::Weather;
 pub use id::{ContentId, ContentIdError};
 pub use item::{HeldEffect, ItemCategory, ItemDef, UseEffect};
 pub use moves::{MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance};
-pub use species::{GrowthRate, SpeciesDef};
+pub use species::{EggGroup, GrowthRate, SpeciesDef};
 pub use stats::{BattleStat, Nature, Stat, StatBlock};
 pub use types::Type;
 
@@ -41,6 +41,10 @@ pub trait Dex {
         None
     }
     fn item(&self, _id: &ContentId) -> Option<&ItemDef> {
+        None
+    }
+    /// The species that evolves into `id`, if any.
+    fn pre_evolution(&self, _id: &ContentId) -> Option<ContentId> {
         None
     }
     /// Localised text for a key such as `species.emberkit` in the active

@@ -13,6 +13,7 @@ use monforge_battle::{
     Action, Battle, BattleEvent, BattleFormat, BattleKind, Outcome, Position,
     ai::{AiPolicy, auto_replace, choose_actions},
 };
+use monforge_breeding::{Daycare, Egg};
 use monforge_domain::{
     ContentId, Creature, Dex, EvolutionTrigger, MoveTarget, NonVolatileStatus, TimeOfDay, Type,
     UseEffect,
@@ -102,6 +103,14 @@ pub enum Entry {
     Sell(ContentId),
     /// Title: switches to the next content language.
     Language,
+    /// Daycare: choose a party member to leave there.
+    DaycareLeaveMenu,
+    /// Daycare: leaves this party member.
+    DaycareLeave(u8),
+    /// Daycare: takes this boarder back.
+    DaycareTake(u8),
+    /// Daycare: collects the waiting egg.
+    DaycareEgg,
 }
 
 /// Overworld menus.
@@ -119,6 +128,10 @@ pub enum FieldMenu {
     Shop(Vec<ContentId>),
     /// Selling to the shop with this assortment.
     Sell(Vec<ContentId>),
+    /// The daycare, opened by a script.
+    Daycare,
+    /// Choosing whom to leave at the daycare.
+    DaycareLeave,
 }
 
 /// Battle sub-menus.
@@ -189,6 +202,10 @@ pub struct Session {
     pub money: u32,
     /// In-game clock (time of day).
     pub clock: GameClock,
+    /// Creatures at the daycare.
+    pub daycare: Daycare,
+    /// Eggs carried by the player (count towards the party size).
+    pub eggs: Vec<Egg>,
     pub flags: BTreeSet<String>,
     pub battle: Option<Battle>,
     /// Events not yet presented.
@@ -239,6 +256,8 @@ impl Session {
             bag: BTreeMap::new(),
             money: 3000,
             clock: GameClock::default(),
+            daycare: Daycare::default(),
+            eggs: Vec::new(),
             flags: BTreeSet::new(),
             battle: None,
             queue: VecDeque::new(),
@@ -817,7 +836,7 @@ impl Session {
                 caught.origin.original_trainer = text::t(&data.pack, "ui.player");
                 caught.origin.ball = Some(ContentId::new("demo:snare_orb").expect("valid id"));
                 let name = text::creature_name(&data.pack, &caught);
-                if party.len() < 6 {
+                if party.len() + self.eggs.len() < monforge_inventory::MAX_PARTY {
                     party.push(caught);
                     text::tf(&data.pack, "ui.result.caught_team", &[("name", &name)])
                 } else {
@@ -1033,6 +1052,8 @@ impl Session {
             pending_transactions: Vec::new(),
             active_script: self.script.clone(),
             battle_origin: self.battle.as_ref().and(self.origin.clone()),
+            daycare: self.daycare.clone(),
+            eggs: self.eggs.clone(),
         }
     }
 
@@ -1061,6 +1082,8 @@ impl Session {
         self.bag = save.inventory;
         self.money = save.player.money;
         self.clock = save.player.clock;
+        self.daycare = save.daycare;
+        self.eggs = save.eggs;
         self.flags = save.flags;
         self.wins = save.variables.get("wins").copied().unwrap_or(0) as u32;
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;

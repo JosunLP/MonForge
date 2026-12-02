@@ -1,6 +1,6 @@
 [
   { "id": "demo:kindling", "name": "ability.kindling",
-    "effects": [{ "kind": "pinch_boost", "type": "fire" }] },
+    "effects": [{ "kind": "pinch_boost", "type": "fire" }, { "kind": "faster_hatching" }] },
   { "id": "demo:undertow", "name": "ability.undertow",
     "effects": [{ "kind": "pinch_boost", "type": "water" }] },
   { "id": "demo:canopy", "name": "ability.canopy",

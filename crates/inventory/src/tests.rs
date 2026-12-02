@@ -61,6 +61,9 @@ fn dex() -> TestDex {
             abilities: vec![],
             evolves_at_level: None,
             evolutions: Vec::new(),
+            egg_groups: Vec::new(),
+            egg_cycles: 20,
+            egg_moves: Vec::new(),
         },
     );
     let item = |name: &str, category, use_effect| ItemDef {

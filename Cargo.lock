@@ -3626,6 +3626,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "monforge-breeding"
+version = "0.1.0"
+dependencies = [
+ "monforge-domain",
+ "monforge-rules",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "monforge-cli"
 version = "0.1.0"
 dependencies = [
@@ -3688,6 +3699,7 @@ name = "monforge-persistence"
 version = "0.1.0"
 dependencies = [
  "monforge-battle",
+ "monforge-breeding",
  "monforge-domain",
  "monforge-rules",
  "monforge-world",
@@ -3712,6 +3724,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "monforge-battle",
+ "monforge-breeding",
  "monforge-content",
  "monforge-domain",
  "monforge-inventory",

@@ -47,11 +47,11 @@ pub(crate) fn validate(pack: &ContentPack, profile: &RuleProfile, out: &mut Vec<
     }
 
     for map in pack.maps.values() {
-        check_map(pack, map, out);
+        check_map(pack, profile, map, out);
     }
 }
 
-fn check_map(pack: &ContentPack, map: &MapDef, out: &mut Vec<Diagnostic>) {
+fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut Vec<Diagnostic>) {
     let mut err = |msg: String| {
         out.push(Diagnostic {
             location: map.id.to_string(),
@@ -118,7 +118,7 @@ fn check_map(pack: &ContentPack, map: &MapDef, out: &mut Vec<Diagnostic>) {
         }
         for script in [&npc.script, &npc.after_defeat] {
             walk(script, &mut |step| {
-                if let Some(msg) = check_step(pack, step) {
+                if let Some(msg) = check_step(pack, profile, step) {
                     err(format!("npc `{}`: {msg}", npc.id));
                 }
             });
@@ -158,7 +158,7 @@ fn check_map(pack: &ContentPack, map: &MapDef, out: &mut Vec<Diagnostic>) {
     }
 }
 
-fn check_step(pack: &ContentPack, step: &Step) -> Option<String> {
+fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<String> {
     let item = |i: &ContentId| (!pack.items.contains_key(i)).then(|| format!("unknown item `{i}`"));
     match step {
         Step::GiveItem { item: i, count } | Step::TakeItem { item: i, count } => {
@@ -184,6 +184,10 @@ fn check_step(pack: &ContentPack, step: &Step) -> Option<String> {
             }
             _ => None,
         },
+        Step::Daycare if !profile.has_breeding() => Some(format!(
+            "profile {} has no breeding (daycare)",
+            profile.edition
+        )),
         Step::Shop { items } => {
             if items.is_empty() {
                 return Some("a shop needs at least one item".into());

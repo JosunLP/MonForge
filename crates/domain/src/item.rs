@@ -77,6 +77,12 @@ pub enum HeldEffect {
     FocusSash,
     /// Raises the critical-hit stage by one.
     ScopeLens,
+    /// Breeding: passes the holder's nature on (concept §8.9).
+    BreedNature,
+    /// Breeding: passes the holder's IV/DV of `stat` on.
+    BreedStat { stat: crate::Stat },
+    /// Breeding: `count` IVs are inherited instead of three.
+    BreedIvCount { count: u8 },
 }
 
 /// An item definition (content).

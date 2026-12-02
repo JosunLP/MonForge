@@ -21,6 +21,7 @@ Frühe Entwicklung: Kern (Phase 0–2) und Plattformprototyp (Phase 1).
 | [`monforge-content`](crates/content) | Laden und Validieren von JSON-Inhalten und `monforge.toml` |
 | [`monforge-world`](crates/world) | Kachelkarten, Bewegung, Warps, wilde Begegnungen, Trainer mit Sichtlinie, Ereignisskripte mit Flags |
 | [`monforge-inventory`](crates/inventory) | Tasche mit Fächern, Items außerhalb des Kampfes, Team-Reihenfolge und Boxen |
+| [`monforge-breeding`](crates/breeding) | Pension, Zuchtkompatibilität, Ei-Erzeugung mit Vererbung je Generation, Ei-Zyklen und Schlüpfen |
 | [`monforge-persistence`](crates/persistence) | Versionierte Speicherstände mit Prüfsumme, atomarem Schreiben, Backup und Migrationen |
 | [`monforge-runtime`](crates/runtime-bevy) | Bevy-0.20-Runtime: Overworld mit Dialogen, Kampf-UI, Touch/Maus/Tastatur/Gamepad, prozedurales Audio, Autosave, Lifecycle (Hintergrund/Fortsetzen) |
 | [`monforge-desktop`](apps/desktop) | `monforge-play` für Windows, macOS, Linux |

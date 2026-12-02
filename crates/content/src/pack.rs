@@ -1,7 +1,7 @@
 use crate::Diagnostic;
 use monforge_domain::{
-    AbilityDef, AbilityEffect, ContentId, Dex, HeldEffect, ItemDef, MoveCategory, MoveDef,
-    MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
+    AbilityDef, AbilityEffect, ContentId, Dex, EggGroup, HeldEffect, ItemDef, MoveCategory,
+    MoveDef, MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
 };
 use monforge_rules::RuleProfile;
 use monforge_world::{MapDef, MapSource, TrainerDef};
@@ -65,6 +65,12 @@ impl Dex for ContentPack {
     }
     fn item(&self, id: &ContentId) -> Option<&ItemDef> {
         self.items.get(id)
+    }
+    fn pre_evolution(&self, id: &ContentId) -> Option<ContentId> {
+        self.species
+            .values()
+            .find(|s| s.evolution_methods().iter().any(|m| &m.into == id))
+            .map(|s| s.id.clone())
     }
     fn text(&self, key: &str) -> Option<&str> {
         let lang = self.language.as_ref()?;
@@ -567,6 +573,10 @@ impl ContentPack {
                         amount: None,
                         denominator: None,
                     } => err(&i.id, "pinch_heal needs an amount or a denominator".into()),
+                    HeldEffect::BreedIvCount { count } if !(1..=6).contains(count) => err(
+                        &i.id,
+                        format!("breed_iv_count {count} must be within 1..=6"),
+                    ),
                     HeldEffect::TypeBoost { ty, .. } if !profile.has_type(*ty) => err(
                         &i.id,
                         format!("type {ty:?} does not exist in profile {}", profile.edition),
@@ -637,6 +647,24 @@ impl ContentPack {
             }
             for m in &s.evolutions {
                 self.check_evolution(profile, s, m, &mut err);
+            }
+            for mv in &s.egg_moves {
+                if !self.moves.contains_key(mv) {
+                    err(&s.id, format!("egg move references unknown move `{mv}`"));
+                }
+            }
+            let exclusive = [EggGroup::Ditto, EggGroup::Undiscovered];
+            if s.egg_groups.len() > 2
+                || (s.egg_groups.len() > 1 && s.egg_groups.iter().any(|g| exclusive.contains(g)))
+            {
+                err(
+                    &s.id,
+                    "a species has one or two egg groups; ditto and undiscovered stand alone"
+                        .into(),
+                );
+            }
+            if s.egg_cycles == 0 {
+                err(&s.id, "egg_cycles must be at least 1".into());
             }
         }
         crate::world_check::validate(self, profile, &mut out);

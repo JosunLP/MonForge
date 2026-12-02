@@ -514,6 +514,78 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.shop.sell", "Verkaufen", "Sell"),
     ("ui.shop.done", "Fertig", "Done"),
     (
+        "ui.daycare.prompt",
+        "Pension ({count}/2 Gäste). Was möchtest du tun?",
+        "Daycare ({count}/2 guests). What would you like to do?",
+    ),
+    (
+        "ui.daycare.compat_none",
+        "Die beiden scheinen sich nicht zu beachten.",
+        "The two prefer to play with others.",
+    ),
+    (
+        "ui.daycare.compat_low",
+        "Die beiden kommen nicht besonders gut miteinander aus.",
+        "The two don't seem to like each other much.",
+    ),
+    (
+        "ui.daycare.compat_mid",
+        "Die beiden scheinen sich gut zu verstehen.",
+        "The two seem to get along.",
+    ),
+    (
+        "ui.daycare.compat_high",
+        "Die beiden sind ein Herz und eine Seele.",
+        "The two seem to get along very well.",
+    ),
+    (
+        "ui.daycare.take_line",
+        "Abholen: {member}  ({fee} Münzen)",
+        "Take back: {member}  ({fee} coins)",
+    ),
+    ("ui.daycare.egg", "Ei abholen", "Collect the egg"),
+    ("ui.daycare.leave", "Wesen abgeben", "Leave a creature"),
+    (
+        "ui.daycare.leave_who",
+        "Wen möchtest du abgeben?",
+        "Who should stay here?",
+    ),
+    (
+        "ui.daycare.left",
+        "{name} bleibt in der Pension.",
+        "{name} stays at the daycare.",
+    ),
+    (
+        "ui.daycare.took",
+        "{name} ist zurück im Team. ({fee} Münzen)",
+        "{name} rejoined the team. ({fee} coins)",
+    ),
+    (
+        "ui.daycare.full",
+        "Die Pension ist voll.",
+        "The daycare is full.",
+    ),
+    (
+        "ui.daycare.egg_found",
+        "In der Pension wurde ein Ei gefunden!",
+        "An egg was found at the daycare!",
+    ),
+    (
+        "ui.daycare.got_egg",
+        "Du hast ein Ei erhalten.",
+        "You received an egg.",
+    ),
+    (
+        "ui.daycare.egg_line",
+        "Ei (noch {steps} Schritte)",
+        "Egg ({steps} steps to go)",
+    ),
+    (
+        "ui.daycare.hatched",
+        "Aus dem Ei ist {name} geschlüpft!",
+        "{name} hatched from the egg!",
+    ),
+    (
         "ui.shop.prompt",
         "Was darf es sein?  Münzen: {money}",
         "What would you like?  Coins: {money}",

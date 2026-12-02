@@ -8,6 +8,7 @@ members = [
     "crates/persistence",
     "crates/world",
     "crates/inventory",
+    "crates/breeding",
     "crates/runtime-bevy",
     "tools/cli",
     "apps/desktop",
@@ -28,6 +29,7 @@ monforge-battle = { path = "crates/battle" }
 monforge-content = { path = "crates/content" }
 monforge-persistence = { path = "crates/persistence" }
 monforge-runtime = { path = "crates/runtime-bevy" }
+monforge-breeding = { path = "crates/breeding" }
 monforge-world = { path = "crates/world" }
 monforge-inventory = { path = "crates/inventory" }
 serde = { version = "1", features = ["derive"] }

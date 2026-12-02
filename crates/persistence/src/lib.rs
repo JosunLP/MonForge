@@ -16,6 +16,7 @@
 //! versions and falls back to the backup when the primary file is damaged.
 
 use monforge_battle::Battle;
+use monforge_breeding::{Daycare, Egg};
 use monforge_domain::{ContentId, Creature};
 use monforge_rules::{Rng, RuleProfile};
 use monforge_world::{BattleOrigin, Direction, GameClock, ScriptRunner};
@@ -64,6 +65,12 @@ pub struct SaveGame {
     /// Why `active_battle` was started, so its result can be applied.
     #[serde(default)]
     pub battle_origin: Option<BattleOrigin>,
+    /// Creatures at the daycare and a waiting egg.
+    #[serde(default)]
+    pub daycare: Daycare,
+    /// Eggs the player carries (counted towards the party size).
+    #[serde(default)]
+    pub eggs: Vec<Egg>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -281,6 +288,8 @@ mod tests {
             pending_transactions: vec![],
             active_script: None,
             battle_origin: None,
+            daycare: Daycare::default(),
+            eggs: Vec::new(),
         }
     }
 

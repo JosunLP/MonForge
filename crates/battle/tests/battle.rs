@@ -111,6 +111,9 @@ fn dex() -> TestDex {
             abilities: Vec::new(),
             evolves_at_level: evo.map(|(l, s)| (l, id(&format!("t:{s}")))),
             evolutions: Vec::new(),
+            egg_groups: Vec::new(),
+            egg_cycles: 20,
+            egg_moves: Vec::new(),
         }
     };
     let species = vec![

@@ -44,6 +44,9 @@ fn species(name: &str, evolutions: Vec<EvolutionMethod>) -> SpeciesDef {
         abilities: vec![],
         evolves_at_level: None,
         evolutions,
+        egg_groups: Vec::new(),
+        egg_cycles: 20,
+        egg_moves: Vec::new(),
     }
 }
 

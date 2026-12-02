@@ -537,3 +537,94 @@ fn save_path_of(app: &App) -> PathBuf {
         .0
         .clone()
 }
+
+#[test]
+fn the_daycare_produces_an_egg_that_hatches() {
+    use monforge_runtime::content::GameData;
+    let mut app = with_starter("daycare");
+    {
+        let world = app.world_mut();
+        let data = world.resource::<GameData>().clone();
+        let kit = monforge_domain::ContentId::new("demo:emberkit").unwrap();
+        let mut pair = Vec::new();
+        for (seed, gender) in [
+            (1, monforge_domain::Gender::Female),
+            (2, monforge_domain::Gender::Male),
+        ] {
+            let mut c = monforge_rules::factory::generate(
+                &data.profile,
+                &data.pack,
+                &kit,
+                10,
+                &mut monforge_rules::Rng::from_seed(seed),
+            )
+            .unwrap();
+            c.identity.gender = gender;
+            pair.push(c);
+        }
+        let mut s = world.resource_mut::<Session>();
+        s.party.extend(pair);
+        let w = s.world.as_mut().unwrap();
+        w.map = monforge_domain::ContentId::new("demo:hearthvale").unwrap();
+        w.pos = Point::new(6, 11);
+        w.facing = Up;
+    }
+    let talk = |app: &mut App| {
+        send(app, Command::Interact);
+        send(app, Command::Interact);
+    };
+    talk(&mut app);
+    for _ in 0..2 {
+        choose(&mut app, |e| *e == Entry::DaycareLeaveMenu);
+        choose(&mut app, |e| *e == Entry::DaycareLeave(1));
+    }
+    assert_eq!(session(&app).daycare.boarders.len(), 2);
+    assert_eq!(session(&app).party.len(), 1);
+    // Leaving the daycare finishes the keeper's script.
+    send(&mut app, Command::Back);
+    settle(&mut app);
+    assert!(session(&app).can_walk());
+
+    let mut steps = 0;
+    while session(&app).daycare.egg.is_none() {
+        walk(&mut app, Right, 1);
+        walk(&mut app, Left, 1);
+        steps += 2;
+        assert!(steps < 256 * 40, "no egg after {steps} steps");
+    }
+    app.world_mut()
+        .resource_mut::<Session>()
+        .world
+        .as_mut()
+        .unwrap()
+        .facing = Up;
+    talk(&mut app);
+    choose(&mut app, |e| *e == Entry::DaycareEgg);
+    assert_eq!(session(&app).eggs.len(), 1);
+    // Taking a boarder back costs the fee.
+    let money = session(&app).money;
+    choose(&mut app, |e| *e == Entry::DaycareTake(0));
+    assert!(session(&app).money < money);
+    assert_eq!(session(&app).party.len(), 2);
+    send(&mut app, Command::Back);
+    settle(&mut app);
+
+    // The starter's ability halves the steps.
+    let left = session(&app).eggs[0].steps_left;
+    let mut walked = 0;
+    while !session(&app).eggs.is_empty() {
+        walk(&mut app, Right, 1);
+        walk(&mut app, Left, 1);
+        walked += 2;
+        assert!(walked <= left, "faster hatching: {walked} of {left}");
+    }
+    let s = session(&app);
+    assert_eq!(s.party.len(), 3);
+    assert_eq!(s.party[2].species.name(), "emberkit");
+    assert_eq!(s.party[2].level, 1);
+    assert!(
+        s.log.iter().any(|l| l.contains("geschlüpft")),
+        "{:?}",
+        s.log
+    );
+}

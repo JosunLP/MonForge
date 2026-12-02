@@ -73,6 +73,7 @@ aktuell **kein** Feature den Status `fertig`.
 | INV-PARTY | Team-Reihenfolge, Boxen (30 Plätze) mit Ein-/Auslagern, mindestens ein kampffähiges Wesen im Team | §8.12 | teilweise | ja | ja | Mehrere Boxen, Box-Namen/-Hintergründe, Items geben/nehmen, Spitznamen offen |
 | L10N-STRINGS | Lokalisierung: `strings.<sprache>.json`, Sprachen und Standard in `monforge.toml`, Dialoge als `text.*`-Schlüssel, Prüfung auf fehlende Übersetzungen, Sprachwechsel auf dem Titelbildschirm; eingebaute UI-Texte (`ui.*`) für Deutsch und Englisch, vom Projekt überschreibbar | §12.4 | teilweise | ja | — | Sprachwahl wird nicht gespeichert; weitere Sprachen fallen für UI-Texte auf Englisch zurück; keine Pluralregeln |
 | SHOP | Läden per Skript (`shop`), Kaufen, Verkaufen zum halben Preis, Basis-Items nicht handelbar | §8.12 | teilweise | ja | ja | Mengenwahl, Rabatte, wechselndes Sortiment offen |
+| BREED | Zucht (Gen 2+): Pension mit zwei Plätzen, EP pro Schritt mit Attackenlernen, Gebühr; Ei-Gruppen inkl. Universalpartner und „nicht zuchtfähig“; Eichance 70/50/20 % nach Art und Trainer; Nachkomme = Grundform des Artelternteils; DV-Vererbung Gen 2 (Verteidigung, Spezial ±8, Schillern aus DVs); 3 IVs Gen 3+, Kraft-Items Gen 4+, 5 IVs mit `breed_iv_count` Gen 6; Wesens-Item je Edition (Smaragd/Gen 4 Mutter 50 %, SW beide 50 %, S2W2+ 100 %); Fähigkeitsslot Gen 5+ (80 %); Ei-Attacken vom Vater (Gen 6 von beiden) und gemeinsame Level-Attacken; Schlüpfstufe 5/1, Schritte je Zyklus 256/255/257, schnelleres Schlüpfen per Fähigkeit; Pension per Skript-Op `daycare`, Eier im Team | §8.9 | teilweise | ja (je Generation, statistisch) + Headless-Durchlauf | ja | Rauch-Items/Babyformen, Ball-Vererbung, Masuda-Methode, Formvererbung, TM-Vererbung, Gen-3-IV-Eigenheit, zweite Pension (Gen 2) und Ovales Amulett offen; Eier belegen Teamplätze, erscheinen aber nicht als Kampfslot; Gen-2-Eichance nach DV-Ähnlichkeit vereinfacht |
 | QUEST-DEMO | Beispielregion: Zuhause, Stadt, Labor, Route 1, Startkreatur, Holquest, zwei Trainer | §19 | — | Headless-Durchspieltest | ja | Eigene Inhalte, keine Originalinhalte |
 
 ## Runtime und Plattformen (Phase 1)
@@ -90,6 +91,6 @@ aktuell **kein** Feature den Status `fertig`.
 
 ## Noch nicht begonnen
 
-Zucht (§8.9), alle
+Alle
 Zusatzmodule (§9), Multiplayer/Server (§11), 2D-Sprite-/3D-Rendering und
-Animation (§12.1), Lokalisierung, MonForge Studio (§14.1).
+Animation (§12.1), MonForge Studio (§14.1).

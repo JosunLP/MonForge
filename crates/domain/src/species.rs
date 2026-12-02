@@ -13,6 +13,33 @@ pub enum GrowthRate {
     Fluctuating,
 }
 
+/// Breeding compatibility groups (concept §8.9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EggGroup {
+    Monster,
+    Water1,
+    Water2,
+    Water3,
+    Bug,
+    Flying,
+    Field,
+    Fairy,
+    Grass,
+    HumanLike,
+    Mineral,
+    Amorphous,
+    Dragon,
+    /// Breeds with every breedable species (a universal partner).
+    Ditto,
+    /// Cannot breed.
+    Undiscovered,
+}
+
+fn default_egg_cycles() -> u8 {
+    20
+}
+
 /// A species definition (content). Not to be confused with an individual
 /// [`crate::Creature`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +71,15 @@ pub struct SpeciesDef {
     /// Evolution methods, checked in order (concept §8.8).
     #[serde(default)]
     pub evolutions: Vec<EvolutionMethod>,
+    /// Breeding groups; empty means the species cannot breed.
+    #[serde(default)]
+    pub egg_groups: Vec<EggGroup>,
+    /// Egg cycles until an egg of this species hatches.
+    #[serde(default = "default_egg_cycles")]
+    pub egg_cycles: u8,
+    /// Moves an offspring can inherit from a parent (concept §8.9).
+    #[serde(default)]
+    pub egg_moves: Vec<ContentId>,
 }
 
 impl SpeciesDef {

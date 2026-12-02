@@ -169,6 +169,28 @@ fn broken_evolution_methods_are_reported() {
 }
 
 #[test]
+fn broken_breeding_data_is_reported() {
+    let mut pack = ContentPack::default();
+    let species: monforge_domain::SpeciesDef = serde_json::from_str(
+        r#"{ "id": "x:a", "name": "a", "types": ["normal"],
+             "base_stats": { "hp": 1, "attack": 1, "defense": 1, "sp_attack": 1, "sp_defense": 1, "speed": 1 },
+             "growth_rate": "fast", "base_exp": 1, "catch_rate": 1, "learnset": [],
+             "egg_groups": ["field", "ditto"], "egg_cycles": 0, "egg_moves": ["x:nope"] }"#,
+    )
+    .unwrap();
+    pack.add_species(species).unwrap();
+    let xy = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::XY,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    let msgs: Vec<_> = pack.validate(&xy).into_iter().map(|d| d.message).collect();
+    let has = |needle: &str| msgs.iter().any(|m| m.contains(needle));
+    assert!(has("egg move references unknown move `x:nope`"), "{msgs:?}");
+    assert!(has("stand alone"), "{msgs:?}");
+    assert!(has("egg_cycles must be at least 1"), "{msgs:?}");
+}
+
+#[test]
 fn localisation_is_complete_and_selectable() {
     use monforge_domain::Dex;
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/starter-adventure");

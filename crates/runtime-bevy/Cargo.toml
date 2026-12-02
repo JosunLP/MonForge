@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 monforge-domain.workspace = true
+monforge-breeding.workspace = true
 monforge-rules.workspace = true
 monforge-battle.workspace = true
 monforge-world.workspace = true

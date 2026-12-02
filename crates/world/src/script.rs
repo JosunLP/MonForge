@@ -68,6 +68,9 @@ pub enum Step {
     Shop {
         items: Vec<ContentId>,
     },
+    /// Opens the daycare (concept §8.9); the script continues once the
+    /// player leaves it.
+    Daycare,
 }
 
 const fn one() -> u16 {
@@ -89,6 +92,7 @@ pub enum Op {
     Battle(ContentId),
     Warp(ContentId, Point),
     Shop(Vec<ContentId>),
+    Daycare,
 }
 
 /// Answers the runner's questions about game state.
@@ -147,6 +151,7 @@ impl ScriptRunner {
                 Step::Battle { trainer } => Op::Battle(trainer),
                 Step::Warp { map, to } => Op::Warp(map, to),
                 Step::Shop { items } => Op::Shop(items),
+                Step::Daycare => Op::Daycare,
                 Step::IfFlag {
                     flag,
                     then,

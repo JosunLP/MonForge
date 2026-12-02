@@ -119,6 +119,7 @@ fn npc_color(look: &str) -> Color {
         "twins" => Color::srgb(0.90, 0.75, 0.25),
         "item" => Color::srgb(0.90, 0.20, 0.25),
         "merchant" => Color::srgb(0.30, 0.70, 0.45),
+        "elder" => Color::srgb(0.72, 0.62, 0.50),
         _ => Color::srgb(0.65, 0.55, 0.75),
     }
 }

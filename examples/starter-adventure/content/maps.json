@@ -132,6 +132,28 @@
       "text": "text.hearthvale.merchant.2"
      }
     ]
+   },
+   {
+    "id": "keeper",
+    "at": {
+     "x": 6,
+     "y": 10
+    },
+    "facing": "up",
+    "look": "elder",
+    "script": [
+     {
+      "op": "say",
+      "text": "text.hearthvale.keeper.1"
+     },
+     {
+      "op": "daycare"
+     },
+     {
+      "op": "say",
+      "text": "text.hearthvale.keeper.2"
+     }
+    ]
    }
   ]
  },
