@@ -7,6 +7,7 @@ members = [
     "crates/content",
     "crates/persistence",
     "crates/world",
+    "crates/inventory",
     "crates/runtime-bevy",
     "tools/cli",
     "apps/desktop",
@@ -28,6 +29,7 @@ monforge-content = { path = "crates/content" }
 monforge-persistence = { path = "crates/persistence" }
 monforge-runtime = { path = "crates/runtime-bevy" }
 monforge-world = { path = "crates/world" }
+monforge-inventory = { path = "crates/inventory" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
@@ -41,8 +43,14 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 float_arithmetic = "warn"
 
+# Bevy test binaries with full debug info fill tens of GB; line tables
+# keep backtraces readable.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 [profile.release]
 lto = "thin"

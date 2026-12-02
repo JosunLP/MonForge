@@ -157,6 +157,15 @@ pub struct WorldSection {
     pub money: u32,
 }
 
+/// Languages of a project (concept §12.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalizationSection {
+    /// Language used when the player has not chosen one.
+    pub default: String,
+    pub languages: Vec<String>,
+}
+
 /// `monforge.toml` (concept §7.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -174,6 +183,8 @@ pub struct ProjectConfig {
     /// Overworld start; projects without one only offer battles.
     #[serde(default)]
     pub world: Option<WorldSection>,
+    #[serde(default)]
+    pub localization: Option<LocalizationSection>,
 }
 
 /// Known presentation profiles (concept §7.3).
@@ -219,6 +230,26 @@ impl ProjectConfig {
                 message: msg,
             })
         };
+
+        if let Some(l) = &self.localization {
+            if l.languages.is_empty() {
+                err("localization", "at least one language is required".into());
+            }
+            if !l.languages.contains(&l.default) {
+                err(
+                    "localization",
+                    format!("default language `{}` is not in `languages`", l.default),
+                );
+            }
+            for lang in &l.languages {
+                if crate::strings_language(&format!("strings.{lang}.json")).is_none() {
+                    err(
+                        "localization",
+                        format!("`{lang}` is not a language code like `de` or `pt-BR`"),
+                    );
+                }
+            }
+        }
 
         let id_ok =
             self.game.id.split('.').count() >= 2

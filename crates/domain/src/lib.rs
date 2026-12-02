@@ -39,4 +39,9 @@ pub trait Dex {
     fn item(&self, _id: &ContentId) -> Option<&ItemDef> {
         None
     }
+    /// Localised text for a key such as `species.emberkit` in the active
+    /// language.
+    fn text(&self, _key: &str) -> Option<&str> {
+        None
+    }
 }

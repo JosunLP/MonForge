@@ -66,6 +66,9 @@ aktuell **kein** Feature den Status `fertig`.
 | ENC-GRASS | Wilde Begegnungen im hohen Gras mit gewichteten Slots und Levelbereichen | §8.7 | teilweise | ja (deterministisch, Gewichtung) | — | Tageszeit, Schwärme, Angeln, Surfen, Höhlen, Schutz-Items, Fähigkeits-Einflüsse offen |
 | TRAINER | Trainerdefinitionen (Team, Attacken, Items, Belohnung, Doppelkampf), Sichtlinie, Niederlagen-Flag | §8.1, §8.5 | teilweise | ja | ja | Wiederholungskämpfe, Trainer-KI-Profile, Laufen zum Spieler offen |
 | EVT-SCRIPT | Ereignisskripte: Text, Items geben/nehmen, Kreatur geben, Geld, Flags, Verzweigung nach Flag/Item, Heilen, Kampf, Warp; mitten im Skript speicherbar | §10 | teilweise | ja | ja | Variablen, Auswahl-Dialoge, Bewegungsskripte, Kamerafahrten offen |
+| INV-BAG | Tasche mit Fächern, Stapelgrenze 999, Items außerhalb des Kampfes (Heilen, Status, Beleben, AP) | §8.12 | teilweise | ja | ja | Sortieren, Registrieren, Läden, Wegwerfen offen |
+| INV-PARTY | Team-Reihenfolge, Boxen (30 Plätze) mit Ein-/Auslagern, mindestens ein kampffähiges Wesen im Team | §8.12 | teilweise | ja | ja | Mehrere Boxen, Box-Namen/-Hintergründe, Items geben/nehmen, Spitznamen offen |
+| L10N-STRINGS | Lokalisierung: `strings.<sprache>.json`, Sprachen und Standard in `monforge.toml`, Prüfung auf fehlende Übersetzungen | §12.4 | teilweise | ja | — | Skript-Dialoge sind noch Literaltexte; UI-Texte der Runtime nur Deutsch; Sprachwahl im Spiel offen |
 | QUEST-DEMO | Beispielregion: Zuhause, Stadt, Labor, Route 1, Startkreatur, Holquest, zwei Trainer | §19 | — | Headless-Durchspieltest | ja | Eigene Inhalte, keine Originalinhalte |
 
 ## Runtime und Plattformen (Phase 1)
@@ -83,7 +86,6 @@ aktuell **kein** Feature den Status `fertig`.
 
 ## Noch nicht begonnen
 
-Zucht (§8.9), Inventar- und Team-Verwaltung außerhalb des Kampfes (§8.12),
-Boxen-UI, alle
+Zucht (§8.9), Läden, alle
 Zusatzmodule (§9), Multiplayer/Server (§11), 2D-Sprite-/3D-Rendering und
 Animation (§12.1), Lokalisierung, MonForge Studio (§14.1).

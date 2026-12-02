@@ -16,6 +16,10 @@ const ITEMS: &str = include_str!("../../../examples/starter-adventure/content/it
 const SPECIES: &str = include_str!("../../../examples/starter-adventure/content/species.json");
 const TRAINERS: &str = include_str!("../../../examples/starter-adventure/content/trainers.json");
 const MAPS: &str = include_str!("../../../examples/starter-adventure/content/maps.json");
+const STRINGS_DE: &str =
+    include_str!("../../../examples/starter-adventure/content/strings.de.json");
+const STRINGS_EN: &str =
+    include_str!("../../../examples/starter-adventure/content/strings.en.json");
 
 /// Loaded project content and the active rule profile.
 #[derive(Resource, Clone)]
@@ -39,6 +43,8 @@ impl GameData {
             ("species.json", SPECIES),
             ("trainers.json", TRAINERS),
             ("maps.json", MAPS),
+            ("strings.de.json", STRINGS_DE),
+            ("strings.en.json", STRINGS_EN),
         ])
         .map_err(|e| e.to_string())?;
         Self::from_parts(&cfg, pack)
@@ -51,7 +57,7 @@ impl GameData {
         Self::from_parts(&cfg, pack)
     }
 
-    fn from_parts(cfg: &ProjectConfig, pack: ContentPack) -> Result<Self, String> {
+    fn from_parts(cfg: &ProjectConfig, mut pack: ContentPack) -> Result<Self, String> {
         let problems = cfg.validate();
         if !problems.is_empty() {
             return Err(format!("invalid project configuration: {problems:?}"));
@@ -61,6 +67,10 @@ impl GameData {
         let mut diagnostics = diagnostics;
         if let Some(world) = &cfg.world {
             diagnostics.extend(pack.validate_start(world));
+        }
+        if let Some(l10n) = &cfg.localization {
+            diagnostics.extend(pack.validate_strings(&l10n.languages));
+            pack.set_language(&l10n.default);
         }
         if !diagnostics.is_empty() {
             return Err(format!(

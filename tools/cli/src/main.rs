@@ -109,6 +109,9 @@ fn validate(project: &Path) -> Result<(), String> {
     if let Some(world) = &cfg.world {
         diagnostics.extend(pack.validate_start(world));
     }
+    if let Some(l10n) = &cfg.localization {
+        diagnostics.extend(pack.validate_strings(&l10n.languages));
+    }
     for d in &diagnostics {
         println!("{d}");
     }

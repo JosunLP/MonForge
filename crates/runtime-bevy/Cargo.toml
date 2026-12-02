@@ -12,6 +12,7 @@ monforge-domain.workspace = true
 monforge-rules.workspace = true
 monforge-battle.workspace = true
 monforge-world.workspace = true
+monforge-inventory.workspace = true
 monforge-content.workspace = true
 monforge-persistence.workspace = true
 serde.workspace = true

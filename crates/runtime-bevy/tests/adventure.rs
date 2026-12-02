@@ -110,7 +110,7 @@ fn vertical_slice_quest_can_be_completed_and_resumed() {
     walk(&mut app, Up, 3);
     send(&mut app, Command::Interact);
     let lines = settle(&mut app);
-    assert!(lines.iter().any(|l| l.contains("Emberkit")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("Glutkitz")), "{lines:?}");
     assert!(session(&app).flag("got_starter"));
     assert_eq!(session(&app).party.len(), 1);
 
@@ -244,4 +244,116 @@ fn wild_encounters_happen_in_tall_grass() {
         "no wild encounter in 120 grass steps"
     );
     assert_eq!(s.screen, Screen::Overworld);
+}
+
+/// New adventure up to the starter, standing in front of the professor.
+fn with_starter(name: &str) -> App {
+    let save = save_file(name);
+    let mut app = app(&save, false);
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    walk(&mut app, Down, 2);
+    walk(&mut app, Right, 10);
+    walk(&mut app, Up, 4);
+    send(&mut app, Command::Interact);
+    settle(&mut app);
+    assert_eq!(session(&app).party.len(), 1);
+    app
+}
+
+#[test]
+fn title_screen_does_not_bypass_the_adventure() {
+    let mut app = with_starter("titlerest");
+    choose(&mut app, |e| *e == Entry::ToTitle);
+    let menu = &session(&app).menu;
+    let rest = menu.iter().find(|e| e.entry == Entry::Rest).unwrap();
+    assert!(
+        !rest.enabled,
+        "resting would heal the adventure team for free"
+    );
+    let money = session(&app).money;
+    choose(&mut app, |e| *e == Entry::StartWild);
+    settle_battle(&mut app);
+    assert_eq!(session(&app).money, money, "practice battles pay nothing");
+}
+
+fn settle_battle(app: &mut App) {
+    for _ in 0..500 {
+        match session(app).screen {
+            Screen::Battle => choose(app, |e| {
+                matches!(e, Entry::Move(_) | Entry::Target(_) | Entry::Replace(_))
+            }),
+            Screen::Result => choose(app, |e| *e == Entry::Continue),
+            _ => return,
+        }
+    }
+}
+
+#[test]
+fn bag_items_can_be_used_on_the_team_outside_battle() {
+    let mut app = with_starter("fieldbag");
+    let max = session(&app).party[0].current_hp;
+    app.world_mut().resource_mut::<Session>().party[0].current_hp = 3;
+
+    choose(&mut app, |e| *e == Entry::Bag);
+    // Capture devices are listed but cannot be used on the team.
+    let orb = session(&app)
+        .menu
+        .iter()
+        .find(|e| matches!(&e.entry, Entry::Item(id) if id.name() == "snare_orb"))
+        .cloned()
+        .unwrap();
+    assert!(!orb.enabled);
+    choose(
+        &mut app,
+        |e| matches!(e, Entry::Item(id) if id.name() == "tonic"),
+    );
+    // While a menu is open the player cannot walk.
+    let pos = session(&app).world.as_ref().unwrap().pos;
+    send(&mut app, Command::Step(Down));
+    assert_eq!(session(&app).world.as_ref().unwrap().pos, pos);
+
+    choose(&mut app, |e| *e == Entry::UseOn(0));
+    let s = session(&app);
+    assert_eq!(s.party[0].current_hp, (3 + 20).min(max));
+    let tonics = s.bag.iter().find(|(id, _)| id.name() == "tonic").unwrap().1;
+    assert_eq!(*tonics, 2);
+    assert!(s.log.last().unwrap().contains("erholt sich"));
+
+    // Back twice returns to walking.
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    assert!(session(&app).can_walk());
+}
+
+#[test]
+fn team_order_and_box_can_be_managed() {
+    let mut app = with_starter("fieldteam");
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        let mut second = s.party[0].clone();
+        second.nickname = Some("Zweiter".into());
+        s.party.push(second);
+    }
+    choose(&mut app, |e| *e == Entry::Team);
+    choose(&mut app, |e| *e == Entry::Member(1));
+    choose(&mut app, |e| *e == Entry::Lead);
+    assert_eq!(session(&app).party[0].nickname.as_deref(), Some("Zweiter"));
+    choose(&mut app, |e| *e == Entry::Deposit);
+    let s = session(&app);
+    assert_eq!((s.party.len(), s.boxed.len()), (1, 1));
+    assert_eq!(s.boxed[0].nickname.as_deref(), Some("Zweiter"));
+    // The last member cannot be boxed.
+    choose(&mut app, |e| *e == Entry::Member(0));
+    assert!(
+        !session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::Deposit && e.enabled)
+    );
+    send(&mut app, Command::Back);
+    choose(&mut app, |e| *e == Entry::Storage);
+    choose(&mut app, |e| *e == Entry::Withdraw(0));
+    let s = session(&app);
+    assert_eq!((s.party.len(), s.boxed.len()), (2, 0));
 }

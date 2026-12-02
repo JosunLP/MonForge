@@ -1,0 +1,270 @@
+use super::*;
+use monforge_domain::{
+    GrowthRate, ItemDef, MoveCategory, MoveDef, MoveTarget, SpeciesDef, StatBlock, Type,
+};
+use monforge_rules::{Compatibility, Edition, Rng, factory::generate};
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct TestDex {
+    species: HashMap<ContentId, SpeciesDef>,
+    moves: HashMap<ContentId, MoveDef>,
+    items: HashMap<ContentId, ItemDef>,
+}
+
+impl Dex for TestDex {
+    fn species(&self, id: &ContentId) -> Option<&SpeciesDef> {
+        self.species.get(id)
+    }
+    fn move_def(&self, id: &ContentId) -> Option<&MoveDef> {
+        self.moves.get(id)
+    }
+    fn item(&self, id: &ContentId) -> Option<&ItemDef> {
+        self.items.get(id)
+    }
+}
+
+fn id(s: &str) -> ContentId {
+    ContentId::new(format!("t:{s}")).unwrap()
+}
+
+fn dex() -> TestDex {
+    let mut d = TestDex::default();
+    d.moves.insert(
+        id("tackle"),
+        MoveDef {
+            id: id("tackle"),
+            name: "tackle".into(),
+            ty: Type::Normal,
+            category: MoveCategory::Physical,
+            power: 40,
+            accuracy: Some(100),
+            pp: 10,
+            priority: 0,
+            target: MoveTarget::Opponent,
+            makes_contact: true,
+            effects: vec![],
+        },
+    );
+    d.species.insert(
+        id("pup"),
+        SpeciesDef {
+            id: id("pup"),
+            name: "pup".into(),
+            types: vec![Type::Normal],
+            base_stats: StatBlock::uniform(60),
+            growth_rate: GrowthRate::Fast,
+            base_exp: 50,
+            catch_rate: 200,
+            female_eighths: Some(4),
+            learnset: vec![(1, id("tackle"))],
+            abilities: vec![],
+            evolves_at_level: None,
+        },
+    );
+    let item = |name: &str, category, use_effect| ItemDef {
+        id: id(name),
+        name: name.into(),
+        category,
+        price: 100,
+        usable_in_battle: true,
+        use_effect,
+        held: vec![],
+    };
+    for i in [
+        item(
+            "potion",
+            ItemCategory::Medicine,
+            Some(UseEffect::HealHp { amount: Some(20) }),
+        ),
+        item(
+            "antidote",
+            ItemCategory::Medicine,
+            Some(UseEffect::CureStatus {
+                status: Some(NonVolatileStatus::Poison),
+            }),
+        ),
+        item(
+            "revive",
+            ItemCategory::Medicine,
+            Some(UseEffect::Revive { denominator: 2 }),
+        ),
+        item(
+            "ether",
+            ItemCategory::Medicine,
+            Some(UseEffect::RestorePp { amount: 5 }),
+        ),
+        item(
+            "ball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+            }),
+        ),
+    ] {
+        d.items.insert(i.id.clone(), i);
+    }
+    d
+}
+
+fn profile() -> RuleProfile {
+    RuleProfile::new(Edition::XY, Compatibility::EditionAccurate)
+}
+
+fn pup(seed: u64) -> Creature {
+    generate(
+        &profile(),
+        &dex(),
+        &id("pup"),
+        20,
+        &mut Rng::from_seed(seed),
+    )
+    .unwrap()
+}
+
+#[test]
+fn stacks_are_capped_and_empty_entries_removed() {
+    let mut bag = Bag::new();
+    assert_eq!(add(&mut bag, &id("potion"), 990), 990);
+    assert_eq!(add(&mut bag, &id("potion"), 20), 9);
+    assert_eq!(bag[&id("potion")], MAX_STACK);
+    assert!(!remove(&mut bag, &id("potion"), 1000));
+    assert!(remove(&mut bag, &id("potion"), MAX_STACK));
+    assert!(bag.is_empty());
+    assert_eq!(add(&mut bag, &id("ball"), 0), 0);
+    assert!(bag.is_empty());
+}
+
+#[test]
+fn pockets_group_by_category() {
+    let d = dex();
+    let mut bag = Bag::new();
+    add(&mut bag, &id("potion"), 2);
+    add(&mut bag, &id("ball"), 5);
+    add(&mut bag, &id("mystery"), 1);
+    assert_eq!(pocket(&bag, &d, ItemCategory::Ball), vec![(id("ball"), 5)]);
+    assert_eq!(
+        pocket(&bag, &d, ItemCategory::Medicine),
+        vec![(id("potion"), 2)]
+    );
+    assert_eq!(
+        pocket(&bag, &d, ItemCategory::Other),
+        vec![(id("mystery"), 1)]
+    );
+}
+
+#[test]
+fn healing_is_capped_and_only_consumes_when_useful() {
+    let d = dex();
+    let mut bag = Bag::from([(id("potion"), 2)]);
+    let mut c = pup(1);
+    let max = c.current_hp;
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("potion"), &mut c),
+        Err(UseError::NoEffect)
+    );
+    assert_eq!(bag[&id("potion")], 2);
+    c.current_hp = max - 5;
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("potion"), &mut c),
+        Ok(UseOutcome::Healed { amount: 5 })
+    );
+    assert_eq!(c.current_hp, max);
+    assert_eq!(bag[&id("potion")], 1);
+    c.current_hp = 0;
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("potion"), &mut c),
+        Err(UseError::NoEffect)
+    );
+}
+
+#[test]
+fn revive_cure_and_pp() {
+    let d = dex();
+    let mut bag = Bag::from([(id("revive"), 1), (id("antidote"), 1), (id("ether"), 1)]);
+    let mut c = pup(2);
+    let max = c.current_hp;
+    c.current_hp = 0;
+    c.status = Some(NonVolatileStatus::Poison);
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("antidote"), &mut c),
+        Err(UseError::NoEffect),
+        "fainted creatures cannot be cured"
+    );
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("revive"), &mut c),
+        Ok(UseOutcome::Revived { hp: max / 2 })
+    );
+    assert_eq!(c.status, None);
+    c.status = Some(NonVolatileStatus::Burn);
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("antidote"), &mut c),
+        Err(UseError::NoEffect),
+        "an antidote does not cure burns"
+    );
+    c.status = Some(NonVolatileStatus::Poison);
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("antidote"), &mut c),
+        Ok(UseOutcome::Cured {
+            status: NonVolatileStatus::Poison
+        })
+    );
+    c.moves[0].pp = 1;
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("ether"), &mut c),
+        Ok(UseOutcome::PpRestored)
+    );
+    assert_eq!(c.moves[0].pp, 6);
+    assert!(bag.is_empty());
+}
+
+#[test]
+fn balls_and_missing_items_are_rejected() {
+    let d = dex();
+    let mut bag = Bag::from([(id("ball"), 1)]);
+    let mut c = pup(3);
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("ball"), &mut c),
+        Err(UseError::NotUsable(id("ball")))
+    );
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("potion"), &mut c),
+        Err(UseError::NotInBag(id("potion")))
+    );
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("nothing"), &mut c),
+        Err(UseError::UnknownItem(id("nothing")))
+    );
+}
+
+#[test]
+fn party_and_box_management_keeps_a_healthy_member() {
+    let mut party = vec![pup(1), pup(2)];
+    let mut storage = Vec::new();
+    let first = party[0].clone();
+    swap(&mut party, 0, 1).unwrap();
+    assert_eq!(party[1], first);
+    assert_eq!(swap(&mut party, 0, 5), Err(PartyError::NoSuchMember(5)));
+
+    party[0].current_hp = 0;
+    assert_eq!(
+        deposit(&mut party, &mut storage, 1),
+        Err(PartyError::LastHealthy)
+    );
+    deposit(&mut party, &mut storage, 0).unwrap();
+    assert_eq!((party.len(), storage.len()), (1, 1));
+    withdraw(&mut party, &mut storage, 0).unwrap();
+    assert_eq!(party.len(), 2);
+    assert_eq!(
+        withdraw(&mut party, &mut storage, 0),
+        Err(PartyError::NoSuchBoxed(0))
+    );
+    while party.len() < MAX_PARTY {
+        party.push(pup(9));
+    }
+    storage.push(pup(10));
+    assert_eq!(
+        withdraw(&mut party, &mut storage, 0),
+        Err(PartyError::PartyFull)
+    );
+}

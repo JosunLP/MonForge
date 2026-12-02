@@ -32,3 +32,7 @@ dir = "content"
 start_map = "demo:home"
 start = [3, 3]
 money = 3000
+
+[localization]
+default = "de"
+languages = ["de", "en"]

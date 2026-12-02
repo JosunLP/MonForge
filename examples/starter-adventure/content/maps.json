@@ -263,7 +263,7 @@
          },
          {
           "op": "say",
-          "text": "Nimm dieses Emberkit. Es wird dich begleiten."
+          "text": "Nimm dieses Glutkitz. Es wird dich begleiten."
          },
          {
           "op": "give_creature",

@@ -77,6 +77,31 @@ pub enum Entry {
     Back,
     Run,
     Continue,
+    /// Overworld: opens a party member's details.
+    Member(u8),
+    /// Overworld: makes the selected member the lead.
+    Lead,
+    /// Overworld: moves the selected member into the box.
+    Deposit,
+    /// Overworld: opens the storage box.
+    Storage,
+    /// Overworld: moves a boxed creature into the party.
+    Withdraw(u16),
+    /// Overworld: uses the selected item on a party member.
+    UseOn(u8),
+}
+
+/// Overworld menus.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum FieldMenu {
+    #[default]
+    Main,
+    Team,
+    Member(usize),
+    Storage,
+    Bag,
+    /// Choosing who receives an item.
+    ItemTarget(ContentId),
 }
 
 /// Battle sub-menus.
@@ -162,6 +187,8 @@ pub struct Session {
     pub captures: u32,
     /// The open battle sub-menu.
     pub submenu: Submenu,
+    /// The open overworld menu.
+    pub field_menu: FieldMenu,
     /// The player's place in the overworld once an adventure started.
     pub world: Option<WorldState>,
     /// A running event script.
@@ -200,6 +227,7 @@ impl Session {
             wins: 0,
             captures: 0,
             submenu: Submenu::Main,
+            field_menu: FieldMenu::Main,
             world: None,
             script: None,
             dialog: None,
@@ -257,7 +285,12 @@ impl Session {
         let lab = self.world.is_none() || self.party.iter().any(|c| !c.is_fainted());
         menu.push(entry("Kampflabor: Wild", Entry::StartWild, lab));
         menu.push(entry("Kampflabor: Doppel", Entry::StartDouble, lab));
-        menu.push(entry("Rasten (Team heilen)", Entry::Rest, true));
+        // Healing and practice rewards would bypass the adventure.
+        menu.push(entry(
+            "Rasten (Team heilen)",
+            Entry::Rest,
+            self.world.is_none(),
+        ));
         let prompt = format!(
             "Siege: {}   Gefangen: {}   Team: {}",
             self.wins,
@@ -482,7 +515,7 @@ impl Session {
                     let action = item_action(battle, def.use_effect.as_ref(), id, party_index);
                     let Some(action) = action else { continue };
                     menu.push(entry(
-                        format!("{} x{n}", text::display_name(&def.name)),
+                        format!("{} x{n}", text::tr(&data.pack, &def.name)),
                         Entry::Item(id.clone()),
                         battle.validate(&data.pack, pos, &action).is_ok(),
                     ));
@@ -531,7 +564,7 @@ impl Session {
             let name = data
                 .pack
                 .move_def(&m.id)
-                .map_or_else(|| m.id.to_string(), |d| text::display_name(&d.name));
+                .map_or_else(|| m.id.to_string(), |d| text::tr(&data.pack, &d.name));
             entry(
                 format!("{name}  {}/{}", m.pp, m.max_pp),
                 Entry::Move(i as u8),
@@ -713,7 +746,8 @@ impl Session {
                         self.flags.insert(TrainerDef::defeat_flag(trainer));
                         data.pack.trainers.get(trainer).map_or(0, |t| t.reward)
                     }
-                    BattleOrigin::Practice => 200,
+                    BattleOrigin::Practice if self.world.is_none() => 200,
+                    BattleOrigin::Practice => 0,
                     BattleOrigin::Wild => 0,
                 };
                 self.money += reward;
@@ -787,6 +821,9 @@ impl Session {
                 if self.screen == Screen::Battle && leavable && self.is_idle() {
                     self.submenu = Submenu::Main;
                     self.battle_menu(data);
+                }
+                if self.screen == Screen::Overworld && self.field_menu != FieldMenu::Main {
+                    self.field_back(data);
                 }
             }
             Command::Choose(i) => {

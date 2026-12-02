@@ -3667,6 +3667,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "monforge-inventory"
+version = "0.1.0"
+dependencies = [
+ "monforge-domain",
+ "monforge-rules",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "monforge-mobile"
 version = "0.1.0"
 dependencies = [
@@ -3705,6 +3714,7 @@ dependencies = [
  "monforge-battle",
  "monforge-content",
  "monforge-domain",
+ "monforge-inventory",
  "monforge-persistence",
  "monforge-rules",
  "monforge-world",

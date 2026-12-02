@@ -5,7 +5,10 @@
 
 use crate::session::SlotView;
 use monforge_battle::{BattleEvent, Outcome, Position};
-use monforge_domain::{BattleStat, ContentId, Creature, Dex, NonVolatileStatus, Weather};
+use monforge_domain::{
+    BattleStat, ContentId, Creature, Dex, ItemCategory, NonVolatileStatus, Weather,
+};
+use monforge_inventory::{PartyError, UseError, UseOutcome};
 use std::collections::HashMap;
 
 /// `move.flame_lash` → `Flame Lash`.
@@ -23,9 +26,15 @@ pub fn display_name(key: &str) -> String {
         .join(" ")
 }
 
+/// Localised text for a key, or a readable fallback derived from it.
+pub fn tr(dex: &dyn Dex, key: &str) -> String {
+    dex.text(key)
+        .map_or_else(|| display_name(key), str::to_string)
+}
+
 pub fn species_name(dex: &dyn Dex, id: &ContentId) -> String {
     dex.species(id)
-        .map_or_else(|| id.name().to_string(), |s| display_name(&s.name))
+        .map_or_else(|| id.name().to_string(), |s| tr(dex, &s.name))
 }
 
 pub fn creature_name(dex: &dyn Dex, c: &Creature) -> String {
@@ -66,6 +75,46 @@ fn weather_name(w: Weather) -> &'static str {
     }
 }
 
+pub fn pocket_name(category: ItemCategory) -> &'static str {
+    match category {
+        ItemCategory::Medicine => "Medizin",
+        ItemCategory::Ball => "Bälle",
+        ItemCategory::Battle => "Kampf",
+        ItemCategory::Held => "Tragen",
+        ItemCategory::Berry => "Beeren",
+        ItemCategory::Key => "Basis",
+        ItemCategory::Other => "Sonstiges",
+    }
+}
+
+pub fn use_outcome(name: &str, outcome: UseOutcome) -> String {
+    match outcome {
+        UseOutcome::Healed { amount } => format!("{name} erholt sich um {amount} KP."),
+        UseOutcome::Cured { status } => {
+            format!("{name} ist nicht mehr {}.", status_name(status))
+        }
+        UseOutcome::Revived { hp } => format!("{name} ist wieder kampfbereit ({hp} KP)."),
+        UseOutcome::PpRestored => format!("Die AP von {name} wurden aufgefüllt."),
+    }
+}
+
+pub fn use_error(e: &UseError) -> String {
+    match e {
+        UseError::NoEffect => "Das hätte keine Wirkung.".into(),
+        UseError::NotUsable(_) => "Das kann hier nicht benutzt werden.".into(),
+        UseError::NotInBag(_) | UseError::UnknownItem(_) => "Dieses Item fehlt.".into(),
+    }
+}
+
+pub fn party_error(e: &PartyError) -> String {
+    match e {
+        PartyError::PartyFull => "Das Team ist voll (max. 6).".into(),
+        PartyError::BoxFull => "Die Box ist voll.".into(),
+        PartyError::LastHealthy => "Mindestens ein kampffähiges Wesen muss im Team bleiben.".into(),
+        PartyError::NoSuchMember(_) | PartyError::NoSuchBoxed(_) => "Ungültige Auswahl.".into(),
+    }
+}
+
 /// A log line for an event, or `None` for events that are only shown
 /// through HP bars and effects.
 pub fn describe(
@@ -83,7 +132,7 @@ pub fn describe(
     };
     let item = |id: &ContentId| {
         dex.item(id)
-            .map_or_else(|| id.name().to_string(), |d| display_name(&d.name))
+            .map_or_else(|| id.name().to_string(), |d| tr(dex, &d.name))
     };
     Some(match e {
         BattleEvent::TurnStarted { .. }
@@ -93,7 +142,7 @@ pub fn describe(
         BattleEvent::MoveUsed { pos, move_id } => {
             let mv = dex
                 .move_def(move_id)
-                .map_or_else(|| move_id.name().to_string(), |m| display_name(&m.name));
+                .map_or_else(|| move_id.name().to_string(), |m| tr(dex, &m.name));
             format!("{} setzt {mv} ein!", who(pos))
         }
         BattleEvent::Struggled { pos } => format!("{} wehrt sich verzweifelt!", who(pos)),
@@ -103,7 +152,7 @@ pub fn describe(
         BattleEvent::AbilityActivated { pos, ability } => {
             let name = dex
                 .ability(ability)
-                .map_or_else(|| ability.name().to_string(), |a| display_name(&a.name));
+                .map_or_else(|| ability.name().to_string(), |a| tr(dex, &a.name));
             format!("[{name} von {}]", who(pos))
         }
         BattleEvent::HeldItemActivated { pos, item: i } => {
@@ -185,7 +234,7 @@ pub fn describe(
         BattleEvent::MoveLearned { move_id, .. } => {
             let mv = dex
                 .move_def(move_id)
-                .map_or_else(|| move_id.name().to_string(), |m| display_name(&m.name));
+                .map_or_else(|| move_id.name().to_string(), |m| tr(dex, &m.name));
             format!("{mv} erlernt!")
         }
         BattleEvent::MoveNotLearned { .. } => return None,

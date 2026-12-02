@@ -2,10 +2,10 @@
 //! and battles started from the world (vertical slice, concept §19).
 
 use crate::content::GameData;
-use crate::session::{Entry, MenuEntry, SavePath, Screen, Session, Submenu};
+use crate::session::{Entry, FieldMenu, MenuEntry, SavePath, Screen, Session, Submenu};
 use crate::text;
 use monforge_battle::{BattleFormat, BattleKind};
-use monforge_domain::{ContentId, Creature, Dex, MoveSlot};
+use monforge_domain::{ContentId, Creature, Dex, MoveSlot, UseEffect};
 use monforge_rules::factory::generate;
 use monforge_world::{
     BattleOrigin, Direction, MapSource, Op, Point, ScriptContext, ScriptRunner, StepOutcome,
@@ -65,6 +65,7 @@ impl Session {
         }
         self.screen = Screen::Overworld;
         self.submenu = Submenu::Main;
+        self.field_menu = FieldMenu::Main;
         self.world_version += 1;
         if self.script.is_some() && self.dialog.is_none() {
             self.run_script(data);
@@ -77,18 +78,142 @@ impl Session {
         self.world
             .as_ref()
             .and_then(|w| data.pack.map(&w.map))
-            .map_or_else(String::new, |m| text::display_name(&m.name))
+            .map_or_else(String::new, |m| text::tr(&data.pack, &m.name))
     }
 
-    fn overworld_menu(&mut self, data: &GameData) {
-        let entry = |label: &str, entry| MenuEntry {
-            label: label.into(),
+    pub(crate) fn overworld_menu(&mut self, data: &GameData) {
+        let entry = |label: String, entry, enabled| MenuEntry {
+            label,
             entry,
-            enabled: true,
+            enabled,
         };
+        let back = || entry("Zurück".into(), Entry::Back, true);
         if let Some(text) = self.dialog.clone() {
-            self.set_menu(text, vec![entry("Weiter", Entry::Next)]);
+            self.set_menu(text, vec![entry("Weiter".into(), Entry::Next, true)]);
             return;
+        }
+        let member = |c: &Creature| {
+            let status = c
+                .status
+                .map(|s| format!(" [{}]", text::status_name(s)))
+                .unwrap_or_default();
+            let max = monforge_rules::evolution::creature_stats(&data.profile, &data.pack, c)
+                .map_or(c.current_hp, |s| s.hp);
+            format!(
+                "{} Lv{}  {}/{} KP{status}",
+                text::creature_name(&data.pack, c),
+                c.level,
+                c.current_hp,
+                max
+            )
+        };
+        match self.field_menu.clone() {
+            FieldMenu::Main => {}
+            FieldMenu::Team => {
+                let mut menu: Vec<MenuEntry> = self
+                    .party
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| entry(member(c), Entry::Member(i as u8), true))
+                    .collect();
+                menu.push(entry(
+                    format!("Box ({})", self.boxed.len()),
+                    Entry::Storage,
+                    true,
+                ));
+                menu.push(back());
+                self.set_menu("Dein Team", menu);
+                return;
+            }
+            FieldMenu::Member(i) => {
+                let Some(c) = self.party.get(i) else {
+                    self.field_menu = FieldMenu::Team;
+                    return self.overworld_menu(data);
+                };
+                let moves: Vec<String> = c
+                    .moves
+                    .iter()
+                    .map(|m| {
+                        let name = data
+                            .pack
+                            .move_def(&m.id)
+                            .map_or_else(|| m.id.to_string(), |d| text::tr(&data.pack, &d.name));
+                        format!("{name} {}/{}", m.pp, m.max_pp)
+                    })
+                    .collect();
+                let prompt = format!("{} - {}", member(c), moves.join(", "));
+                let menu = vec![
+                    entry("An die Spitze".into(), Entry::Lead, i > 0),
+                    entry("In die Box".into(), Entry::Deposit, self.party.len() > 1),
+                    back(),
+                ];
+                self.set_menu(prompt, menu);
+                return;
+            }
+            FieldMenu::Storage => {
+                let full = self.party.len() >= monforge_inventory::MAX_PARTY;
+                let mut menu: Vec<MenuEntry> = self
+                    .boxed
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| entry(member(c), Entry::Withdraw(i as u16), !full))
+                    .collect();
+                menu.push(back());
+                let prompt = if self.boxed.is_empty() {
+                    "Die Box ist leer.".to_string()
+                } else {
+                    "Wen ins Team holen?".to_string()
+                };
+                self.set_menu(prompt, menu);
+                return;
+            }
+            FieldMenu::Bag => {
+                let mut menu = Vec::new();
+                for category in monforge_inventory::POCKETS {
+                    for (id, n) in monforge_inventory::pocket(&self.bag, &data.pack, category) {
+                        let usable = data.pack.item(&id).is_some_and(|d| {
+                            matches!(
+                                d.use_effect,
+                                Some(
+                                    UseEffect::HealHp { .. }
+                                        | UseEffect::CureStatus { .. }
+                                        | UseEffect::Revive { .. }
+                                        | UseEffect::RestorePp { .. }
+                                )
+                            )
+                        });
+                        menu.push(entry(
+                            format!(
+                                "{} x{n}  ({})",
+                                item_name(data, &id),
+                                text::pocket_name(category)
+                            ),
+                            Entry::Item(id),
+                            usable,
+                        ));
+                    }
+                }
+                menu.push(back());
+                let prompt = if self.bag.is_empty() {
+                    "Die Tasche ist leer.".to_string()
+                } else {
+                    format!("Tasche - {} Münzen", self.money)
+                };
+                self.set_menu(prompt, menu);
+                return;
+            }
+            FieldMenu::ItemTarget(item) => {
+                let mut menu: Vec<MenuEntry> = self
+                    .party
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| entry(member(c), Entry::UseOn(i as u8), true))
+                    .collect();
+                menu.push(back());
+                let n = self.bag.get(&item).copied().unwrap_or(0);
+                self.set_menu(format!("{} x{n} - für wen?", item_name(data, &item)), menu);
+                return;
+            }
         }
         let prompt = format!(
             "{}   Team: {}   Münzen: {}",
@@ -99,16 +224,29 @@ impl Session {
         self.set_menu(
             prompt,
             vec![
-                entry("Sprechen / Untersuchen", Entry::Talk),
-                entry("Speichern", Entry::SaveNow),
-                entry("Zum Titel", Entry::ToTitle),
+                entry("Sprechen / Untersuchen".into(), Entry::Talk, true),
+                entry("Team".into(), Entry::Team, !self.party.is_empty()),
+                entry("Tasche".into(), Entry::Bag, true),
+                entry("Speichern".into(), Entry::SaveNow, true),
+                entry("Zum Titel".into(), Entry::ToTitle, true),
             ],
         );
+    }
+
+    /// Goes up one overworld menu level.
+    pub(crate) fn field_back(&mut self, data: &GameData) {
+        self.field_menu = match self.field_menu {
+            FieldMenu::Member(_) | FieldMenu::Storage => FieldMenu::Team,
+            FieldMenu::ItemTarget(_) => FieldMenu::Bag,
+            _ => FieldMenu::Main,
+        };
+        self.overworld_menu(data);
     }
 
     /// The player may walk: no dialog, script or battle is active.
     pub fn can_walk(&self) -> bool {
         self.screen == Screen::Overworld
+            && self.field_menu == FieldMenu::Main
             && self.dialog.is_none()
             && self.script.is_none()
             && self.is_idle()
@@ -394,8 +532,82 @@ impl Session {
                 self.screen = Screen::Title;
                 self.title_menu(false);
             }
+            Entry::Team => self.open(data, FieldMenu::Team),
+            Entry::Bag => self.open(data, FieldMenu::Bag),
+            Entry::Storage => self.open(data, FieldMenu::Storage),
+            Entry::Member(i) => self.open(data, FieldMenu::Member(usize::from(i))),
+            Entry::Back => self.field_back(data),
+            Entry::Lead => {
+                if let FieldMenu::Member(i) = self.field_menu
+                    && monforge_inventory::swap(&mut self.party, 0, i).is_ok()
+                {
+                    self.log.push("Neue Reihenfolge im Team.".into());
+                    self.save_on_idle = true;
+                    self.open(data, FieldMenu::Member(0));
+                }
+            }
+            Entry::Deposit => {
+                if let FieldMenu::Member(i) = self.field_menu {
+                    match monforge_inventory::deposit(&mut self.party, &mut self.boxed, i) {
+                        Ok(()) => {
+                            self.log.push("In die Box geschickt.".into());
+                            self.save_on_idle = true;
+                            self.open(data, FieldMenu::Team);
+                        }
+                        Err(e) => self.log.push(text::party_error(&e)),
+                    }
+                }
+            }
+            Entry::Withdraw(i) => {
+                match monforge_inventory::withdraw(&mut self.party, &mut self.boxed, usize::from(i))
+                {
+                    Ok(()) => {
+                        self.log.push("Ins Team geholt.".into());
+                        self.save_on_idle = true;
+                        self.open(data, FieldMenu::Storage);
+                    }
+                    Err(e) => self.log.push(text::party_error(&e)),
+                }
+            }
+            Entry::Item(id) => self.open(data, FieldMenu::ItemTarget(id)),
+            Entry::UseOn(i) => {
+                let FieldMenu::ItemTarget(item) = self.field_menu.clone() else {
+                    return;
+                };
+                let Some(target) = self.party.get_mut(usize::from(i)) else {
+                    return;
+                };
+                let name = text::creature_name(&data.pack, target);
+                match monforge_inventory::use_on(
+                    &data.profile,
+                    &data.pack,
+                    &mut self.bag,
+                    &item,
+                    target,
+                ) {
+                    Ok(outcome) => {
+                        self.log.push(text::use_outcome(&name, outcome));
+                        self.save_on_idle = true;
+                    }
+                    Err(e) => self.log.push(text::use_error(&e)),
+                }
+                let menu = if self.bag.contains_key(&item) {
+                    FieldMenu::ItemTarget(item)
+                } else {
+                    FieldMenu::Bag
+                };
+                self.open(data, menu);
+            }
             _ => {}
         }
+    }
+
+    fn open(&mut self, data: &GameData, menu: FieldMenu) {
+        if self.dialog.is_some() || self.script.is_some() {
+            return;
+        }
+        self.field_menu = menu;
+        self.overworld_menu(data);
     }
 
     /// Living party members (for the HUD).
@@ -407,5 +619,5 @@ impl Session {
 fn item_name(data: &GameData, id: &ContentId) -> String {
     data.pack
         .item(id)
-        .map_or_else(|| id.to_string(), |d| text::display_name(&d.name))
+        .map_or_else(|| id.to_string(), |d| text::tr(&data.pack, &d.name))
 }

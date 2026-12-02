@@ -41,6 +41,10 @@ pub struct ContentPack {
     pub items: BTreeMap<ContentId, ItemDef>,
     pub trainers: BTreeMap<ContentId, TrainerDef>,
     pub maps: BTreeMap<ContentId, MapDef>,
+    /// Localised strings per language: `strings.<lang>.json`.
+    pub strings: BTreeMap<String, BTreeMap<String, String>>,
+    /// Language used by [`Dex::text`].
+    pub language: Option<String>,
 }
 
 impl MapSource for ContentPack {
@@ -62,6 +66,26 @@ impl Dex for ContentPack {
     fn item(&self, id: &ContentId) -> Option<&ItemDef> {
         self.items.get(id)
     }
+    fn text(&self, key: &str) -> Option<&str> {
+        let lang = self.language.as_ref()?;
+        self.strings.get(lang)?.get(key).map(String::as_str)
+    }
+}
+
+/// The language of a `strings.<lang>.json` document name, e.g. `de` or
+/// `pt-BR`.
+pub fn strings_language(name: &str) -> Option<&str> {
+    let lang = name.strip_prefix("strings.")?.strip_suffix(".json")?;
+    let valid = match lang.split_once('-') {
+        None => lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase()),
+        Some((l, r)) => {
+            l.len() == 2
+                && l.bytes().all(|b| b.is_ascii_lowercase())
+                && r.len() == 2
+                && r.bytes().all(|b| b.is_ascii_uppercase())
+        }
+    };
+    valid.then_some(lang)
 }
 
 /// File names of a content directory, in load order.
@@ -105,11 +129,22 @@ impl ContentPack {
     /// Loads the [`CONTENT_FILES`] of a content directory. Missing files
     /// are treated as empty.
     pub fn load_dir(dir: &Path) -> Result<Self, PackError> {
-        let mut docs = Vec::new();
+        let mut docs: Vec<(String, String)> = Vec::new();
         for name in CONTENT_FILES {
-            docs.push((name, read_text(&dir.join(name))?));
+            docs.push((name.to_string(), read_text(&dir.join(name))?));
         }
-        let refs: Vec<(&str, &str)> = docs.iter().map(|(n, t)| (*n, t.as_str())).collect();
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            let mut names: Vec<String> = entries
+                .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                .filter(|n| strings_language(n).is_some())
+                .collect();
+            names.sort();
+            for name in names {
+                let text = read_text(&dir.join(&name))?;
+                docs.push((name, text));
+            }
+        }
+        let refs: Vec<(&str, &str)> = docs.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
         Self::from_documents(&refs)
     }
 
@@ -122,7 +157,10 @@ impl ContentPack {
                 .find(|(n, _)| *n == name)
                 .map_or("", |(_, t)| *t)
         };
-        if let Some((unknown, _)) = docs.iter().find(|(n, _)| !CONTENT_FILES.contains(n)) {
+        if let Some((unknown, _)) = docs
+            .iter()
+            .find(|(n, _)| !CONTENT_FILES.contains(n) && strings_language(n).is_none())
+        {
             return Err(PackError::UnknownDocument((*unknown).to_string()));
         }
         let mut pack = ContentPack::default();
@@ -150,7 +188,64 @@ impl ContentPack {
             }
             pack.maps.insert(m.id.clone(), m);
         }
+        for (name, text) in docs {
+            let Some(lang) = strings_language(name) else {
+                continue;
+            };
+            let table: BTreeMap<String, String> = if text.trim().is_empty() {
+                BTreeMap::new()
+            } else {
+                serde_json::from_str(text).map_err(|source| PackError::Json {
+                    path: (*name).into(),
+                    source,
+                })?
+            };
+            pack.strings.insert(lang.to_string(), table);
+        }
         Ok(pack)
+    }
+
+    /// Selects the language for [`Dex::text`].
+    pub fn set_language(&mut self, language: &str) {
+        self.language = Some(language.to_string());
+    }
+
+    /// Every localisation key the content refers to.
+    pub fn text_keys(&self) -> Vec<&str> {
+        let mut keys: Vec<&str> = Vec::new();
+        keys.extend(self.species.values().map(|s| s.name.as_str()));
+        keys.extend(self.moves.values().map(|m| m.name.as_str()));
+        keys.extend(self.abilities.values().map(|a| a.name.as_str()));
+        keys.extend(self.items.values().map(|i| i.name.as_str()));
+        keys.extend(self.maps.values().map(|m| m.name.as_str()));
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    }
+
+    /// Reports keys without a translation in one of `languages`, and
+    /// languages without a strings file.
+    pub fn validate_strings(&self, languages: &[String]) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        for lang in languages {
+            let file = format!("strings.{lang}.json");
+            let Some(table) = self.strings.get(lang) else {
+                out.push(Diagnostic {
+                    location: file,
+                    message: format!("no strings file for language `{lang}`"),
+                });
+                continue;
+            };
+            for key in self.text_keys() {
+                if !table.contains_key(key) {
+                    out.push(Diagnostic {
+                        location: file.clone(),
+                        message: format!("missing translation for `{key}`"),
+                    });
+                }
+            }
+        }
+        out
     }
 
     pub fn add_ability(&mut self, a: AbilityDef) -> Result<(), PackError> {

@@ -1,0 +1,16 @@
+[package]
+name = "monforge-inventory"
+description = "MonForge inventory: bag pockets, item use outside battle, party and box management"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+monforge-domain.workspace = true
+monforge-rules.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

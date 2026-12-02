@@ -1,0 +1,211 @@
+//! # MonForge Inventory
+//!
+//! Bag handling, item use outside of battle and party/box management
+//! (concept §8.12). Pure functions over save data, so editor, runtime
+//! and server validate the same way.
+
+use monforge_domain::{ContentId, Creature, Dex, ItemCategory, NonVolatileStatus, UseEffect};
+use monforge_rules::{RuleProfile, evolution::creature_stats};
+use std::collections::BTreeMap;
+
+/// Item counts as stored in save data.
+pub type Bag = BTreeMap<ContentId, u16>;
+
+/// Largest stack of a single item.
+pub const MAX_STACK: u16 = 999;
+/// Party size limit.
+pub const MAX_PARTY: usize = 6;
+/// Creatures per storage box.
+pub const BOX_SIZE: usize = 30;
+
+/// Pockets in display order.
+pub const POCKETS: [ItemCategory; 7] = [
+    ItemCategory::Medicine,
+    ItemCategory::Ball,
+    ItemCategory::Battle,
+    ItemCategory::Berry,
+    ItemCategory::Held,
+    ItemCategory::Key,
+    ItemCategory::Other,
+];
+
+/// Adds items; returns how many fit (stacks are capped at [`MAX_STACK`]).
+pub fn add(bag: &mut Bag, item: &ContentId, n: u16) -> u16 {
+    let entry = bag.entry(item.clone()).or_default();
+    let added = n.min(MAX_STACK - *entry);
+    *entry += added;
+    if *entry == 0 {
+        bag.remove(item);
+    }
+    added
+}
+
+/// Removes `n` items if available.
+pub fn remove(bag: &mut Bag, item: &ContentId, n: u16) -> bool {
+    match bag.get_mut(item) {
+        Some(c) if *c >= n => {
+            *c -= n;
+            if *c == 0 {
+                bag.remove(item);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Items of one pocket, in id order. Unknown items land in `Other`.
+pub fn pocket(bag: &Bag, dex: &dyn Dex, category: ItemCategory) -> Vec<(ContentId, u16)> {
+    bag.iter()
+        .filter(|(id, _)| dex.item(id).map_or(ItemCategory::Other, |d| d.category) == category)
+        .map(|(id, n)| (id.clone(), *n))
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum UseError {
+    #[error("unknown item `{0}`")]
+    UnknownItem(ContentId),
+    #[error("item `{0}` is not in the bag")]
+    NotInBag(ContentId),
+    #[error("item `{0}` cannot be used here")]
+    NotUsable(ContentId),
+    #[error("it would have no effect")]
+    NoEffect,
+}
+
+/// What an item did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UseOutcome {
+    Healed { amount: u16 },
+    Cured { status: NonVolatileStatus },
+    Revived { hp: u16 },
+    PpRestored,
+}
+
+/// Uses a bag item on a party member outside of battle. The item is only
+/// consumed if it has an effect.
+pub fn use_on(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    bag: &mut Bag,
+    item: &ContentId,
+    target: &mut Creature,
+) -> Result<UseOutcome, UseError> {
+    let def = dex
+        .item(item)
+        .ok_or_else(|| UseError::UnknownItem(item.clone()))?;
+    if bag.get(item).copied().unwrap_or(0) == 0 {
+        return Err(UseError::NotInBag(item.clone()));
+    }
+    let max_hp = creature_stats(profile, dex, target).map_or(target.current_hp, |s| s.hp);
+    let outcome = match &def.use_effect {
+        Some(UseEffect::HealHp { amount }) => {
+            if target.is_fainted() || target.current_hp >= max_hp {
+                return Err(UseError::NoEffect);
+            }
+            let missing = max_hp - target.current_hp;
+            let heal = amount.map_or(missing, |a| a.min(missing));
+            target.current_hp += heal;
+            UseOutcome::Healed { amount: heal }
+        }
+        Some(UseEffect::CureStatus { status }) => match target.status {
+            Some(s) if !target.is_fainted() && status.is_none_or(|w| w == s) => {
+                target.status = None;
+                UseOutcome::Cured { status: s }
+            }
+            _ => return Err(UseError::NoEffect),
+        },
+        Some(UseEffect::Revive { denominator }) => {
+            if !target.is_fainted() {
+                return Err(UseError::NoEffect);
+            }
+            target.current_hp = (max_hp / u16::from((*denominator).max(1))).max(1);
+            target.status = None;
+            UseOutcome::Revived {
+                hp: target.current_hp,
+            }
+        }
+        Some(UseEffect::RestorePp { amount }) => {
+            if target.moves.iter().all(|m| m.pp >= m.max_pp) {
+                return Err(UseError::NoEffect);
+            }
+            for m in &mut target.moves {
+                m.pp = m.pp.saturating_add(*amount).min(m.max_pp);
+            }
+            UseOutcome::PpRestored
+        }
+        Some(UseEffect::Ball { .. } | UseEffect::StatBoost { .. }) | None => {
+            return Err(UseError::NotUsable(item.clone()));
+        }
+    };
+    remove(bag, item, 1);
+    Ok(outcome)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PartyError {
+    #[error("party slot {0} does not exist")]
+    NoSuchMember(usize),
+    #[error("box slot {0} does not exist")]
+    NoSuchBoxed(usize),
+    #[error("the party is full")]
+    PartyFull,
+    #[error("the box is full")]
+    BoxFull,
+    #[error("at least one creature able to battle must stay in the party")]
+    LastHealthy,
+}
+
+/// Swaps two party members (e.g. to change the lead).
+pub fn swap(party: &mut [Creature], a: usize, b: usize) -> Result<(), PartyError> {
+    for i in [a, b] {
+        if i >= party.len() {
+            return Err(PartyError::NoSuchMember(i));
+        }
+    }
+    party.swap(a, b);
+    Ok(())
+}
+
+/// Moves a party member into a box.
+pub fn deposit(
+    party: &mut Vec<Creature>,
+    storage: &mut Vec<Creature>,
+    index: usize,
+) -> Result<(), PartyError> {
+    if index >= party.len() {
+        return Err(PartyError::NoSuchMember(index));
+    }
+    if storage.len() >= BOX_SIZE {
+        return Err(PartyError::BoxFull);
+    }
+    let healthy_left = party
+        .iter()
+        .enumerate()
+        .any(|(i, o)| i != index && !o.is_fainted());
+    if !healthy_left {
+        return Err(PartyError::LastHealthy);
+    }
+    storage.push(party.remove(index));
+    Ok(())
+}
+
+/// Moves a boxed creature into the party.
+pub fn withdraw(
+    party: &mut Vec<Creature>,
+    storage: &mut Vec<Creature>,
+    index: usize,
+) -> Result<(), PartyError> {
+    if index >= storage.len() {
+        return Err(PartyError::NoSuchBoxed(index));
+    }
+    if party.len() >= MAX_PARTY {
+        return Err(PartyError::PartyFull);
+    }
+    party.push(storage.remove(index));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

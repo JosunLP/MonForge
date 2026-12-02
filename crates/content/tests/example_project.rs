@@ -137,3 +137,77 @@ fn broken_references_are_reported() {
     );
     assert!(msgs.iter().any(|m| m.contains("Speed")));
 }
+
+#[test]
+fn localisation_is_complete_and_selectable() {
+    use monforge_domain::Dex;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/starter-adventure");
+    let cfg = ProjectConfig::load(&root.join("monforge.toml")).unwrap();
+    let l10n = cfg.localization.clone().expect("example is localised");
+    let mut pack = ContentPack::load_dir(&root.join(&cfg.content.dir)).unwrap();
+    assert_eq!(pack.validate_strings(&l10n.languages), vec![]);
+    assert_eq!(pack.text("map.lab"), None, "no language selected yet");
+    pack.set_language("de");
+    assert_eq!(pack.text("map.lab"), Some("Labor"));
+    pack.set_language("en");
+    assert_eq!(pack.text("map.lab"), Some("Lab"));
+}
+
+#[test]
+fn missing_translations_are_reported() {
+    let pack = ContentPack::from_documents(&[
+        (
+            "items.json",
+            r#"[{ "id": "x:a", "name": "item.a", "category": "other" },
+                { "id": "x:b", "name": "item.b", "category": "other" }]"#,
+        ),
+        ("strings.de.json", r#"{ "item.a": "A" }"#),
+    ])
+    .unwrap();
+    let msgs: Vec<_> = pack
+        .validate_strings(&["de".into(), "fr".into()])
+        .into_iter()
+        .map(|d| format!("{}: {}", d.location, d.message))
+        .collect();
+    assert_eq!(
+        msgs,
+        vec![
+            "strings.de.json: missing translation for `item.b`".to_string(),
+            "strings.fr.json: no strings file for language `fr`".to_string(),
+        ]
+    );
+    assert!(monforge_content::strings_language("strings.pt-BR.json").is_some());
+    assert!(monforge_content::strings_language("strings.german.json").is_none());
+    assert!(ContentPack::from_documents(&[("strings.german.json", "{}")]).is_err());
+
+    let mut cfg = ProjectConfig::parse(
+        r#"
+[game]
+id = "org.example.x"
+title = "X"
+[rules]
+profile = "gen6-xy"
+[presentation]
+profile = "advanced-pixel"
+logical_resolution = [384, 216]
+[platforms]
+enabled = ["linux"]
+[localization]
+default = "fr"
+languages = ["de", "english"]
+"#,
+    )
+    .unwrap();
+    let msgs: Vec<_> = cfg.validate().into_iter().map(|d| d.message).collect();
+    assert!(
+        msgs.iter().any(|m| m.contains("default language `fr`")),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.iter()
+            .any(|m| m.contains("`english` is not a language code")),
+        "{msgs:?}"
+    );
+    cfg.localization = None;
+    assert!(cfg.validate().is_empty());
+}
