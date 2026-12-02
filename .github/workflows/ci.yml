@@ -143,8 +143,12 @@ jobs:
           name: android-smoke
           path: android-smoke
 
+  # Xcode project (XcodeGen), builds for device and simulator, and a smoke
+  # test in the simulator: start, Metal rendering, background and resume,
+  # save file, no crash (concept §15.2).
   ios:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -155,10 +159,28 @@ jobs:
         run: |
           cargo build -p monforge-mobile --release --target aarch64-apple-ios
           cargo build -p monforge-mobile --release --target aarch64-apple-ios-sim
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          cd apps/mobile/ios && xcodegen generate
+      - name: Build the app for the simulator and (unsigned) for devices
+        run: |
+          xcodebuild -project apps/mobile/ios/MonForge.xcodeproj -scheme MonForge \
+            -configuration Release -sdk iphonesimulator -derivedDataPath build/ios build
+          xcodebuild -project apps/mobile/ios/MonForge.xcodeproj -scheme MonForge \
+            -configuration Release -sdk iphoneos -derivedDataPath build/ios build \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Simulator smoke test
+        run: apps/mobile/ios/simulator-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-smoke
+          path: ios-smoke
       - uses: actions/upload-artifact@v4
         with:
-          name: ios-staticlib
+          name: ios-app
           path: |
-            target/aarch64-apple-ios/release/libmonforge_mobile.a
-            target/aarch64-apple-ios-sim/release/libmonforge_mobile.a
+            build/ios/Build/Products/Release-iphonesimulator/MonForge.app
+            build/ios/Build/Products/Release-iphoneos/MonForge.app
           if-no-files-found: error

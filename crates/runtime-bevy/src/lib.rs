@@ -45,6 +45,9 @@ pub struct RuntimeConfig {
     pub seed: u64,
     /// Load an existing save at startup.
     pub load_save: bool,
+    /// Skip the title screen: continue the saved adventure or start a new
+    /// one (automated smoke tests on devices without scripted touch input).
+    pub autostart: bool,
 }
 
 impl Default for RuntimeConfig {
@@ -55,6 +58,7 @@ impl Default for RuntimeConfig {
             playback_ms: 650,
             seed: 0x6d6f_6e66_6f72_6765,
             load_save: true,
+            autostart: false,
         }
     }
 }
@@ -76,6 +80,7 @@ pub struct LogicPlugin {
     pub playback_ms: u32,
     pub seed: u64,
     pub load_save: bool,
+    pub autostart: bool,
 }
 
 impl LogicPlugin {
@@ -90,6 +95,7 @@ impl LogicPlugin {
             playback_ms: config.playback_ms,
             seed: config.seed,
             load_save: config.load_save,
+            autostart: config.autostart,
         }
     }
 }
@@ -115,6 +121,9 @@ impl Plugin for LogicPlugin {
             );
         if self.load_save {
             app.add_systems(Startup, session::load_save);
+        }
+        if self.autostart {
+            app.add_systems(Startup, session::autostart.after(session::load_save));
         }
     }
 }

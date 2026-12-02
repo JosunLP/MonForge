@@ -1280,3 +1280,17 @@ pub(crate) fn load_save(mut session: ResMut<Session>, data: Res<GameData>, path:
         Err(e) => info!("no save loaded: {e}"),
     }
 }
+
+/// Skips the title screen: continues a loaded adventure or starts a new one.
+pub(crate) fn autostart(mut session: ResMut<Session>, data: Res<GameData>) {
+    if session.screen != Screen::Title {
+        return;
+    }
+    if session.world.is_some() {
+        session.enter_overworld(&data);
+        info!("autostart: adventure continued");
+    } else {
+        session.new_adventure(&data);
+        info!("autostart: new adventure");
+    }
+}

@@ -2,3 +2,4 @@
 **/*.rs.bk
 *.sav.tmp
 /apps/mobile/android/jniLibs/
+/build/

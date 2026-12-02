@@ -455,3 +455,30 @@ fn language_can_be_switched_on_the_title_screen() {
         session(&app).prompt
     );
 }
+
+#[test]
+fn autostart_begins_a_new_adventure_only_without_a_save() {
+    let path = save_file("autostart");
+    let config = |load| RuntimeConfig {
+        save_path: Some(path.clone()),
+        playback_ms: 0,
+        seed: 5,
+        load_save: load,
+        autostart: true,
+        ..RuntimeConfig::default()
+    };
+    let mut first = App::new();
+    first.add_plugins((MinimalPlugins, LogicPlugin::new(&config(true))));
+    first.update();
+    assert_eq!(session(&first).screen, Screen::Overworld);
+    assert_eq!(at(&first).0, "demo:home");
+    walk(&mut first, Down, 1);
+    send(&mut first, Command::Save);
+    let moved = at(&first);
+
+    // A second start resumes the save instead of starting over.
+    let mut second = App::new();
+    second.add_plugins((MinimalPlugins, LogicPlugin::new(&config(true))));
+    second.update();
+    assert_eq!(at(&second), moved);
+}
