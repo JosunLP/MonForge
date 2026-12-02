@@ -165,11 +165,15 @@ jobs:
           cd apps/mobile/ios && xcodegen generate
       - name: Build the app for the simulator and (unsigned) for devices
         run: |
+          # The build phase runs with Xcode's environment: hand it cargo.
+          cargo_bin="$(command -v cargo)"
+          echo "cargo: $cargo_bin, rustup home: $(rustup show home)"
           xcodebuild -project apps/mobile/ios/MonForge.xcodeproj -scheme MonForge \
-            -configuration Release -sdk iphonesimulator -derivedDataPath build/ios build
+            -configuration Release -sdk iphonesimulator -derivedDataPath build/ios build \
+            CARGO="$cargo_bin"
           xcodebuild -project apps/mobile/ios/MonForge.xcodeproj -scheme MonForge \
             -configuration Release -sdk iphoneos -derivedDataPath build/ios build \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO CARGO="$cargo_bin"
       - name: Simulator smoke test
         run: apps/mobile/ios/simulator-smoke.sh
       - uses: actions/upload-artifact@v4

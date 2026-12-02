@@ -12,9 +12,13 @@ root="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$root"
 path="${CARGO_HOME:-$HOME/.cargo}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 # Resolve cargo first: BSD env looks the program up in the old PATH.
+# `CARGO` (e.g. an xcodebuild setting) wins; otherwise common locations.
 cargo=""
+if [ -n "${CARGO:-}" ] && [ -x "$CARGO" ]; then
+    cargo="$CARGO"
+fi
 for dir in "${CARGO_HOME:-}/bin" "$HOME/.cargo/bin" /opt/homebrew/bin /usr/local/bin; do
-    if [ -x "$dir/cargo" ]; then
+    if [ -z "$cargo" ] && [ -x "$dir/cargo" ]; then
         cargo="$dir/cargo"
         break
     fi
@@ -24,6 +28,7 @@ if [ -z "$cargo" ]; then
     ls -la "$HOME/.cargo/bin" >&2 || true
     exit 1
 fi
+path="$(dirname "$cargo"):$path"
 echo "Building monforge-mobile for $target with $cargo"
 exec env -i HOME="$HOME" PATH="$path" TERM="${TERM:-dumb}" \
     ${CARGO_HOME:+CARGO_HOME="$CARGO_HOME"} ${RUSTUP_HOME:+RUSTUP_HOME="$RUSTUP_HOME"} \
