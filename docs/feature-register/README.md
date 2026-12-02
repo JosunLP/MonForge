@@ -24,7 +24,7 @@ aktuell **kein** Feature den Status `fertig`.
 |---|---|---|---|---|---|---|
 | CORE-RNG | Deterministischer, serialisierbarer Zufall (PCG32) | §5.2 | Logik | Referenzsequenz, Serialisierung | ja | — |
 | CORE-ID | Stabile, namensraumbasierte Content-IDs | §14.3 | Logik | ja | ja | Ersatz-/Migrationsregeln für entfernte Inhalte fehlen |
-| RULE-PROFILE | Editionsbasierte Regelprofile (14 Editionen) + Kompatibilitätsmodi | §7.1, §7.2 | teilweise | ja | ja | `historic-extended` aktiviert noch keine Eigenheiten |
+| RULE-PROFILE | Editionsbasierte Regelprofile (14 Editionen) + Kompatibilitätsmodi | §7.1, §7.2 | teilweise | ja | ja | `historic-extended` aktiviert bisher nur den Gen-1-1/256-Fehlschlag |
 | RULE-TYPES | Typentabellen Gen 1 / Gen 2–5 / Gen 6 | §8.3 | Logik | ja | — | — |
 | RULE-STATS | Werteberechnung DV/StatExp (Gen 1–2), IV/EV/Wesen (Gen 3+) | §8.1 | Logik | Referenzbeispiele Gen 1/2 und Gen 3 | — | Gen 1 nutzt `sp_attack` als gemeinsamen Spezial-Wert |
 | RULE-DMG | Schadensformeln Gen 1–2, 3–4, 5–6 inkl. Rundung, Flächen-, Wetter-, STAB-/Anpassungs- und Endmodifikator | §8.3 | teilweise | ja | — | Gen-1-Volltreffer-Formel vereinfacht; Modifikator-Reihenfolge Gen 5+ nur für die umgesetzten Items/Fähigkeiten geprüft |
@@ -37,8 +37,8 @@ aktuell **kein** Feature den Status `fertig`.
 | BTL-SINGLE | Einzelkampf (wild, Trainer) | §8.2 | teilweise | Integration, Determinismus | ja (laufender Kampf) | — |
 | BTL-DOUBLE | Doppelkampf (wild, Trainer): Positionen, Zielwahl, Umleitung, Flächenattacken (alle Gegner / alle anderen), Partnerziel, Ersatz pro Slot | §8.2 | teilweise | Integration, Determinismus, Serde | ja (laufender Kampf) | Nur benachbarte Ziele über Positionen; Multi-, Dreifach-, Rotations-, Horden-, Himmels- und Umkehrkämpfe offen; — |
 | BTL-ORDER | Priorität, Initiative, Gleichstand | §8.3 | Logik | ja | — | Wechsel-Priorität vor Attacken, Flucht vor Wechsel |
-| BTL-ACC | Genauigkeit/Ausweichen mit Stufen | §8.3 | teilweise | indirekt | — | Gen-1-1/256-Fehlschlag (historische Eigenheit) nicht aktiviert |
-| BTL-CRIT | Volltreffer je Generation | §8.3 | teilweise | indirekt | — | Gen 1 nutzt aktuellen statt Basis-Initiativwert |
+| BTL-ACC | Genauigkeit/Ausweichen mit Stufen; Gen-1-1/256-Fehlschlag bei `historic-extended` | §8.3 | teilweise | statistisch | — | Weitere Gen-1-Genauigkeitseigenheiten (Rundung der Stufen) offen |
+| BTL-CRIT | Volltreffer je Generation; Gen 1 über die Basis-Initiative der Art (T = Basis/2, hohe Volltrefferquote ×8, max. 255 von 256) | §8.3 | teilweise | statistisch (Gen 1) | — | Gen-1-Energiefokus-Fehler offen |
 | BTL-STATUS | Brand, Gift, schweres Gift, Paralyse, Schlaf, Frost; temporäre Zustände Verwirrung (`confuse`, 1–4 Versuche, 50 % Selbsttreffer mit typloser 40er-Physis-Attacke ohne Volltreffer) und Anziehung (`attract`, Gen 2+, nur verschiedene Geschlechter, 50 % Aussetzen, endet wenn der andere das Feld verlässt); beide enden beim Auswechseln | §8.3 | teilweise | ja (Verlauf, Statistik, Serde) | ja (laufender Kampf) | Annahmen: Prüfreihenfolge Zurückschrecken → Verwirrung → Anziehung → Paralyse; Dauer 1–4 für Gen 1–6. Offen: Fluch, Egelsamen, Bann, Folterknecht, Verhöhner, Festhalten/Klammer, Fähigkeits-Immunitäten (z. B. Tempomacher, Dösender) |
 | BTL-STAGE | Statusstufen inkl. Volltreffer-Ignorieren | §8.3 | Logik | ja | ja | — |
 | BTL-EFFECT | Effektbausteine: Werte, Status, Absorption, Rückstoß, Heilung, Mehrfachtreffer, Zurückschrecken, hohe Volltrefferquote, Wetter setzen | §8.4 | teilweise | ja | — | Form- und Positionseffekte, Felder außer Wetter offen; Effektphasen noch implizit |

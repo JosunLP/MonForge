@@ -96,6 +96,10 @@ fn dex() -> TestDex {
             ..mv("confuseray", Type::Ghost, Status, 0, Opponent)
         },
         MoveDef {
+            accuracy: Some(100),
+            ..mv("strike", Type::Normal, Physical, 1, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::Attract],
             ..mv("charm", Type::Normal, Status, 0, Opponent)
         },
@@ -302,6 +306,8 @@ fn dex() -> TestDex {
             &["confuseray", "tackle", "charm"],
             "",
         ),
+        sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
+        sp("wall", vec![Type::Normal], 250, &["strike"], ""),
     ];
     for s in species {
         d.species.insert(s.id.clone(), s);
@@ -1073,6 +1079,60 @@ fn generation_one_and_two_wild_creatures_can_be_caught() {
         // Catch rate 255 at full HP catches often in both algorithms.
         assert!(caught >= 5, "{edition:?}: caught {caught}/20");
     }
+}
+
+/// Plays `turns` turns of "strike" against a sturdy wall in Gen 1 and
+/// counts (misses, critical hits) of side 0.
+fn gen1_strikes(compat: Compatibility, turns: u32) -> (u32, u32) {
+    let d = dex();
+    let profile = RuleProfile::new(Edition::RedBlue, compat);
+    let mk = |sp: &str, s| generate(&profile, &d, &id(sp), 50, &mut Rng::from_seed(s)).unwrap();
+    let (mut misses, mut crits) = (0, 0);
+    let mut seed = 0;
+    let mut played = 0;
+    while played < turns {
+        let sides = [
+            ("A".into(), vec![mk("sprinter", 1)]),
+            ("B".into(), vec![mk("wall", 2)]),
+        ];
+        let (mut battle, _) =
+            Battle::new(profile.clone(), &d, BattleKind::Trainer, sides, seed).unwrap();
+        seed += 1;
+        for _ in 0..20 {
+            if battle.is_over() || played >= turns {
+                break;
+            }
+            let log = battle
+                .play_turn(&d, [Action::mv(0), Action::mv(0)])
+                .unwrap();
+            played += 1;
+            for e in &log {
+                match e {
+                    BattleEvent::Missed { pos, .. } if pos.side == 0 => misses += 1,
+                    BattleEvent::Damaged {
+                        target, critical, ..
+                    } if target.side == 1 && *critical => crits += 1,
+                    _ => {}
+                }
+            }
+        }
+    }
+    (misses, crits)
+}
+
+#[test]
+fn gen1_critical_hits_follow_the_base_speed() {
+    // Base speed 100: T = 50 → 50/256 ≈ 19.5 % critical hits.
+    let (misses, crits) = gen1_strikes(Compatibility::EditionAccurate, 2000);
+    assert_eq!(misses, 0, "edition-accurate rules have no 1/256 miss");
+    assert!((330..460).contains(&crits), "{crits}");
+}
+
+#[test]
+fn historic_extended_enables_the_gen1_one_in_256_miss() {
+    let (misses, _) = gen1_strikes(Compatibility::HistoricExtended, 5120);
+    // Expected 20.
+    assert!((7..40).contains(&misses), "{misses}");
 }
 
 // ---------------------------------------------------------------------

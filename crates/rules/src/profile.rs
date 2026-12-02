@@ -192,6 +192,12 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Gen 1 quirk (historic-extended only): moves with 100 % accuracy
+    /// miss 1 in 256 times because the hit check compares against 255.
+    pub fn gen1_miss_quirk(&self) -> bool {
+        self.gen_no() == 1 && self.compatibility == Compatibility::HistoricExtended
+    }
+
     /// Range of turns a confusion lasts (counted when the creature tries to
     /// act). Gen 1–6: 1–4.
     pub fn confusion_turns(&self) -> (u32, u32) {

@@ -178,6 +178,9 @@ pub struct Combatant {
     /// Resolved held-item effects (empty before generation 2).
     #[serde(default)]
     pub held_effects: Vec<HeldEffect>,
+    /// Species base speed (Gen 1 critical hits); 0 in old saves.
+    #[serde(default)]
+    pub base_speed: u16,
     /// Turns of confusion left (0 = not confused).
     #[serde(default)]
     pub confusion_turns: u8,
@@ -227,6 +230,7 @@ impl Combatant {
             choice_lock: None,
             ability_effects,
             held_effects,
+            base_speed: def.base_stats.speed,
             confusion_turns: 0,
             attracted_to: None,
             creature,
@@ -1488,6 +1492,11 @@ impl Battle {
         let stage = self.combatant(user).stage(BattleStat::Accuracy)
             - self.combatant(target).stage(BattleStat::Evasion);
         let (n, d) = accuracy_stage(&self.profile, stage);
+        if self.profile.gen1_miss_quirk() {
+            // Out of 256 with a cap of 255: even 100 % misses 1/256.
+            let threshold = (u32::from(acc) * 255 / 100 * n / d).min(255);
+            return self.rng.below(256) < threshold;
+        }
         let chance = u32::from(acc) * n / d;
         self.rng.below(100) < chance
     }
@@ -1696,8 +1705,14 @@ impl Battle {
 
     fn roll_crit(&mut self, user: Position, stage: u8) -> bool {
         if self.profile.gen_no() == 1 {
-            // Gen 1: based on speed; approximated by current speed / 512.
-            let speed = u32::from(self.combatant(user).stats.speed);
+            // Gen 1: based on the species' base speed (T = base / 2, high
+            // critical-hit moves 8×, at most 255) out of 256.
+            let c = self.combatant(user);
+            let speed = u32::from(if c.base_speed > 0 {
+                c.base_speed
+            } else {
+                c.stats.speed
+            });
             let chance = if stage > 0 {
                 (speed * 8 / 2).min(255)
             } else {
