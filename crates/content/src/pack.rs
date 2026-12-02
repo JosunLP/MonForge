@@ -460,9 +460,15 @@ impl ContentPack {
                     MoveEffect::Status(sc) if sc.chance > 100 => {
                         err(&m.id, "chance must be ≤ 100".into())
                     }
-                    MoveEffect::Flinch { chance } if *chance > 100 => {
+                    MoveEffect::Flinch { chance } | MoveEffect::Confuse { chance }
+                        if *chance > 100 =>
+                    {
                         err(&m.id, "chance must be ≤ 100".into())
                     }
+                    MoveEffect::Attract if !profile.has_attraction() => err(
+                        &m.id,
+                        format!("profile {} has no attraction", profile.edition),
+                    ),
                     _ => {}
                 }
             }

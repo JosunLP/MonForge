@@ -39,7 +39,7 @@ aktuell **kein** Feature den Status `fertig`.
 | BTL-ORDER | Priorität, Initiative, Gleichstand | §8.3 | Logik | ja | — | Wechsel-Priorität vor Attacken, Flucht vor Wechsel |
 | BTL-ACC | Genauigkeit/Ausweichen mit Stufen | §8.3 | teilweise | indirekt | — | Gen-1-1/256-Fehlschlag (historische Eigenheit) nicht aktiviert |
 | BTL-CRIT | Volltreffer je Generation | §8.3 | teilweise | indirekt | — | Gen 1 nutzt aktuellen statt Basis-Initiativwert |
-| BTL-STATUS | Brand, Gift, schweres Gift, Paralyse, Schlaf, Frost | §8.3 | teilweise | ja | ja | temporäre Zustände (Verwirrung, Anziehung, …) offen |
+| BTL-STATUS | Brand, Gift, schweres Gift, Paralyse, Schlaf, Frost; temporäre Zustände Verwirrung (`confuse`, 1–4 Versuche, 50 % Selbsttreffer mit typloser 40er-Physis-Attacke ohne Volltreffer) und Anziehung (`attract`, Gen 2+, nur verschiedene Geschlechter, 50 % Aussetzen, endet wenn der andere das Feld verlässt); beide enden beim Auswechseln | §8.3 | teilweise | ja (Verlauf, Statistik, Serde) | ja (laufender Kampf) | Annahmen: Prüfreihenfolge Zurückschrecken → Verwirrung → Anziehung → Paralyse; Dauer 1–4 für Gen 1–6. Offen: Fluch, Egelsamen, Bann, Folterknecht, Verhöhner, Festhalten/Klammer, Fähigkeits-Immunitäten (z. B. Tempomacher, Dösender) |
 | BTL-STAGE | Statusstufen inkl. Volltreffer-Ignorieren | §8.3 | Logik | ja | ja | — |
 | BTL-EFFECT | Effektbausteine: Werte, Status, Absorption, Rückstoß, Heilung, Mehrfachtreffer, Zurückschrecken, hohe Volltrefferquote, Wetter setzen | §8.4 | teilweise | ja | — | Form- und Positionseffekte, Felder außer Wetter offen; Effektphasen noch implizit |
 | BTL-SWITCH | Wechsel, Ersatz nach Kampfunfähigkeit | §8.3 | teilweise | ja | ja | Zwangswechsel offen |

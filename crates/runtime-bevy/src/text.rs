@@ -340,6 +340,21 @@ pub fn describe(
         BattleEvent::Thawed { pos } => w("ui.ev.thawed", pos),
         BattleEvent::FullyParalyzed { pos } => w("ui.ev.paralyzed", pos),
         BattleEvent::Flinched { pos } => w("ui.ev.flinched", pos),
+        BattleEvent::Confused { pos } => w("ui.ev.confused", pos),
+        BattleEvent::IsConfused { pos } => w("ui.ev.is_confused", pos),
+        BattleEvent::ConfusionEnded { pos } => w("ui.ev.confusion_end", pos),
+        BattleEvent::HurtItself { pos, .. } => w("ui.ev.hurt_itself", pos),
+        BattleEvent::Attracted { pos, by } => tf(
+            dex,
+            "ui.ev.attracted",
+            &[("who", &who(pos)), ("other", &who(by))],
+        ),
+        BattleEvent::ImmobilizedByLove { pos, by } => tf(
+            dex,
+            "ui.ev.in_love",
+            &[("who", &who(pos)), ("other", &who(by))],
+        ),
+        BattleEvent::AttractionEnded { pos } => w("ui.ev.love_end", pos),
         BattleEvent::ResidualDamage { pos, status, .. } => tf(
             dex,
             "ui.ev.residual",

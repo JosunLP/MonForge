@@ -1017,6 +1017,7 @@ impl Session {
             BattleEvent::Damaged { target, hp, .. } => set_hp(&mut self.field, target, *hp),
             BattleEvent::Healed { pos, hp, .. }
             | BattleEvent::Recoil { pos, hp, .. }
+            | BattleEvent::HurtItself { pos, hp, .. }
             | BattleEvent::ResidualDamage { pos, hp, .. }
             | BattleEvent::WeatherDamage { pos, hp, .. } => set_hp(&mut self.field, pos, *hp),
             BattleEvent::StatusApplied { pos, status } => {

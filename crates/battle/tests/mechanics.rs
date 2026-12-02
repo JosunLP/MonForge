@@ -91,6 +91,14 @@ fn dex() -> TestDex {
             ..mv("poisongas", Type::Poison, Status, 0, Opponent)
         },
         mv("smash", Type::Fighting, Physical, 250, Opponent),
+        MoveDef {
+            effects: vec![MoveEffect::Confuse { chance: 100 }],
+            ..mv("confuseray", Type::Ghost, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Attract],
+            ..mv("charm", Type::Normal, Status, 0, Opponent)
+        },
     ];
     for m in moves {
         d.moves.insert(m.id.clone(), m);
@@ -285,6 +293,13 @@ fn dex() -> TestDex {
             vec![Type::Normal],
             60,
             &["tackle", "ember", "poisongas"],
+            "",
+        ),
+        sp(
+            "jester",
+            vec![Type::Normal],
+            70,
+            &["confuseray", "tackle", "charm"],
             "",
         ),
     ];
@@ -1022,4 +1037,124 @@ fn regular_balls_eventually_catch_and_are_rejected_in_trainer_battles() {
         ),
         Err(ActionError::CannotCapture)
     );
+}
+
+// ---------------------------------------------------------------------
+// Temporary conditions
+// ---------------------------------------------------------------------
+
+#[test]
+fn confusion_lasts_one_to_four_attempts_and_can_hurt_the_user() {
+    let d = dex();
+    let mut hurt = 0;
+    for seed in 0..30 {
+        let (mut battle, _) = trainer(
+            &d,
+            BattleFormat::Single,
+            vec![make(&d, "jester", 50, 1)],
+            vec![make(&d, "pup", 50, 2)],
+            seed,
+        );
+        let mut log = battle
+            .play_turn(&d, [Action::mv(0), Action::mv(0)])
+            .unwrap();
+        assert!(log.contains(&BattleEvent::Confused { pos: p(1, 0) }));
+        // A second confusion fails while the first lasts.
+        let again = battle
+            .play_turn(&d, [Action::mv(0), Action::mv(0)])
+            .unwrap();
+        assert!(again.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+        log.extend(again);
+        for _ in 0..4 {
+            if battle.is_over() {
+                break;
+            }
+            log.extend(
+                battle
+                    .play_turn(&d, [Action::mv(1), Action::mv(0)])
+                    .unwrap(),
+            );
+        }
+        let foe = p(1, 0);
+        let attempts = log
+            .iter()
+            .filter(|e| **e == BattleEvent::IsConfused { pos: foe })
+            .count();
+        assert!((1..=4).contains(&attempts), "seed {seed}: {attempts}");
+        if !battle.is_over() {
+            assert!(log.contains(&BattleEvent::ConfusionEnded { pos: foe }));
+            assert_eq!(battle.active(1).confusion_turns, 0);
+        }
+        hurt += log
+            .iter()
+            .filter(|e| matches!(e, BattleEvent::HurtItself { pos, .. } if *pos == foe))
+            .count();
+    }
+    assert!(hurt > 0, "a confused creature sometimes hurts itself");
+}
+
+#[test]
+fn attraction_needs_opposite_genders_and_ends_when_the_other_leaves() {
+    let d = dex();
+    let with = |mut c: Creature, g: Gender| {
+        c.identity.gender = g;
+        c
+    };
+    // Same gender: fails.
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![with(make(&d, "jester", 50, 1), Gender::Male)],
+        vec![with(make(&d, "pup", 50, 2), Gender::Male)],
+        3,
+    );
+    let log = battle
+        .play_turn(&d, [Action::mv(2), Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+    assert_eq!(battle.active(1).attracted_to, None);
+
+    // Opposite genders: the foe falls in love and sometimes cannot attack.
+    let mut stopped = 0;
+    for seed in 0..20 {
+        let (mut battle, _) = trainer(
+            &d,
+            BattleFormat::Single,
+            vec![
+                with(make(&d, "jester", 50, 1), Gender::Male),
+                make(&d, "dog", 50, 4),
+            ],
+            vec![with(make(&d, "pup", 50, 2), Gender::Female)],
+            seed,
+        );
+        let log = battle
+            .play_turn(&d, [Action::mv(2), Action::mv(0)])
+            .unwrap();
+        assert!(log.contains(&BattleEvent::Attracted {
+            pos: p(1, 0),
+            by: p(0, 0)
+        }));
+        stopped += log
+            .iter()
+            .filter(|e| matches!(e, BattleEvent::ImmobilizedByLove { .. }))
+            .count();
+        // The attraction survives a save round trip ...
+        let json = serde_json::to_string(&battle).unwrap();
+        let restored: Battle = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.active(1).attracted_to, Some(p(0, 0)));
+        // ... and ends when the other creature is switched out.
+        let log = battle
+            .play_turn(&d, [Action::Switch { party: 1 }, Action::mv(0)])
+            .unwrap();
+        assert!(log.contains(&BattleEvent::AttractionEnded { pos: p(1, 0) }));
+        assert_eq!(battle.active(1).attracted_to, None);
+    }
+    assert!(stopped > 0);
+}
+
+#[test]
+fn attraction_does_not_exist_in_generation_one() {
+    let profile = RuleProfile::new(Edition::RedBlue, Compatibility::EditionAccurate);
+    assert!(!profile.has_attraction());
+    assert_eq!(profile.confusion_turns(), (1, 4));
 }

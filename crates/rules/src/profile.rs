@@ -192,6 +192,23 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Range of turns a confusion lasts (counted when the creature tries to
+    /// act). Gen 1–6: 1–4.
+    pub fn confusion_turns(&self) -> (u32, u32) {
+        (1, 4)
+    }
+
+    /// Chance in percent that a confused creature hits itself (Gen 1–6:
+    /// 50 %).
+    pub fn confusion_self_hit_percent(&self) -> u32 {
+        50
+    }
+
+    /// Whether the infatuation condition exists (Gen 2+).
+    pub fn has_attraction(&self) -> bool {
+        self.gen_no() >= 2
+    }
+
     /// Maximum nickname length in characters (concept §8.12): ten up to
     /// Gen 5, twelve from Gen 6.
     pub fn nickname_max_len(&self) -> usize {

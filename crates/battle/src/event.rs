@@ -110,6 +110,38 @@ pub enum BattleEvent {
     Flinched {
         pos: Position,
     },
+    /// The creature became confused.
+    Confused {
+        pos: Position,
+    },
+    /// A confused creature tries to act.
+    IsConfused {
+        pos: Position,
+    },
+    /// The confusion wore off.
+    ConfusionEnded {
+        pos: Position,
+    },
+    /// A confused creature hurt itself instead of moving.
+    HurtItself {
+        pos: Position,
+        amount: u16,
+        hp: u16,
+    },
+    /// `pos` fell in love with `by`.
+    Attracted {
+        pos: Position,
+        by: Position,
+    },
+    /// `pos` is in love with `by` and does not attack.
+    ImmobilizedByLove {
+        pos: Position,
+        by: Position,
+    },
+    /// The infatuation ended (the other creature left).
+    AttractionEnded {
+        pos: Position,
+    },
     ResidualDamage {
         pos: Position,
         status: NonVolatileStatus,

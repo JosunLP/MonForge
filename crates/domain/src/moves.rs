@@ -90,6 +90,15 @@ pub enum MoveEffect {
     Flinch {
         chance: u8,
     },
+    /// Confuses the target with the given chance in percent (concept
+    /// §8.3, temporary condition).
+    Confuse {
+        #[serde(default = "hundred")]
+        chance: u8,
+    },
+    /// Makes a target of the opposite gender fall in love with the user
+    /// (Gen 2+).
+    Attract,
     /// Sets the field weather for five turns.
     SetWeather {
         weather: Weather,

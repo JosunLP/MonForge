@@ -252,6 +252,41 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} is paralyzed! It can't move!",
     ),
     (
+        "ui.ev.confused",
+        "{who} wurde verwirrt!",
+        "{who} became confused!",
+    ),
+    (
+        "ui.ev.is_confused",
+        "{who} ist verwirrt!",
+        "{who} is confused!",
+    ),
+    (
+        "ui.ev.confusion_end",
+        "{who} ist nicht mehr verwirrt!",
+        "{who} snapped out of its confusion!",
+    ),
+    (
+        "ui.ev.hurt_itself",
+        "{who} hat sich vor Verwirrung selbst verletzt!",
+        "{who} hurt itself in its confusion!",
+    ),
+    (
+        "ui.ev.attracted",
+        "{who} hat sich in {other} verliebt!",
+        "{who} fell in love with {other}!",
+    ),
+    (
+        "ui.ev.in_love",
+        "{who} ist in {other} verliebt und greift nicht an!",
+        "{who} is in love with {other} and cannot attack!",
+    ),
+    (
+        "ui.ev.love_end",
+        "{who} ist nicht mehr verliebt.",
+        "{who} got over its infatuation.",
+    ),
+    (
         "ui.ev.flinched",
         "{who} schreckt zurück.",
         "{who} flinched.",

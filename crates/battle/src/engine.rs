@@ -178,6 +178,12 @@ pub struct Combatant {
     /// Resolved held-item effects (empty before generation 2).
     #[serde(default)]
     pub held_effects: Vec<HeldEffect>,
+    /// Turns of confusion left (0 = not confused).
+    #[serde(default)]
+    pub confusion_turns: u8,
+    /// The creature this one is infatuated with.
+    #[serde(default)]
+    pub attracted_to: Option<Position>,
 }
 
 impl Combatant {
@@ -221,6 +227,8 @@ impl Combatant {
             choice_lock: None,
             ability_effects,
             held_effects,
+            confusion_turns: 0,
+            attracted_to: None,
             creature,
         })
     }
@@ -263,6 +271,8 @@ impl Combatant {
         self.stages = [0; 7];
         self.flinched = false;
         self.choice_lock = None;
+        self.confusion_turns = 0;
+        self.attracted_to = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
         }
@@ -929,6 +939,13 @@ impl Battle {
 
     fn switch_in(&mut self, pos: Position, party: usize, events: &mut Vec<BattleEvent>) {
         self.combatant_mut(pos).reset_volatile();
+        // Whoever was in love with the leaving creature gets over it.
+        for other in self.positions() {
+            if other != pos && self.combatant(other).attracted_to == Some(pos) {
+                self.combatant_mut(other).attracted_to = None;
+                events.push(BattleEvent::AttractionEnded { pos: other });
+            }
+        }
         self.sides[pos.side as usize].active[usize::from(pos.slot)] = party;
         self.announce_switch(pos, events);
     }
@@ -1180,10 +1197,116 @@ impl Battle {
             events.push(BattleEvent::Flinched { pos });
             return false;
         }
+        if !self.confusion_check(pos, events) || !self.attraction_check(pos, events) {
+            return false;
+        }
+        let c = self.combatant_mut(pos);
         if c.creature.status == Some(NonVolatileStatus::Paralysis) && roll_para {
             events.push(BattleEvent::FullyParalyzed { pos });
             return false;
         }
+        true
+    }
+
+    /// Confusion before acting (concept §8.3): counts down, then the
+    /// creature may hit itself with a typeless 40-power physical attack.
+    /// Random numbers are only drawn while confused. Returns `false` if
+    /// the creature hurt itself.
+    fn confusion_check(&mut self, pos: Position, events: &mut Vec<BattleEvent>) -> bool {
+        if self.combatant(pos).confusion_turns == 0 {
+            return true;
+        }
+        let c = self.combatant_mut(pos);
+        c.confusion_turns -= 1;
+        if c.confusion_turns == 0 {
+            events.push(BattleEvent::ConfusionEnded { pos });
+            return true;
+        }
+        events.push(BattleEvent::IsConfused { pos });
+        if !self.rng.percent(self.profile.confusion_self_hit_percent()) {
+            return true;
+        }
+        let c = self.combatant(pos);
+        let attack = apply_stage(u32::from(c.stats.attack), c.stage(BattleStat::Attack));
+        let defense = apply_stage(u32::from(c.stats.defense), c.stage(BattleStat::Defense));
+        let input = DamageInput {
+            level: c.creature.level,
+            power: 40,
+            attack,
+            defense,
+            stab: false,
+            adaptability: false,
+            effectiveness: Effectiveness::NEUTRAL,
+            critical: false,
+            burned_physical: c.creature.status == Some(NonVolatileStatus::Burn),
+            spread: false,
+            weather: Default::default(),
+            roll: 0,
+            final_modifier: 4096,
+        };
+        let (lo, hi, _) = self.profile.damage_roll();
+        let roll = self.rng.range_inclusive(lo, hi);
+        let dmg = calc_damage(&self.profile, &DamageInput { roll, ..input });
+        let c = self.combatant_mut(pos);
+        let amount = c.damage(dmg);
+        events.push(BattleEvent::HurtItself {
+            pos,
+            amount,
+            hp: c.hp(),
+        });
+        false
+    }
+
+    /// Infatuation before acting (Gen 2+): half of the time the creature
+    /// does not attack. Ends when the other creature has left the field.
+    fn attraction_check(&mut self, pos: Position, events: &mut Vec<BattleEvent>) -> bool {
+        let Some(by) = self.combatant(pos).attracted_to else {
+            return true;
+        };
+        let present = usize::from(by.slot) < self.side(by.side).active.len()
+            && !self.combatant(by).is_fainted();
+        if !present {
+            self.combatant_mut(pos).attracted_to = None;
+            events.push(BattleEvent::AttractionEnded { pos });
+            return true;
+        }
+        if self.rng.percent(50) {
+            events.push(BattleEvent::ImmobilizedByLove { pos, by });
+            return false;
+        }
+        true
+    }
+
+    /// Confuses a creature. Returns whether it stuck.
+    fn confuse(&mut self, pos: Position, events: &mut Vec<BattleEvent>) -> bool {
+        if self.combatant(pos).confusion_turns > 0 {
+            return false;
+        }
+        let (lo, hi) = self.profile.confusion_turns();
+        // One extra: the counter is decremented before every attempt.
+        let turns = self.rng.range_inclusive(lo, hi) as u8 + 1;
+        self.combatant_mut(pos).confusion_turns = turns;
+        events.push(BattleEvent::Confused { pos });
+        true
+    }
+
+    /// Makes `pos` fall in love with `by` if their genders allow it.
+    fn attract(&mut self, pos: Position, by: Position, events: &mut Vec<BattleEvent>) -> bool {
+        use monforge_domain::Gender;
+        let (a, b) = (
+            self.combatant(pos).creature.identity.gender,
+            self.combatant(by).creature.identity.gender,
+        );
+        let opposite = matches!(
+            (a, b),
+            (Gender::Male, Gender::Female) | (Gender::Female, Gender::Male)
+        );
+        if !self.profile.has_attraction() || !opposite || self.combatant(pos).attracted_to.is_some()
+        {
+            return false;
+        }
+        self.combatant_mut(pos).attracted_to = Some(by);
+        events.push(BattleEvent::Attracted { pos, by });
         true
     }
 
@@ -1227,7 +1350,12 @@ impl Battle {
         chosen: Option<Position>,
         events: &mut Vec<BattleEvent>,
     ) {
-        if self.combatant(user).is_fainted() || !self.can_act(user, events) {
+        if self.combatant(user).is_fainted() {
+            return;
+        }
+        if !self.can_act(user, events) {
+            // Confusion may have knocked the user out.
+            self.check_faint(dex, user, events);
             return;
         }
         let struggle_move = slot.is_none();
@@ -1610,6 +1738,19 @@ impl Battle {
                         if !ok && is_status_move {
                             events.push(BattleEvent::StatusFailed { pos: target });
                         }
+                    }
+                }
+                MoveEffect::Confuse { chance } => {
+                    if target != user && self.rng.percent(u32::from(*chance)) {
+                        let ok = self.confuse(target, events);
+                        if !ok && is_status_move {
+                            events.push(BattleEvent::StatusFailed { pos: target });
+                        }
+                    }
+                }
+                MoveEffect::Attract => {
+                    if target == user || !self.attract(target, user, events) {
+                        events.push(BattleEvent::StatusFailed { pos: target });
                     }
                 }
                 MoveEffect::Flinch { chance } => {
