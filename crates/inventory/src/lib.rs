@@ -207,5 +207,90 @@ pub fn withdraw(
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ShopError {
+    #[error("unknown item `{0}`")]
+    UnknownItem(ContentId),
+    #[error("item `{0}` cannot be traded")]
+    NotTradable(ContentId),
+    #[error("not enough money")]
+    NotEnoughMoney,
+    #[error("no room for that many in the bag")]
+    BagFull,
+    #[error("not enough items to sell")]
+    NotInBag,
+    #[error("the amount must be at least one")]
+    ZeroAmount,
+}
+
+/// Whether an item can be bought or sold at all: key items and items
+/// without a price cannot.
+pub fn tradable(dex: &dyn Dex, item: &ContentId) -> bool {
+    dex.item(item)
+        .is_some_and(|d| d.price > 0 && d.category != ItemCategory::Key)
+}
+
+/// Sale price: half the buying price, rounded down (all generations).
+pub fn sell_price(dex: &dyn Dex, item: &ContentId) -> u32 {
+    dex.item(item).map_or(0, |d| d.price / 2)
+}
+
+/// Buys `n` items. Returns the total cost.
+pub fn buy(
+    bag: &mut Bag,
+    money: &mut u32,
+    dex: &dyn Dex,
+    item: &ContentId,
+    n: u16,
+) -> Result<u32, ShopError> {
+    let def = dex
+        .item(item)
+        .ok_or_else(|| ShopError::UnknownItem(item.clone()))?;
+    if n == 0 {
+        return Err(ShopError::ZeroAmount);
+    }
+    if !tradable(dex, item) {
+        return Err(ShopError::NotTradable(item.clone()));
+    }
+    let cost = def
+        .price
+        .checked_mul(u32::from(n))
+        .ok_or(ShopError::NotEnoughMoney)?;
+    if cost > *money {
+        return Err(ShopError::NotEnoughMoney);
+    }
+    if bag.get(item).copied().unwrap_or(0) + n > MAX_STACK {
+        return Err(ShopError::BagFull);
+    }
+    *money -= cost;
+    add(bag, item, n);
+    Ok(cost)
+}
+
+/// Sells `n` items. Returns the money earned.
+pub fn sell(
+    bag: &mut Bag,
+    money: &mut u32,
+    dex: &dyn Dex,
+    item: &ContentId,
+    n: u16,
+) -> Result<u32, ShopError> {
+    if dex.item(item).is_none() {
+        return Err(ShopError::UnknownItem(item.clone()));
+    }
+    if n == 0 {
+        return Err(ShopError::ZeroAmount);
+    }
+    if !tradable(dex, item) {
+        return Err(ShopError::NotTradable(item.clone()));
+    }
+    if !remove(bag, item, n) {
+        return Err(ShopError::NotInBag);
+    }
+    let earned = sell_price(dex, item) * u32::from(n);
+    *money = money.saturating_add(earned);
+    Ok(earned)
+}
+
 #[cfg(test)]
 mod tests;

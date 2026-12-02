@@ -63,6 +63,11 @@ pub enum Step {
         map: ContentId,
         to: Point,
     },
+    /// Opens a shop selling these items; the script continues once the
+    /// player leaves the shop.
+    Shop {
+        items: Vec<ContentId>,
+    },
 }
 
 const fn one() -> u16 {
@@ -83,6 +88,7 @@ pub enum Op {
     Heal,
     Battle(ContentId),
     Warp(ContentId, Point),
+    Shop(Vec<ContentId>),
 }
 
 /// Answers the runner's questions about game state.
@@ -140,6 +146,7 @@ impl ScriptRunner {
                 Step::Heal => Op::Heal,
                 Step::Battle { trainer } => Op::Battle(trainer),
                 Step::Warp { map, to } => Op::Warp(map, to),
+                Step::Shop { items } => Op::Shop(items),
                 Step::IfFlag {
                     flag,
                     then,

@@ -8,7 +8,7 @@ use monforge_battle::{BattleEvent, Outcome, Position};
 use monforge_domain::{
     BattleStat, ContentId, Creature, Dex, ItemCategory, NonVolatileStatus, Weather,
 };
-use monforge_inventory::{PartyError, UseError, UseOutcome};
+use monforge_inventory::{PartyError, ShopError, UseError, UseOutcome};
 use std::collections::HashMap;
 
 /// `move.flame_lash` → `Flame Lash`.
@@ -103,6 +103,17 @@ pub fn use_error(e: &UseError) -> String {
         UseError::NoEffect => "Das hätte keine Wirkung.".into(),
         UseError::NotUsable(_) => "Das kann hier nicht benutzt werden.".into(),
         UseError::NotInBag(_) | UseError::UnknownItem(_) => "Dieses Item fehlt.".into(),
+    }
+}
+
+pub fn shop_error(e: &ShopError) -> String {
+    match e {
+        ShopError::NotEnoughMoney => "Dafür reichen deine Münzen nicht.".into(),
+        ShopError::BagFull => "Davon kannst du nicht mehr tragen.".into(),
+        ShopError::NotTradable(_) => "Das kann nicht gehandelt werden.".into(),
+        ShopError::NotInBag | ShopError::UnknownItem(_) | ShopError::ZeroAmount => {
+            "Ungültige Auswahl.".into()
+        }
     }
 }
 

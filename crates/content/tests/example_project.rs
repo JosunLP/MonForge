@@ -42,7 +42,7 @@ fn broken_maps_and_trainers_are_reported() {
                   "warps": [{ "at": { "x": 1, "y": 1 }, "map": "x:gone", "to": { "x": 0, "y": 0 } }],
                   "npcs": [
                     { "id": "n", "at": { "x": 2, "y": 1 }, "trainer": "x:missing",
-                      "script": [{ "op": "give_item", "item": "x:air" }, { "op": "battle", "trainer": "x:t" }] },
+                      "script": [{ "op": "give_item", "item": "x:air" }, { "op": "battle", "trainer": "x:t" }, { "op": "shop", "items": [] }] },
                     { "id": "n", "at": { "x": 9, "y": 9 } }
                   ],
                   "encounters": { "rate": 0, "slots": [{ "species": "x:a", "min_level": 5, "max_level": 2, "weight": 0 }] } }]"#,
@@ -71,6 +71,7 @@ fn broken_maps_and_trainers_are_reported() {
         "invalid encounter levels 5..=2",
         "weight must be above 0",
         "no tall grass",
+        "a shop needs at least one item",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");
     }

@@ -102,6 +102,35 @@
       ]
      }
     ]
+   },
+   {
+    "id": "merchant",
+    "at": {
+     "x": 14,
+     "y": 7
+    },
+    "facing": "up",
+    "look": "merchant",
+    "script": [
+     {
+      "op": "say",
+      "text": "Willkommen an Hannes' Marktstand!"
+     },
+     {
+      "op": "shop",
+      "items": [
+       "demo:tonic",
+       "demo:super_tonic",
+       "demo:cure_all",
+       "demo:snare_orb",
+       "demo:snare_orb_plus"
+      ]
+     },
+     {
+      "op": "say",
+      "text": "Komm bald wieder!"
+     }
+    ]
    }
   ]
  },

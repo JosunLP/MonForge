@@ -1,7 +1,7 @@
 //! Validation of maps, trainers and event scripts.
 
 use crate::{ContentPack, Diagnostic};
-use monforge_domain::ContentId;
+use monforge_domain::{ContentId, ItemCategory};
 use monforge_rules::RuleProfile;
 use monforge_world::{MapDef, Point, Step, Tile, script::walk};
 use std::collections::BTreeSet;
@@ -184,6 +184,18 @@ fn check_step(pack: &ContentPack, step: &Step) -> Option<String> {
             }
             _ => None,
         },
+        Step::Shop { items } => {
+            if items.is_empty() {
+                return Some("a shop needs at least one item".into());
+            }
+            items.iter().find_map(|i| match pack.items.get(i) {
+                None => Some(format!("unknown item `{i}`")),
+                Some(d) if d.price == 0 || d.category == ItemCategory::Key => {
+                    Some(format!("item `{i}` cannot be sold in a shop"))
+                }
+                Some(_) => None,
+            })
+        }
         Step::SetFlag { flag } | Step::ClearFlag { flag } | Step::IfFlag { flag, .. }
             if flag.trim().is_empty() =>
         {

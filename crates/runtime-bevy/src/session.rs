@@ -89,6 +89,12 @@ pub enum Entry {
     Withdraw(u16),
     /// Overworld: uses the selected item on a party member.
     UseOn(u8),
+    /// Shop: buys one of the item.
+    Buy(ContentId),
+    /// Shop: switches to selling.
+    SellMenu,
+    /// Shop: sells one of the item.
+    Sell(ContentId),
 }
 
 /// Overworld menus.
@@ -102,6 +108,10 @@ pub enum FieldMenu {
     Bag,
     /// Choosing who receives an item.
     ItemTarget(ContentId),
+    /// A shop opened by a script, with its assortment.
+    Shop(Vec<ContentId>),
+    /// Selling to the shop with this assortment.
+    Sell(Vec<ContentId>),
 }
 
 /// Battle sub-menus.

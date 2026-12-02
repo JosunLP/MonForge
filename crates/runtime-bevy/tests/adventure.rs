@@ -357,3 +357,53 @@ fn team_order_and_box_can_be_managed() {
     let s = session(&app);
     assert_eq!((s.party.len(), s.boxed.len()), (2, 0));
 }
+
+#[test]
+fn the_market_stall_buys_and_sells() {
+    let mut app = with_starter("shop");
+    // Out of the lab, one step down, facing the merchant.
+    walk(&mut app, Down, 5);
+    assert_eq!(at(&app), ("demo:hearthvale".into(), Point::new(14, 6)));
+    send(&mut app, Command::Interact);
+    assert!(
+        session(&app)
+            .dialog
+            .as_deref()
+            .unwrap()
+            .contains("Marktstand")
+    );
+    send(&mut app, Command::Interact);
+    assert!(matches!(
+        session(&app).field_menu,
+        monforge_runtime::session::FieldMenu::Shop(_)
+    ));
+    let money = session(&app).money;
+    let tonics = |app: &App| {
+        session(app)
+            .bag
+            .iter()
+            .find(|(id, _)| id.name() == "tonic")
+            .map_or(0, |(_, n)| *n)
+    };
+    let before = tonics(&app);
+    choose(
+        &mut app,
+        |e| matches!(e, Entry::Buy(id) if id.name() == "tonic"),
+    );
+    assert_eq!(tonics(&app), before + 1);
+    assert_eq!(session(&app).money, money - 300);
+    choose(&mut app, |e| *e == Entry::SellMenu);
+    // The quest's key item would not be offered; tonics sell for half.
+    choose(
+        &mut app,
+        |e| matches!(e, Entry::Sell(id) if id.name() == "tonic"),
+    );
+    assert_eq!(session(&app).money, money - 150);
+    assert_eq!(tonics(&app), before);
+    // Leaving the shop continues the merchant's script.
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    assert_eq!(session(&app).dialog.as_deref(), Some("Komm bald wieder!"));
+    send(&mut app, Command::Interact);
+    assert!(session(&app).can_walk());
+}

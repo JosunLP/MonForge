@@ -94,6 +94,7 @@ fn dex() -> TestDex {
             ItemCategory::Medicine,
             Some(UseEffect::RestorePp { amount: 5 }),
         ),
+        item("key", ItemCategory::Key, None),
         item(
             "ball",
             ItemCategory::Ball,
@@ -266,5 +267,43 @@ fn party_and_box_management_keeps_a_healthy_member() {
     assert_eq!(
         withdraw(&mut party, &mut storage, 0),
         Err(PartyError::PartyFull)
+    );
+}
+
+#[test]
+fn buying_and_selling() {
+    let d = dex();
+    let mut bag = Bag::new();
+    let mut money = 350;
+    assert_eq!(buy(&mut bag, &mut money, &d, &id("potion"), 3), Ok(300));
+    assert_eq!((money, bag[&id("potion")]), (50, 3));
+    assert_eq!(
+        buy(&mut bag, &mut money, &d, &id("potion"), 1),
+        Err(ShopError::NotEnoughMoney)
+    );
+    assert_eq!(
+        buy(&mut bag, &mut money, &d, &id("potion"), 0),
+        Err(ShopError::ZeroAmount)
+    );
+    assert_eq!(
+        buy(&mut bag, &mut money, &d, &id("key"), 1),
+        Err(ShopError::NotTradable(id("key")))
+    );
+    assert_eq!(sell(&mut bag, &mut money, &d, &id("potion"), 2), Ok(100));
+    assert_eq!((money, bag[&id("potion")]), (150, 1));
+    assert_eq!(
+        sell(&mut bag, &mut money, &d, &id("potion"), 2),
+        Err(ShopError::NotInBag)
+    );
+    add(&mut bag, &id("key"), 1);
+    assert_eq!(
+        sell(&mut bag, &mut money, &d, &id("key"), 1),
+        Err(ShopError::NotTradable(id("key")))
+    );
+    let mut rich = u32::MAX;
+    add(&mut bag, &id("potion"), MAX_STACK - 1);
+    assert_eq!(
+        buy(&mut bag, &mut rich, &d, &id("potion"), 1),
+        Err(ShopError::BagFull)
     );
 }
