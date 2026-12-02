@@ -224,7 +224,7 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(seed: u64) -> Self {
+    pub fn new(data: &GameData, seed: u64) -> Self {
         let mut s = Self {
             screen: Screen::Title,
             party: Vec::new(),
@@ -256,15 +256,8 @@ impl Session {
             language: None,
             language_requested: false,
         };
-        s.title_menu(false);
-        s
-    }
-
-    /// A session for a project with an overworld start.
-    pub fn with_adventure(seed: u64, available: bool) -> Self {
-        let mut s = Self::new(seed);
-        s.adventure_available = available;
-        s.title_menu(false);
+        s.adventure_available = data.start.is_some();
+        s.title_menu(data, false);
         s
     }
 
@@ -279,48 +272,49 @@ impl Session {
         self.menu_version += 1;
     }
 
-    pub(crate) fn title_menu(&mut self, can_resume: bool) {
-        let entry = |label: &str, entry, enabled| MenuEntry {
-            label: label.into(),
+    pub(crate) fn title_menu(&mut self, data: &GameData, can_resume: bool) {
+        let entry = |key: &str, entry, enabled| MenuEntry {
+            label: text::t(&data.pack, key),
             entry,
             enabled,
         };
         let mut menu = Vec::new();
         if can_resume {
-            menu.push(entry("Kampf fortsetzen", Entry::Resume, true));
+            menu.push(entry("ui.title.resume_battle", Entry::Resume, true));
         }
         if self.adventure_available {
             if self.world.is_some() && !can_resume {
-                menu.push(entry(
-                    "Abenteuer fortsetzen",
-                    Entry::ContinueAdventure,
-                    true,
-                ));
+                menu.push(entry("ui.title.continue", Entry::ContinueAdventure, true));
             }
-            menu.push(entry("Neues Abenteuer", Entry::NewAdventure, true));
+            menu.push(entry("ui.title.new", Entry::NewAdventure, true));
         }
         // The battle lab lends a team only outside an adventure.
         let lab = self.world.is_none() || self.party.iter().any(|c| !c.is_fainted());
-        menu.push(entry("Kampflabor: Wild", Entry::StartWild, lab));
-        menu.push(entry("Kampflabor: Doppel", Entry::StartDouble, lab));
+        menu.push(entry("ui.title.lab_wild", Entry::StartWild, lab));
+        menu.push(entry("ui.title.lab_double", Entry::StartDouble, lab));
         // Healing and practice rewards would bypass the adventure.
-        menu.push(entry(
-            "Rasten (Team heilen)",
-            Entry::Rest,
-            self.world.is_none(),
-        ));
-        if let Some(language) = &self.language {
+        menu.push(entry("ui.title.rest", Entry::Rest, self.world.is_none()));
+        if data.languages.len() > 1
+            && let Some(language) = data.language()
+        {
             menu.push(MenuEntry {
-                label: format!("Sprache / Language: {language}"),
+                label: text::tf(
+                    &data.pack,
+                    "ui.title.language",
+                    &[("language", &text::language_name(language))],
+                ),
                 entry: Entry::Language,
                 enabled: true,
             });
         }
-        let prompt = format!(
-            "Siege: {}   Gefangen: {}   Team: {}",
-            self.wins,
-            self.captures,
-            self.party.len()
+        let prompt = text::tf(
+            &data.pack,
+            "ui.title.stats",
+            &[
+                ("wins", &self.wins),
+                ("captures", &self.captures),
+                ("team", &self.party.len()),
+            ],
         );
         self.set_menu(prompt, menu);
     }
@@ -337,7 +331,7 @@ impl Session {
             let id = ContentId::new(species).expect("valid id");
             let mut c = generate(&data.profile, &data.pack, &id, level, &mut self.rng)
                 .expect("starter content exists");
-            c.origin.original_trainer = "Spieler".into();
+            c.origin.original_trainer = text::t(&data.pack, "ui.player");
             c.held_item = item.and_then(|i| ContentId::new(i).ok());
             c
         };
@@ -395,9 +389,9 @@ impl Session {
             )
         };
         let intro = if double {
-            format!("{name} fordert dich heraus!")
+            text::tf(&data.pack, "ui.battle.challenge", &[("name", &name)])
         } else {
-            "Ein wildes Wesen erscheint!".into()
+            text::t(&data.pack, "ui.battle.wild_appears")
         };
         self.begin_battle(
             data,
@@ -428,13 +422,20 @@ impl Session {
             &data.pack,
             kind,
             format,
-            [("Spieler".into(), self.party.clone()), (name.into(), foes)],
+            [
+                (text::t(&data.pack, "ui.player"), self.party.clone()),
+                (name.into(), foes),
+            ],
             seed,
         );
         let (mut battle, events) = match created {
             Ok(ok) => ok,
             Err(e) => {
-                self.log.push(format!("Kampf konnte nicht starten: {e}"));
+                self.log.push(text::tf(
+                    &data.pack,
+                    "ui.battle.cannot_start",
+                    &[("error", &e)],
+                ));
                 return;
             }
         };
@@ -472,8 +473,7 @@ impl Session {
                 m.pp = m.max_pp;
             }
         }
-        self.log
-            .push("Dein Team hat sich vollständig erholt.".into());
+        self.log.push(text::t(&data.pack, "ui.team_healed"));
     }
 
     // ----------------------------------------------------------------
@@ -496,15 +496,16 @@ impl Session {
             entry,
             enabled,
         };
-        let back = || entry("Zurück".into(), Entry::Back, true);
+        let back = || entry(text::t(&data.pack, "ui.back"), Entry::Back, true);
         let member = |i: usize| {
             let c = &battle.side(0).party[i];
-            format!(
-                "{} Lv{}  {}/{} KP",
-                text::creature_name(&data.pack, &c.creature),
+            text::member_line(
+                &data.pack,
+                &text::creature_name(&data.pack, &c.creature),
                 c.creature.level,
                 c.hp(),
-                c.max_hp()
+                c.max_hp(),
+                c.creature.status,
             )
         };
         if self.submenu == Submenu::Replace {
@@ -517,9 +518,13 @@ impl Session {
                 .into_iter()
                 .map(|i| entry(member(i), Entry::Replace(i as u8), true))
                 .collect();
-            let prompt = format!(
-                "Wer ersetzt {}?",
-                text::creature_name(&data.pack, &battle.combatant(pos).creature)
+            let prompt = text::tf(
+                &data.pack,
+                "ui.battle.replace",
+                &[(
+                    "name",
+                    &text::creature_name(&data.pack, &battle.combatant(pos).creature),
+                )],
             );
             self.set_menu(prompt, menu);
             return;
@@ -546,7 +551,11 @@ impl Session {
                     ));
                 }
                 menu.push(back());
-                let prompt = format!("Tasche - für {}", self.name_at(data, pos));
+                let prompt = text::tf(
+                    &data.pack,
+                    "ui.battle.bag_for",
+                    &[("name", &self.name_at(data, pos))],
+                );
                 self.set_menu(prompt, menu);
                 return;
             }
@@ -565,7 +574,11 @@ impl Session {
                     menu.push(entry(member(i), Entry::Switch(i as u8), ok));
                 }
                 menu.push(back());
-                let prompt = format!("Wen statt {} einwechseln?", self.name_at(data, pos));
+                let prompt = text::tf(
+                    &data.pack,
+                    "ui.battle.switch_for",
+                    &[("name", &self.name_at(data, pos))],
+                );
                 self.set_menu(prompt, menu);
                 return;
             }
@@ -573,14 +586,14 @@ impl Session {
                 for t in target_candidates(battle, data, pos, slot) {
                     let name = text::creature_name(&data.pack, &battle.combatant(t).creature);
                     let label = if t.side == 0 {
-                        format!("Partner {name}")
+                        text::tf(&data.pack, "ui.battle.partner", &[("name", &name)])
                     } else {
-                        format!("Gegn. {name}")
+                        text::tf(&data.pack, "ui.battle.foe", &[("name", &name)])
                     };
                     menu.push(entry(label, Entry::Target(t), true));
                 }
                 menu.push(back());
-                self.set_menu("Welches Ziel?", menu);
+                self.set_menu(text::t(&data.pack, "ui.battle.target"), menu);
                 return;
             }
             Submenu::Main | Submenu::Replace => {}
@@ -597,19 +610,23 @@ impl Session {
             )
         }));
         menu.push(entry(
-            "Tasche".into(),
+            text::t(&data.pack, "ui.menu.bag"),
             Entry::Bag,
             !battle.side(0).bag.is_empty(),
         ));
         menu.push(entry(
-            "Team".into(),
+            text::t(&data.pack, "ui.menu.team"),
             Entry::Team,
             battle.side(0).has_reserves(),
         ));
         if legal.contains(&Action::Run) {
-            menu.push(entry("Flucht".into(), Entry::Run, true));
+            menu.push(entry(text::t(&data.pack, "ui.menu.run"), Entry::Run, true));
         }
-        let prompt = format!("Was soll {} tun?", self.name_at(data, pos));
+        let prompt = text::tf(
+            &data.pack,
+            "ui.battle.what_will",
+            &[("name", &self.name_at(data, pos))],
+        );
         self.set_menu(prompt, menu);
     }
 
@@ -708,7 +725,7 @@ impl Session {
                 self.menu.clear();
                 self.menu_version += 1;
             }
-            Err(e) => self.log.push(format!("Ungültige Auswahl: {e}")),
+            Err(_) => self.log.push(text::t(&data.pack, "ui.invalid_choice")),
         }
         if self.queue.is_empty() {
             self.after_playback(data);
@@ -733,7 +750,11 @@ impl Session {
         ));
         match battle.play_turn_with(&data.pack, choices) {
             Ok(events) => self.queue.extend(events),
-            Err(e) => self.log.push(format!("Ungültige Aktion: {e}")),
+            Err(e) => self.log.push(text::tf(
+                &data.pack,
+                "ui.battle.invalid_action",
+                &[("error", &e)],
+            )),
         }
         if !battle.is_over() {
             // The opponent replaces immediately; the player chooses after
@@ -777,32 +798,32 @@ impl Session {
                 };
                 self.money += reward;
                 if reward > 0 {
-                    format!("Gewonnen! +{reward} Münzen")
+                    text::tf(&data.pack, "ui.result.won_reward", &[("reward", &reward)])
                 } else {
-                    "Gewonnen!".to_string()
+                    text::t(&data.pack, "ui.result.won")
                 }
             }
             Some(Outcome::Caught { party: p, .. }) => {
                 self.captures += 1;
                 let mut caught = foes[usize::from(p)].clone();
-                caught.origin.original_trainer = "Spieler".into();
+                caught.origin.original_trainer = text::t(&data.pack, "ui.player");
                 caught.origin.ball = Some(ContentId::new("demo:snare_orb").expect("valid id"));
                 let name = text::creature_name(&data.pack, &caught);
                 if party.len() < 6 {
                     party.push(caught);
-                    format!("{name} wurde ins Team aufgenommen.")
+                    text::tf(&data.pack, "ui.result.caught_team", &[("name", &name)])
                 } else {
                     self.boxed.push(caught);
-                    format!("{name} wurde in die Box geschickt.")
+                    text::tf(&data.pack, "ui.result.caught_box", &[("name", &name)])
                 }
             }
-            Some(Outcome::Fled { .. }) => "Du bist entkommen.".to_string(),
+            Some(Outcome::Fled { .. }) => text::t(&data.pack, "ui.result.fled"),
             _ => {
                 for c in &mut party {
                     c.status = None;
                 }
                 self.lost = true;
-                "Dein Team wurde besiegt...".to_string()
+                text::t(&data.pack, "ui.result.lost")
             }
         };
         self.party = party;
@@ -811,9 +832,11 @@ impl Session {
             if let Some(target) = evolution::pending_level_evolution(&data.pack, c) {
                 let before = text::creature_name(&data.pack, c);
                 if evolution::evolve(&data.profile, &data.pack, c, &target) {
-                    self.log.push(format!(
-                        "{before} hat sich zu {} entwickelt!",
-                        text::creature_name(&data.pack, c)
+                    let after = text::creature_name(&data.pack, c);
+                    self.log.push(text::tf(
+                        &data.pack,
+                        "ui.result.evolved",
+                        &[("before", &before), ("after", &after)],
                     ));
                 }
             }
@@ -824,7 +847,7 @@ impl Session {
         self.set_menu(
             msg,
             vec![MenuEntry {
-                label: "Weiter".into(),
+                label: text::t(&data.pack, "ui.result.continue"),
                 entry: Entry::Continue,
                 enabled: true,
             }],
@@ -864,7 +887,7 @@ impl Session {
                     (Screen::Title, Entry::Rest) => {
                         self.ensure_team(data);
                         self.rest(data);
-                        self.title_menu(false);
+                        self.title_menu(data, false);
                         self.write_save(data, save);
                     }
                     (Screen::Title, Entry::Resume) => self.resume(data, save),
@@ -987,7 +1010,7 @@ impl Session {
             rules: data.profile.clone(),
             content_version: data.content_version.clone(),
             player: PlayerState {
-                name: "Spieler".into(),
+                name: text::t(&data.pack, "ui.player"),
                 trainer_id: 4242,
                 money: self.money,
                 map: self.world.as_ref().map(|w| w.map.clone()),
@@ -1018,14 +1041,15 @@ impl Session {
             Ok(()) => info!("saved to {}", path.0.display()),
             Err(e) => {
                 warn!("saving failed: {e}");
-                self.log.push(format!("Speichern fehlgeschlagen: {e}"));
+                self.log
+                    .push(text::tf(&data.pack, "ui.save_failed", &[("error", &e)]));
             }
         }
     }
 
     /// Restores progress from a save file. Returns whether a battle was
     /// running when it was written.
-    pub fn restore(&mut self, save: SaveGame) -> bool {
+    pub fn restore(&mut self, data: &GameData, save: SaveGame) -> bool {
         self.party = save.party;
         self.boxed = save.boxes.into_iter().flatten().collect();
         self.bag = save.inventory;
@@ -1044,14 +1068,14 @@ impl Session {
         });
         self.world_version += 1;
         let running = self.battle.is_some();
-        self.title_menu(running);
+        self.title_menu(data, running);
         running
     }
 
     fn resume(&mut self, data: &GameData, path: &SavePath) {
         let Some(battle) = &self.battle else {
             if let Ok(save) = monforge_persistence::load(&path.0) {
-                self.restore(save);
+                self.restore(data, save);
             }
             return;
         };
@@ -1073,8 +1097,11 @@ impl Session {
             );
         }
         self.log.clear();
-        self.log
-            .push(format!("Kampf in Runde {} fortgesetzt.", battle.turn));
+        self.log.push(text::tf(
+            &data.pack,
+            "ui.battle.resumed",
+            &[("turn", &battle.turn)],
+        ));
         self.pending.clear();
         self.screen = Screen::Battle;
         self.after_playback(data);
@@ -1173,13 +1200,13 @@ pub(crate) fn handle_commands(
             data.next_language();
         }
     }
-    // Keep the language entry of the title menu up to date.
-    let label = data.language().map(|l| text::language_name(l).to_string());
-    if session.language != label && data.languages.len() > 1 {
+    // A language switch relabels the title menu.
+    let label = data.language().map(str::to_string);
+    if session.language != label {
         session.language = label;
         if session.screen == Screen::Title {
             let resume = session.menu.iter().any(|e| e.entry == Entry::Resume);
-            session.title_menu(resume);
+            session.title_menu(&data, resume);
         }
     }
 }
@@ -1244,10 +1271,10 @@ pub(crate) fn lifecycle(
 }
 
 /// Loads an existing save at startup.
-pub(crate) fn load_save(mut session: ResMut<Session>, path: Res<SavePath>) {
+pub(crate) fn load_save(mut session: ResMut<Session>, data: Res<GameData>, path: Res<SavePath>) {
     match monforge_persistence::load(&path.0) {
         Ok(save) => {
-            let running = session.restore(save);
+            let running = session.restore(&data, save);
             info!("save loaded (battle running: {running})");
         }
         Err(e) => info!("no save loaded: {e}"),

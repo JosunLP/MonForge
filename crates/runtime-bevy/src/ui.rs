@@ -51,6 +51,8 @@ struct Field;
 struct TitleBanner;
 #[derive(Component)]
 struct HeaderText;
+#[derive(Component)]
+struct Subtitle;
 
 /// Smoothly animated HP per position and hit flashes.
 #[derive(Resource, Default)]
@@ -183,11 +185,7 @@ fn setup(mut commands: Commands, data: Res<GameData>) {
         children![
             (
                 HeaderText,
-                Text::new(format!(
-                    "{} - MonForge Runtime-Prototyp ({})",
-                    data.title,
-                    PlatformKind::current().name()
-                )),
+                Text::new(data.title.clone()),
                 font(16.0),
                 TextColor(MUTED),
             ),
@@ -211,11 +209,7 @@ fn setup(mut commands: Commands, data: Res<GameData>) {
                         },
                         children![
                             (Text::new("MonForge"), font(64.0), TextColor(TEXT)),
-                            (
-                                Text::new("Plattform-Prototyp: Kampf, Fang, Speichern"),
-                                font(18.0),
-                                TextColor(MUTED),
-                            ),
+                            (Subtitle, Text::new(""), font(18.0), TextColor(MUTED),),
                         ],
                     ),
                     row(0, JustifyContent::FlexStart),
@@ -384,9 +378,10 @@ fn update_field(
         if let Some(view) = session.field.get(&label.0) {
             let status = view
                 .status
-                .map(|s| format!("  [{}]", text::status_name(s)))
+                .map(|s| format!("  [{}]", text::status_name(&data.pack, s)))
                 .unwrap_or_default();
-            **t = format!("{}  Lv{}{status}", view.name, view.level);
+            let level = text::tf(&data.pack, "ui.level", &[("level", &view.level)]);
+            **t = format!("{}  {level}{status}", view.name);
         }
     }
     for (fill, mut node, mut bg) in &mut fills {
@@ -420,7 +415,11 @@ fn update_field(
                 .shown_hp
                 .get(&t.0)
                 .map_or(view.hp, |v| v.round() as u16);
-            **text = format!("{shown}/{} KP", view.max_hp);
+            **text = text::tf(
+                &data.pack,
+                "ui.hp",
+                &[("hp", &shown), ("max", &view.max_hp)],
+            );
         }
     }
     if session.screen == Screen::Title {
@@ -432,7 +431,8 @@ fn update_title(
     session: Res<Session>,
     data: Res<GameData>,
     mut banner: Single<&mut Node, With<TitleBanner>>,
-    mut header: Single<&mut Text, With<HeaderText>>,
+    mut header: Single<&mut Text, (With<HeaderText>, Without<Subtitle>)>,
+    mut subtitle: Single<&mut Text, (With<Subtitle>, Without<HeaderText>)>,
 ) {
     let show = session.screen == Screen::Title;
     let display = if show { Display::Flex } else { Display::None };
@@ -442,12 +442,19 @@ fn update_title(
     let text = if session.screen == Screen::Overworld {
         session.map_name(&data)
     } else {
-        format!(
-            "{} - MonForge Runtime-Prototyp ({})",
-            data.title,
-            PlatformKind::current().name()
+        text::tf(
+            &data.pack,
+            "ui.title.header",
+            &[
+                ("title", &data.title),
+                ("platform", &PlatformKind::current().name()),
+            ],
         )
     };
+    let sub = text::t(&data.pack, "ui.title.subtitle");
+    if subtitle.0 != sub {
+        subtitle.0 = sub;
+    }
     if header.0 != text {
         header.0 = text;
     }
@@ -455,6 +462,7 @@ fn update_title(
 
 fn update_texts(
     session: Res<Session>,
+    data: Res<GameData>,
     mut log: Single<&mut Text, With<LogText>>,
     mut prompt: Single<&mut Text, (With<PromptText>, Without<LogText>)>,
 ) {
@@ -479,7 +487,7 @@ fn update_texts(
     } else if session.is_idle() {
         session.prompt.clone()
     } else {
-        "...".to_string()
+        text::t(&data.pack, "ui.busy")
     };
     if prompt.0 != p {
         prompt.0 = p;

@@ -441,5 +441,17 @@ fn language_can_be_switched_on_the_title_screen() {
     send(&mut app, Command::Interact);
     let lines = settle(&mut app);
     assert!(lines.iter().any(|l| l.contains("Emberkit")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.contains("joined your team")),
+        "{lines:?}"
+    );
     assert_eq!(session(&app).map_name(app.world().resource()), "Lab");
+    // The runtime's own menus follow the language as well.
+    let labels: Vec<String> = session(&app).menu.iter().map(|e| e.label.clone()).collect();
+    assert!(labels.contains(&"Talk / Examine".to_string()), "{labels:?}");
+    assert!(
+        session(&app).prompt.contains("Coins"),
+        "{}",
+        session(&app).prompt
+    );
 }

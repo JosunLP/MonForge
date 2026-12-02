@@ -18,6 +18,7 @@
 pub mod adventure;
 pub mod audio;
 pub mod content;
+pub mod i18n;
 pub mod input;
 pub mod overworld;
 pub mod platform;
@@ -96,10 +97,7 @@ impl LogicPlugin {
 impl Plugin for LogicPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(self.data.clone())
-            .insert_resource(Session::with_adventure(
-                self.seed,
-                self.data.start.is_some(),
-            ))
+            .insert_resource(Session::new(&self.data, self.seed))
             .insert_resource(SavePath(self.save_path.clone()))
             .insert_resource(Playback::new(self.playback_ms))
             .add_message::<Command>()

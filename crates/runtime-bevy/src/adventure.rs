@@ -53,7 +53,7 @@ impl Session {
         self.battle = None;
         self.origin = None;
         self.log.clear();
-        self.log.push("Ein neues Abenteuer beginnt.".into());
+        self.log.push(text::t(&data.pack, "ui.world.new"));
         self.save_on_idle = true;
         self.enter_overworld(data);
     }
@@ -87,24 +87,24 @@ impl Session {
             entry,
             enabled,
         };
-        let back = || entry("Zurück".into(), Entry::Back, true);
+        let back = || entry(text::t(&data.pack, "ui.back"), Entry::Back, true);
         if let Some(text) = self.dialog.clone() {
-            self.set_menu(text, vec![entry("Weiter".into(), Entry::Next, true)]);
+            self.set_menu(
+                text,
+                vec![entry(text::t(&data.pack, "ui.next"), Entry::Next, true)],
+            );
             return;
         }
         let member = |c: &Creature| {
-            let status = c
-                .status
-                .map(|s| format!(" [{}]", text::status_name(s)))
-                .unwrap_or_default();
             let max = monforge_rules::evolution::creature_stats(&data.profile, &data.pack, c)
                 .map_or(c.current_hp, |s| s.hp);
-            format!(
-                "{} Lv{}  {}/{} KP{status}",
-                text::creature_name(&data.pack, c),
+            text::member_line(
+                &data.pack,
+                &text::creature_name(&data.pack, c),
                 c.level,
                 c.current_hp,
-                max
+                max,
+                c.status,
             )
         };
         match self.field_menu.clone() {
@@ -117,12 +117,12 @@ impl Session {
                     .map(|(i, c)| entry(member(c), Entry::Member(i as u8), true))
                     .collect();
                 menu.push(entry(
-                    format!("Box ({})", self.boxed.len()),
+                    text::tf(&data.pack, "ui.world.box", &[("count", &self.boxed.len())]),
                     Entry::Storage,
                     true,
                 ));
                 menu.push(back());
-                self.set_menu("Dein Team", menu);
+                self.set_menu(text::t(&data.pack, "ui.world.team"), menu);
                 return;
             }
             FieldMenu::Member(i) => {
@@ -143,8 +143,12 @@ impl Session {
                     .collect();
                 let prompt = format!("{} - {}", member(c), moves.join(", "));
                 let menu = vec![
-                    entry("An die Spitze".into(), Entry::Lead, i > 0),
-                    entry("In die Box".into(), Entry::Deposit, self.party.len() > 1),
+                    entry(text::t(&data.pack, "ui.world.lead"), Entry::Lead, i > 0),
+                    entry(
+                        text::t(&data.pack, "ui.world.deposit"),
+                        Entry::Deposit,
+                        self.party.len() > 1,
+                    ),
                     back(),
                 ];
                 self.set_menu(prompt, menu);
@@ -160,9 +164,9 @@ impl Session {
                     .collect();
                 menu.push(back());
                 let prompt = if self.boxed.is_empty() {
-                    "Die Box ist leer.".to_string()
+                    text::t(&data.pack, "ui.world.box_empty")
                 } else {
-                    "Wen ins Team holen?".to_string()
+                    text::t(&data.pack, "ui.world.withdraw_who")
                 };
                 self.set_menu(prompt, menu);
                 return;
@@ -186,7 +190,7 @@ impl Session {
                             format!(
                                 "{} x{n}  ({})",
                                 item_name(data, &id),
-                                text::pocket_name(category)
+                                text::pocket_name(&data.pack, category)
                             ),
                             Entry::Item(id),
                             usable,
@@ -195,9 +199,9 @@ impl Session {
                 }
                 menu.push(back());
                 let prompt = if self.bag.is_empty() {
-                    "Die Tasche ist leer.".to_string()
+                    text::t(&data.pack, "ui.world.bag_empty")
                 } else {
-                    format!("Tasche - {} Münzen", self.money)
+                    text::tf(&data.pack, "ui.world.bag", &[("money", &self.money)])
                 };
                 self.set_menu(prompt, menu);
                 return;
@@ -209,15 +213,34 @@ impl Session {
                         let price = data.pack.item(id).map_or(0, |d| d.price);
                         let owned = self.bag.get(id).copied().unwrap_or(0);
                         entry(
-                            format!("{}  {price} M  (hast {owned})", item_name(data, id)),
+                            text::tf(
+                                &data.pack,
+                                "ui.shop.buy_line",
+                                &[
+                                    ("item", &item_name(data, id)),
+                                    ("price", &price),
+                                    ("owned", &owned),
+                                ],
+                            ),
                             Entry::Buy(id.clone()),
                             price <= self.money,
                         )
                     })
                     .collect();
-                menu.push(entry("Verkaufen".into(), Entry::SellMenu, true));
-                menu.push(entry("Fertig".into(), Entry::Back, true));
-                self.set_menu(format!("Was darf es sein?  Münzen: {}", self.money), menu);
+                menu.push(entry(
+                    text::t(&data.pack, "ui.shop.sell"),
+                    Entry::SellMenu,
+                    true,
+                ));
+                menu.push(entry(
+                    text::t(&data.pack, "ui.shop.done"),
+                    Entry::Back,
+                    true,
+                ));
+                self.set_menu(
+                    text::tf(&data.pack, "ui.shop.prompt", &[("money", &self.money)]),
+                    menu,
+                );
                 return;
             }
             FieldMenu::Sell(_) => {
@@ -228,7 +251,15 @@ impl Session {
                     .map(|(id, n)| {
                         let price = monforge_inventory::sell_price(&data.pack, id);
                         entry(
-                            format!("{} x{n}  für {price} M", item_name(data, id)),
+                            text::tf(
+                                &data.pack,
+                                "ui.shop.sell_line",
+                                &[
+                                    ("item", &item_name(data, id)),
+                                    ("count", n),
+                                    ("price", &price),
+                                ],
+                            ),
                             Entry::Sell(id.clone()),
                             true,
                         )
@@ -236,9 +267,9 @@ impl Session {
                     .collect();
                 menu.push(back());
                 let prompt = if menu.len() == 1 {
-                    "Du hast nichts, was ich kaufen würde.".to_string()
+                    text::t(&data.pack, "ui.shop.nothing_to_sell")
                 } else {
-                    format!("Was verkaufst du?  Münzen: {}", self.money)
+                    text::tf(&data.pack, "ui.shop.sell_prompt", &[("money", &self.money)])
                 };
                 self.set_menu(prompt, menu);
                 return;
@@ -252,24 +283,42 @@ impl Session {
                     .collect();
                 menu.push(back());
                 let n = self.bag.get(&item).copied().unwrap_or(0);
-                self.set_menu(format!("{} x{n} - für wen?", item_name(data, &item)), menu);
+                self.set_menu(
+                    text::tf(
+                        &data.pack,
+                        "ui.world.item_for",
+                        &[("item", &item_name(data, &item)), ("count", &n)],
+                    ),
+                    menu,
+                );
                 return;
             }
         }
-        let prompt = format!(
-            "{}   Team: {}   Münzen: {}",
-            self.map_name(data),
-            self.party.len(),
-            self.money
+        let prompt = text::tf(
+            &data.pack,
+            "ui.world.status",
+            &[
+                ("map", &self.map_name(data)),
+                ("team", &self.party.len()),
+                ("money", &self.money),
+            ],
         );
         self.set_menu(
             prompt,
             vec![
-                entry("Sprechen / Untersuchen".into(), Entry::Talk, true),
-                entry("Team".into(), Entry::Team, !self.party.is_empty()),
-                entry("Tasche".into(), Entry::Bag, true),
-                entry("Speichern".into(), Entry::SaveNow, true),
-                entry("Zum Titel".into(), Entry::ToTitle, true),
+                entry(text::t(&data.pack, "ui.world.talk"), Entry::Talk, true),
+                entry(
+                    text::t(&data.pack, "ui.menu.team"),
+                    Entry::Team,
+                    !self.party.is_empty(),
+                ),
+                entry(text::t(&data.pack, "ui.menu.bag"), Entry::Bag, true),
+                entry(text::t(&data.pack, "ui.world.save"), Entry::SaveNow, true),
+                entry(
+                    text::t(&data.pack, "ui.world.to_title"),
+                    Entry::ToTitle,
+                    true,
+                ),
             ],
         );
     }
@@ -323,9 +372,13 @@ impl Session {
                 }
                 match generate(&data.profile, &data.pack, &species, level, &mut self.rng) {
                     Ok(wild) => {
-                        let intro = format!(
-                            "Ein wildes {} (Lv{level}) erscheint!",
-                            text::species_name(&data.pack, &species)
+                        let intro = text::tf(
+                            &data.pack,
+                            "ui.battle.wild_appears_named",
+                            &[
+                                ("name", &text::species_name(&data.pack, &species)),
+                                ("level", &level),
+                            ],
                         );
                         self.begin_battle(
                             data,
@@ -337,7 +390,11 @@ impl Session {
                             intro,
                         );
                     }
-                    Err(e) => self.log.push(format!("Begegnung fehlgeschlagen: {e}")),
+                    Err(e) => self.log.push(text::tf(
+                        &data.pack,
+                        "ui.world.encounter_failed",
+                        &[("error", &e)],
+                    )),
                 }
             }
             StepOutcome::Spotted { npc, .. } => self.start_npc_script(data, &npc),
@@ -415,9 +472,13 @@ impl Session {
                     *self.bag.entry(item.clone()).or_default() += n;
                     let name = item_name(data, &item);
                     self.dialog = Some(if n > 1 {
-                        format!("Du erhältst {n}x {name}.")
+                        text::tf(
+                            &data.pack,
+                            "ui.world.got_items",
+                            &[("count", &n), ("item", &name)],
+                        )
                     } else {
-                        format!("Du erhältst {name}.")
+                        text::tf(&data.pack, "ui.world.got_item", &[("item", &name)])
                     });
                     break;
                 }
@@ -430,24 +491,32 @@ impl Session {
                 Op::GiveCreature(species, level) => {
                     match generate(&data.profile, &data.pack, &species, level, &mut self.rng) {
                         Ok(mut c) => {
-                            c.origin.original_trainer = "Spieler".into();
+                            c.origin.original_trainer = text::t(&data.pack, "ui.player");
                             let name = text::creature_name(&data.pack, &c);
                             let text = if self.party.len() < 6 {
                                 self.party.push(c);
-                                format!("{name} schließt sich deinem Team an!")
+                                text::tf(&data.pack, "ui.world.joined", &[("name", &name)])
                             } else {
                                 self.boxed.push(c);
-                                format!("{name} wurde in die Box geschickt.")
+                                text::tf(&data.pack, "ui.result.caught_box", &[("name", &name)])
                             };
                             self.dialog = Some(text);
                             break;
                         }
-                        Err(e) => self.log.push(format!("Skriptfehler: {e}")),
+                        Err(e) => self.log.push(text::tf(
+                            &data.pack,
+                            "ui.world.script_error",
+                            &[("error", &e)],
+                        )),
                     }
                 }
                 Op::GiveMoney(amount) => {
                     self.money += amount;
-                    self.dialog = Some(format!("Du erhältst {amount} Münzen."));
+                    self.dialog = Some(text::tf(
+                        &data.pack,
+                        "ui.world.got_money",
+                        &[("amount", &amount)],
+                    ));
                     break;
                 }
                 Op::SetFlag(f) => {
@@ -476,7 +545,7 @@ impl Session {
                         r.abort();
                     }
                     self.script = None;
-                    self.dialog = Some("Du hast kein kampffähiges Wesen dabei.".into());
+                    self.dialog = Some(text::t(&data.pack, "ui.world.no_fighter"));
                     break;
                 }
             }
@@ -533,7 +602,7 @@ impl Session {
             BattleOrigin::Trainer {
                 trainer: id.clone(),
             },
-            format!("{} fordert dich heraus!", def.name),
+            text::tf(&data.pack, "ui.battle.challenge", &[("name", &def.name)]),
         );
         true
     }
@@ -544,7 +613,7 @@ impl Session {
         if matches!(origin, None | Some(BattleOrigin::Practice)) || self.world.is_none() {
             self.lost = false;
             self.screen = Screen::Title;
-            self.title_menu(false);
+            self.title_menu(data, false);
             return;
         }
         if std::mem::take(&mut self.lost) {
@@ -564,7 +633,7 @@ impl Session {
             w.facing = Direction::Down;
         }
         self.money /= 2;
-        self.dialog = Some("Du eilst nach Hause. Dein Team erholt sich.".into());
+        self.dialog = Some(text::t(&data.pack, "ui.world.blackout"));
         self.save_on_idle = true;
         self.screen = Screen::Overworld;
         self.world_version += 1;
@@ -576,12 +645,12 @@ impl Session {
             Entry::Next | Entry::Talk => self.interact(data),
             Entry::SaveNow => {
                 self.write_save(data, save);
-                self.log.push("Spielstand gespeichert.".into());
+                self.log.push(text::t(&data.pack, "ui.saved"));
             }
             Entry::ToTitle if self.dialog.is_none() && self.script.is_none() => {
                 self.write_save(data, save);
                 self.screen = Screen::Title;
-                self.title_menu(false);
+                self.title_menu(data, false);
             }
             Entry::Team => self.open(data, FieldMenu::Team),
             Entry::Bag => self.open(data, FieldMenu::Bag),
@@ -592,7 +661,7 @@ impl Session {
                 if let FieldMenu::Member(i) = self.field_menu
                     && monforge_inventory::swap(&mut self.party, 0, i).is_ok()
                 {
-                    self.log.push("Neue Reihenfolge im Team.".into());
+                    self.log.push(text::t(&data.pack, "ui.world.order_changed"));
                     self.save_on_idle = true;
                     self.open(data, FieldMenu::Member(0));
                 }
@@ -601,11 +670,11 @@ impl Session {
                 if let FieldMenu::Member(i) = self.field_menu {
                     match monforge_inventory::deposit(&mut self.party, &mut self.boxed, i) {
                         Ok(()) => {
-                            self.log.push("In die Box geschickt.".into());
+                            self.log.push(text::t(&data.pack, "ui.world.deposited"));
                             self.save_on_idle = true;
                             self.open(data, FieldMenu::Team);
                         }
-                        Err(e) => self.log.push(text::party_error(&e)),
+                        Err(e) => self.log.push(text::party_error(&data.pack, &e)),
                     }
                 }
             }
@@ -613,11 +682,11 @@ impl Session {
                 match monforge_inventory::withdraw(&mut self.party, &mut self.boxed, usize::from(i))
                 {
                     Ok(()) => {
-                        self.log.push("Ins Team geholt.".into());
+                        self.log.push(text::t(&data.pack, "ui.world.withdrawn"));
                         self.save_on_idle = true;
                         self.open(data, FieldMenu::Storage);
                     }
-                    Err(e) => self.log.push(text::party_error(&e)),
+                    Err(e) => self.log.push(text::party_error(&data.pack, &e)),
                 }
             }
             Entry::Item(id) => self.open(data, FieldMenu::ItemTarget(id)),
@@ -625,11 +694,14 @@ impl Session {
                 match monforge_inventory::buy(&mut self.bag, &mut self.money, &data.pack, &item, 1)
                 {
                     Ok(cost) => {
-                        self.log
-                            .push(format!("{} gekauft (-{cost} M).", item_name(data, &item)));
+                        self.log.push(text::tf(
+                            &data.pack,
+                            "ui.shop.bought",
+                            &[("item", &item_name(data, &item)), ("cost", &cost)],
+                        ));
                         self.save_on_idle = true;
                     }
-                    Err(e) => self.log.push(text::shop_error(&e)),
+                    Err(e) => self.log.push(text::shop_error(&data.pack, &e)),
                 }
                 self.overworld_menu(data);
             }
@@ -643,13 +715,14 @@ impl Session {
                 match monforge_inventory::sell(&mut self.bag, &mut self.money, &data.pack, &item, 1)
                 {
                     Ok(earned) => {
-                        self.log.push(format!(
-                            "{} verkauft (+{earned} M).",
-                            item_name(data, &item)
+                        self.log.push(text::tf(
+                            &data.pack,
+                            "ui.shop.sold",
+                            &[("item", &item_name(data, &item)), ("earned", &earned)],
                         ));
                         self.save_on_idle = true;
                     }
-                    Err(e) => self.log.push(text::shop_error(&e)),
+                    Err(e) => self.log.push(text::shop_error(&data.pack, &e)),
                 }
                 self.overworld_menu(data);
             }
@@ -669,10 +742,10 @@ impl Session {
                     target,
                 ) {
                     Ok(outcome) => {
-                        self.log.push(text::use_outcome(&name, outcome));
+                        self.log.push(text::use_outcome(&data.pack, &name, outcome));
                         self.save_on_idle = true;
                     }
-                    Err(e) => self.log.push(text::use_error(&e)),
+                    Err(e) => self.log.push(text::use_error(&data.pack, &e)),
                 }
                 let menu = if self.bag.contains_key(&item) {
                     FieldMenu::ItemTarget(item)

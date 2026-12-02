@@ -1,0 +1,590 @@
+//! Built-in UI texts of the runtime (concept §12.4).
+//!
+//! Keys start with `ui.` and use `{name}` placeholders. Projects may
+//! override any key or add languages in their `strings.<lang>.json`;
+//! languages without built-in texts fall back to English.
+
+use monforge_content::ContentPack;
+
+/// `(key, German, English)`.
+pub const UI_TEXTS: &[(&str, &str, &str)] = &[
+    // Title and general
+    (
+        "ui.title.subtitle",
+        "Plattform-Prototyp: Kampf, Fang, Speichern",
+        "Platform prototype: battle, capture, save",
+    ),
+    (
+        "ui.title.header",
+        "{title} - MonForge Runtime-Prototyp ({platform})",
+        "{title} - MonForge runtime prototype ({platform})",
+    ),
+    (
+        "ui.title.stats",
+        "Siege: {wins}   Gefangen: {captures}   Team: {team}",
+        "Wins: {wins}   Caught: {captures}   Team: {team}",
+    ),
+    (
+        "ui.title.resume_battle",
+        "Kampf fortsetzen",
+        "Resume battle",
+    ),
+    (
+        "ui.title.continue",
+        "Abenteuer fortsetzen",
+        "Continue adventure",
+    ),
+    ("ui.title.new", "Neues Abenteuer", "New adventure"),
+    ("ui.title.lab_wild", "Kampflabor: Wild", "Battle lab: wild"),
+    (
+        "ui.title.lab_double",
+        "Kampflabor: Doppel",
+        "Battle lab: double",
+    ),
+    ("ui.title.rest", "Rasten (Team heilen)", "Rest (heal team)"),
+    (
+        "ui.title.language",
+        "Sprache / Language: {language}",
+        "Language / Sprache: {language}",
+    ),
+    ("ui.player", "Spieler", "Player"),
+    ("ui.back", "Zurück", "Back"),
+    ("ui.next", "Weiter", "Next"),
+    ("ui.busy", "...", "..."),
+    ("ui.hp", "{hp}/{max} KP", "{hp}/{max} HP"),
+    ("ui.level", "Lv{level}", "Lv{level}"),
+    ("ui.money", "{amount} M", "{amount} M"),
+    ("ui.invalid_choice", "Ungültige Auswahl.", "Invalid choice."),
+    (
+        "ui.save_failed",
+        "Speichern fehlgeschlagen: {error}",
+        "Saving failed: {error}",
+    ),
+    ("ui.saved", "Spielstand gespeichert.", "Game saved."),
+    (
+        "ui.team_healed",
+        "Dein Team hat sich vollständig erholt.",
+        "Your team is fully healed.",
+    ),
+    // Battle setup and menus
+    (
+        "ui.battle.challenge",
+        "{name} fordert dich heraus!",
+        "{name} challenges you!",
+    ),
+    (
+        "ui.battle.wild_appears",
+        "Ein wildes Wesen erscheint!",
+        "A wild creature appears!",
+    ),
+    (
+        "ui.battle.wild_appears_named",
+        "Ein wildes {name} (Lv{level}) erscheint!",
+        "A wild {name} (Lv{level}) appears!",
+    ),
+    (
+        "ui.battle.cannot_start",
+        "Kampf konnte nicht starten: {error}",
+        "The battle could not start: {error}",
+    ),
+    (
+        "ui.battle.invalid_action",
+        "Ungültige Aktion: {error}",
+        "Invalid action: {error}",
+    ),
+    (
+        "ui.battle.what_will",
+        "Was soll {name} tun?",
+        "What will {name} do?",
+    ),
+    (
+        "ui.battle.bag_for",
+        "Tasche - für {name}",
+        "Bag - for {name}",
+    ),
+    (
+        "ui.battle.switch_for",
+        "Wen statt {name} einwechseln?",
+        "Switch {name} for whom?",
+    ),
+    (
+        "ui.battle.replace",
+        "Wer ersetzt {name}?",
+        "Who replaces {name}?",
+    ),
+    ("ui.battle.target", "Welches Ziel?", "Which target?"),
+    ("ui.battle.partner", "Partner {name}", "Partner {name}"),
+    ("ui.battle.foe", "Gegn. {name}", "Foe {name}"),
+    (
+        "ui.battle.resumed",
+        "Kampf in Runde {turn} fortgesetzt.",
+        "Battle resumed in turn {turn}.",
+    ),
+    ("ui.menu.bag", "Tasche", "Bag"),
+    ("ui.menu.team", "Team", "Team"),
+    ("ui.menu.run", "Flucht", "Run"),
+    // Battle results
+    (
+        "ui.result.won_reward",
+        "Gewonnen! +{reward} Münzen",
+        "You won! +{reward} coins",
+    ),
+    ("ui.result.won", "Gewonnen!", "You won!"),
+    (
+        "ui.result.caught_team",
+        "{name} wurde ins Team aufgenommen.",
+        "{name} joined your team.",
+    ),
+    (
+        "ui.result.caught_box",
+        "{name} wurde in die Box geschickt.",
+        "{name} was sent to the box.",
+    ),
+    ("ui.result.fled", "Du bist entkommen.", "You got away."),
+    (
+        "ui.result.lost",
+        "Dein Team wurde besiegt...",
+        "Your team was defeated...",
+    ),
+    (
+        "ui.result.evolved",
+        "{before} hat sich zu {after} entwickelt!",
+        "{before} evolved into {after}!",
+    ),
+    ("ui.result.continue", "Weiter", "Continue"),
+    // Battle events
+    ("ui.ev.switched_in", "{who} erscheint!", "{who} appears!"),
+    (
+        "ui.ev.move_used",
+        "{who} setzt {move} ein!",
+        "{who} used {move}!",
+    ),
+    (
+        "ui.ev.struggled",
+        "{who} wehrt sich verzweifelt!",
+        "{who} struggles!",
+    ),
+    ("ui.ev.failed", "Es schlägt fehl!", "But it failed!"),
+    ("ui.ev.missed", "{who} verfehlt das Ziel.", "{who} missed."),
+    (
+        "ui.ev.no_effect",
+        "Keine Wirkung auf {who}...",
+        "It doesn't affect {who}...",
+    ),
+    (
+        "ui.ev.ability",
+        "[{ability} von {who}]",
+        "[{who}'s {ability}]",
+    ),
+    (
+        "ui.ev.held_item",
+        "{who} nutzt {item}.",
+        "{who} used its {item}.",
+    ),
+    ("ui.ev.critical", "Volltreffer!", "A critical hit!"),
+    (
+        "ui.ev.super_effective",
+        "Sehr effektiv!",
+        "It's super effective!",
+    ),
+    (
+        "ui.ev.not_very_effective",
+        "Nicht sehr effektiv...",
+        "It's not very effective...",
+    ),
+    ("ui.ev.damage_note", "{who} - {notes}", "{who} - {notes}"),
+    (
+        "ui.ev.endured",
+        "{who} hält durch!",
+        "{who} endured the hit!",
+    ),
+    (
+        "ui.ev.healed",
+        "{who} erholt sich (+{amount} KP).",
+        "{who} restored {amount} HP.",
+    ),
+    (
+        "ui.ev.recoil",
+        "{who} erleidet Rückstoß.",
+        "{who} is hit with recoil.",
+    ),
+    (
+        "ui.ev.status",
+        "{who} ist jetzt {status}.",
+        "{who} is now {status}.",
+    ),
+    (
+        "ui.ev.cured",
+        "{who} ist wieder fit.",
+        "{who} is healthy again.",
+    ),
+    (
+        "ui.ev.status_failed",
+        "Bei {who} wirkt das nicht.",
+        "It doesn't work on {who}.",
+    ),
+    (
+        "ui.ev.stat_up",
+        "{who}: {stat} steigt.",
+        "{who}'s {stat} rose.",
+    ),
+    (
+        "ui.ev.stat_down",
+        "{who}: {stat} sinkt.",
+        "{who}'s {stat} fell.",
+    ),
+    (
+        "ui.ev.stat_limit",
+        "{who}: {stat} verändert sich nicht weiter.",
+        "{who}'s {stat} won't go any further.",
+    ),
+    ("ui.ev.asleep", "{who} schläft.", "{who} is fast asleep."),
+    ("ui.ev.woke", "{who} wacht auf!", "{who} woke up!"),
+    (
+        "ui.ev.frozen",
+        "{who} ist eingefroren.",
+        "{who} is frozen solid.",
+    ),
+    ("ui.ev.thawed", "{who} ist aufgetaut.", "{who} thawed out."),
+    (
+        "ui.ev.paralyzed",
+        "{who} ist paralysiert!",
+        "{who} is paralyzed! It can't move!",
+    ),
+    (
+        "ui.ev.flinched",
+        "{who} schreckt zurück.",
+        "{who} flinched.",
+    ),
+    (
+        "ui.ev.residual",
+        "{who} leidet unter {status}.",
+        "{who} is hurt by {status}.",
+    ),
+    (
+        "ui.ev.weather_start",
+        "{weather} setzt ein.",
+        "{weather} begins.",
+    ),
+    (
+        "ui.ev.weather_end",
+        "{weather} lässt nach.",
+        "The {weather} stopped.",
+    ),
+    (
+        "ui.ev.weather_damage",
+        "{who} wird vom {weather} getroffen.",
+        "{who} is buffeted by the {weather}.",
+    ),
+    (
+        "ui.ev.item_used",
+        "Du setzt {item} ein.",
+        "You used {item}.",
+    ),
+    (
+        "ui.ev.pp_restored",
+        "AP wurden aufgefüllt.",
+        "PP was restored.",
+    ),
+    (
+        "ui.ev.revived",
+        "Ein Teammitglied ist wieder kampfbereit!",
+        "A team member was revived!",
+    ),
+    ("ui.ev.caught", "Gefangen!", "Gotcha!"),
+    (
+        "ui.ev.broke_free",
+        "{shakes}x gewackelt... und befreit!",
+        "Shook {shakes}x... and broke free!",
+    ),
+    ("ui.ev.fainted", "{who} ist kampfunfähig!", "{who} fainted!"),
+    (
+        "ui.ev.level_up",
+        "Level {level} erreicht!",
+        "Reached level {level}!",
+    ),
+    ("ui.ev.move_learned", "{move} erlernt!", "Learned {move}!"),
+    (
+        "ui.ev.flee_failed",
+        "Flucht misslungen!",
+        "Couldn't get away!",
+    ),
+    ("ui.ev.end_won", "Du hast gewonnen!", "You won!"),
+    ("ui.ev.end_lost", "Du hast verloren...", "You lost..."),
+    (
+        "ui.ev.end_fled",
+        "Erfolgreich geflohen.",
+        "Got away safely.",
+    ),
+    (
+        "ui.ev.end_caught",
+        "Das Wesen wurde gefangen.",
+        "The creature was caught.",
+    ),
+    // Stats, statuses, weather, pockets
+    ("ui.stat.attack", "Angriff", "Attack"),
+    ("ui.stat.defense", "Verteidigung", "Defense"),
+    ("ui.stat.sp_attack", "Spezial-Angriff", "Sp. Atk"),
+    ("ui.stat.sp_defense", "Spezial-Verteidigung", "Sp. Def"),
+    ("ui.stat.speed", "Initiative", "Speed"),
+    ("ui.stat.accuracy", "Genauigkeit", "accuracy"),
+    ("ui.stat.evasion", "Ausweichen", "evasiveness"),
+    ("ui.status.burn", "VER", "BRN"),
+    ("ui.status.freeze", "GEF", "FRZ"),
+    ("ui.status.paralysis", "PAR", "PAR"),
+    ("ui.status.poison", "GIF", "PSN"),
+    ("ui.status.bad_poison", "GIF+", "TOX"),
+    ("ui.status.sleep", "SLF", "SLP"),
+    ("ui.weather.rain", "Regen", "rain"),
+    ("ui.weather.sun", "Sonne", "harsh sunlight"),
+    ("ui.weather.sandstorm", "Sandsturm", "sandstorm"),
+    ("ui.weather.hail", "Hagel", "hail"),
+    ("ui.pocket.medicine", "Medizin", "Medicine"),
+    ("ui.pocket.ball", "Bälle", "Balls"),
+    ("ui.pocket.battle", "Kampf", "Battle"),
+    ("ui.pocket.held", "Tragen", "Held"),
+    ("ui.pocket.berry", "Beeren", "Berries"),
+    ("ui.pocket.key", "Basis", "Key"),
+    ("ui.pocket.other", "Sonstiges", "Other"),
+    // Items, party, shop
+    (
+        "ui.use.healed",
+        "{name} erholt sich um {amount} KP.",
+        "{name} recovered {amount} HP.",
+    ),
+    (
+        "ui.use.cured",
+        "{name} ist nicht mehr {status}.",
+        "{name} is no longer {status}.",
+    ),
+    (
+        "ui.use.revived",
+        "{name} ist wieder kampfbereit ({hp} KP).",
+        "{name} was revived ({hp} HP).",
+    ),
+    (
+        "ui.use.pp",
+        "Die AP von {name} wurden aufgefüllt.",
+        "{name}'s PP was restored.",
+    ),
+    (
+        "ui.use.no_effect",
+        "Das hätte keine Wirkung.",
+        "It won't have any effect.",
+    ),
+    (
+        "ui.use.not_usable",
+        "Das kann hier nicht benutzt werden.",
+        "That can't be used here.",
+    ),
+    (
+        "ui.use.missing",
+        "Dieses Item fehlt.",
+        "You don't have that item.",
+    ),
+    (
+        "ui.shop.no_money",
+        "Dafür reichen deine Münzen nicht.",
+        "You don't have enough coins.",
+    ),
+    (
+        "ui.shop.bag_full",
+        "Davon kannst du nicht mehr tragen.",
+        "You can't carry any more of those.",
+    ),
+    (
+        "ui.shop.not_tradable",
+        "Das kann nicht gehandelt werden.",
+        "That can't be traded.",
+    ),
+    (
+        "ui.party.full",
+        "Das Team ist voll (max. 6).",
+        "Your team is full (max. 6).",
+    ),
+    ("ui.party.box_full", "Die Box ist voll.", "The box is full."),
+    (
+        "ui.party.last_healthy",
+        "Mindestens ein kampffähiges Wesen muss im Team bleiben.",
+        "At least one creature able to battle must stay in your team.",
+    ),
+    // Overworld
+    (
+        "ui.world.new",
+        "Ein neues Abenteuer beginnt.",
+        "A new adventure begins.",
+    ),
+    (
+        "ui.world.status",
+        "{map}   Team: {team}   Münzen: {money}",
+        "{map}   Team: {team}   Coins: {money}",
+    ),
+    ("ui.world.talk", "Sprechen / Untersuchen", "Talk / Examine"),
+    ("ui.world.save", "Speichern", "Save"),
+    ("ui.world.to_title", "Zum Titel", "Title screen"),
+    ("ui.world.team", "Dein Team", "Your team"),
+    ("ui.world.box", "Box ({count})", "Box ({count})"),
+    ("ui.world.lead", "An die Spitze", "Make lead"),
+    ("ui.world.deposit", "In die Box", "Send to box"),
+    (
+        "ui.world.box_empty",
+        "Die Box ist leer.",
+        "The box is empty.",
+    ),
+    (
+        "ui.world.withdraw_who",
+        "Wen ins Team holen?",
+        "Who should join the team?",
+    ),
+    (
+        "ui.world.bag_empty",
+        "Die Tasche ist leer.",
+        "Your bag is empty.",
+    ),
+    (
+        "ui.world.bag",
+        "Tasche - {money} Münzen",
+        "Bag - {money} coins",
+    ),
+    (
+        "ui.world.item_for",
+        "{item} x{count} - für wen?",
+        "{item} x{count} - on whom?",
+    ),
+    (
+        "ui.world.order_changed",
+        "Neue Reihenfolge im Team.",
+        "The team order changed.",
+    ),
+    (
+        "ui.world.deposited",
+        "In die Box geschickt.",
+        "Sent to the box.",
+    ),
+    (
+        "ui.world.withdrawn",
+        "Ins Team geholt.",
+        "Added to the team.",
+    ),
+    (
+        "ui.world.encounter_failed",
+        "Begegnung fehlgeschlagen: {error}",
+        "Encounter failed: {error}",
+    ),
+    (
+        "ui.world.script_error",
+        "Skriptfehler: {error}",
+        "Script error: {error}",
+    ),
+    (
+        "ui.world.got_items",
+        "Du erhältst {count}x {item}.",
+        "You received {count}x {item}.",
+    ),
+    (
+        "ui.world.got_item",
+        "Du erhältst {item}.",
+        "You received {item}.",
+    ),
+    (
+        "ui.world.joined",
+        "{name} schließt sich deinem Team an!",
+        "{name} joined your team!",
+    ),
+    (
+        "ui.world.got_money",
+        "Du erhältst {amount} Münzen.",
+        "You received {amount} coins.",
+    ),
+    (
+        "ui.world.no_fighter",
+        "Du hast kein kampffähiges Wesen dabei.",
+        "You have no creature able to battle.",
+    ),
+    (
+        "ui.world.blackout",
+        "Du eilst nach Hause. Dein Team erholt sich.",
+        "You hurry home. Your team recovers.",
+    ),
+    (
+        "ui.shop.buy_line",
+        "{item}  {price} M  (hast {owned})",
+        "{item}  {price} M  (own {owned})",
+    ),
+    ("ui.shop.sell", "Verkaufen", "Sell"),
+    ("ui.shop.done", "Fertig", "Done"),
+    (
+        "ui.shop.prompt",
+        "Was darf es sein?  Münzen: {money}",
+        "What would you like?  Coins: {money}",
+    ),
+    (
+        "ui.shop.sell_line",
+        "{item} x{count}  für {price} M",
+        "{item} x{count}  for {price} M",
+    ),
+    (
+        "ui.shop.nothing_to_sell",
+        "Du hast nichts, was ich kaufen würde.",
+        "You have nothing I'd buy.",
+    ),
+    (
+        "ui.shop.sell_prompt",
+        "Was verkaufst du?  Münzen: {money}",
+        "What will you sell?  Coins: {money}",
+    ),
+    (
+        "ui.shop.bought",
+        "{item} gekauft (-{cost} M).",
+        "Bought {item} (-{cost} M).",
+    ),
+    (
+        "ui.shop.sold",
+        "{item} verkauft (+{earned} M).",
+        "Sold {item} (+{earned} M).",
+    ),
+];
+
+/// Adds the built-in UI texts to every language of `pack` (and German and
+/// English), without overriding texts the project defines itself.
+pub fn install(pack: &mut ContentPack) {
+    for lang in ["de", "en"] {
+        pack.strings.entry(lang.to_string()).or_default();
+    }
+    for (lang, table) in &mut pack.strings {
+        for (key, de, en) in UI_TEXTS {
+            let text = if lang == "de" || lang.starts_with("de-") {
+                de
+            } else {
+                en
+            };
+            table
+                .entry((*key).to_string())
+                .or_insert_with(|| (*text).to_string());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_unique_and_placeholders_match() {
+        let mut seen = std::collections::BTreeSet::new();
+        let placeholders = |s: &str| {
+            let mut out: Vec<String> = s
+                .split('{')
+                .skip(1)
+                .filter_map(|p| p.split_once('}').map(|(n, _)| n.to_string()))
+                .collect();
+            out.sort();
+            out
+        };
+        for (key, de, en) in UI_TEXTS {
+            assert!(key.starts_with("ui."), "{key}");
+            assert!(seen.insert(*key), "duplicate {key}");
+            assert_eq!(placeholders(de), placeholders(en), "{key}");
+        }
+    }
+}

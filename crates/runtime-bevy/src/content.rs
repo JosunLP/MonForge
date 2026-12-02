@@ -91,7 +91,12 @@ impl GameData {
         if let Some(l10n) = &cfg.localization {
             diagnostics.extend(pack.validate_strings(&l10n.languages));
             pack.set_language(&l10n.default);
+        } else {
+            // Not localised: content keys fall back to readable names, the
+            // runtime UI uses German.
+            pack.set_language("de");
         }
+        crate::i18n::install(&mut pack);
         if !diagnostics.is_empty() {
             return Err(format!(
                 "content has {} problem(s), first: {}",

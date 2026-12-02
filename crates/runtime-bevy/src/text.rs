@@ -1,7 +1,6 @@
-//! Display texts for the prototype UI (German).
-//!
-//! Content stores localisation keys such as `species.emberkit`; until the
-//! localisation system exists the key is turned into a readable name.
+//! Display texts. Every visible string goes through the content's
+//! localisation (`Dex::text`); the runtime's own UI texts are installed
+//! as `ui.*` keys by [`crate::i18n`].
 
 use crate::session::SlotView;
 use monforge_battle::{BattleEvent, Outcome, Position};
@@ -11,7 +10,7 @@ use monforge_domain::{
 use monforge_inventory::{PartyError, ShopError, UseError, UseOutcome};
 use std::collections::HashMap;
 
-/// `move.flame_lash` → `Flame Lash`.
+/// `move.flame_lash` → `Flame Lash` (fallback for untranslated keys).
 pub fn display_name(key: &str) -> String {
     let raw = key.rsplit('.').next().unwrap_or(key);
     raw.split('_')
@@ -26,10 +25,24 @@ pub fn display_name(key: &str) -> String {
         .join(" ")
 }
 
-/// Localised text for a key, or a readable fallback derived from it.
+/// Localised text for a content key, or a readable fallback derived from it.
 pub fn tr(dex: &dyn Dex, key: &str) -> String {
     dex.text(key)
         .map_or_else(|| display_name(key), str::to_string)
+}
+
+/// A UI text (`ui.*`); the key itself if it is missing.
+pub fn t(dex: &dyn Dex, key: &str) -> String {
+    dex.text(key).unwrap_or(key).to_string()
+}
+
+/// A UI text with `{name}` placeholders filled in.
+pub fn tf(dex: &dyn Dex, key: &str, args: &[(&str, &dyn std::fmt::Display)]) -> String {
+    let mut s = t(dex, key);
+    for (name, value) in args {
+        s = s.replace(&format!("{{{name}}}"), &value.to_string());
+    }
+    s
 }
 
 /// A dialog line: localisation keys (`text.…`) are translated, plain
@@ -65,87 +78,143 @@ pub fn creature_name(dex: &dyn Dex, c: &Creature) -> String {
         .unwrap_or_else(|| species_name(dex, &c.species))
 }
 
-fn stat_name(stat: BattleStat) -> &'static str {
-    match stat {
-        BattleStat::Attack => "Angriff",
-        BattleStat::Defense => "Verteidigung",
-        BattleStat::SpAttack => "Spezial-Angriff",
-        BattleStat::SpDefense => "Spezial-Verteidigung",
-        BattleStat::Speed => "Initiative",
-        BattleStat::Accuracy => "Genauigkeit",
-        BattleStat::Evasion => "Ausweichen",
-    }
+/// "Name Lv5  20/20 KP [PAR]" for menus.
+pub fn member_line(
+    dex: &dyn Dex,
+    name: &str,
+    level: u8,
+    hp: u16,
+    max: u16,
+    status: Option<NonVolatileStatus>,
+) -> String {
+    let status = status
+        .map(|s| format!(" [{}]", status_name(dex, s)))
+        .unwrap_or_default();
+    format!(
+        "{name} {}  {}{status}",
+        tf(dex, "ui.level", &[("level", &level)]),
+        tf(dex, "ui.hp", &[("hp", &hp), ("max", &max)])
+    )
 }
 
-pub fn status_name(status: NonVolatileStatus) -> &'static str {
-    match status {
-        NonVolatileStatus::Burn => "VER",
-        NonVolatileStatus::Freeze => "GEF",
-        NonVolatileStatus::Paralysis => "PAR",
-        NonVolatileStatus::Poison => "GIF",
-        NonVolatileStatus::BadPoison => "GIF+",
-        NonVolatileStatus::Sleep => "SLF",
-    }
+pub fn item_name(dex: &dyn Dex, id: &ContentId) -> String {
+    dex.item(id)
+        .map_or_else(|| id.name().to_string(), |d| tr(dex, &d.name))
 }
 
-fn weather_name(w: Weather) -> &'static str {
-    match w {
-        Weather::Rain => "Regen",
-        Weather::Sun => "Sonne",
-        Weather::Sandstorm => "Sandsturm",
-        Weather::Hail => "Hagel",
-    }
+pub fn move_name(dex: &dyn Dex, id: &ContentId) -> String {
+    dex.move_def(id)
+        .map_or_else(|| id.name().to_string(), |m| tr(dex, &m.name))
 }
 
-pub fn pocket_name(category: ItemCategory) -> &'static str {
-    match category {
-        ItemCategory::Medicine => "Medizin",
-        ItemCategory::Ball => "Bälle",
-        ItemCategory::Battle => "Kampf",
-        ItemCategory::Held => "Tragen",
-        ItemCategory::Berry => "Beeren",
-        ItemCategory::Key => "Basis",
-        ItemCategory::Other => "Sonstiges",
-    }
+fn stat_name(dex: &dyn Dex, stat: BattleStat) -> String {
+    t(
+        dex,
+        match stat {
+            BattleStat::Attack => "ui.stat.attack",
+            BattleStat::Defense => "ui.stat.defense",
+            BattleStat::SpAttack => "ui.stat.sp_attack",
+            BattleStat::SpDefense => "ui.stat.sp_defense",
+            BattleStat::Speed => "ui.stat.speed",
+            BattleStat::Accuracy => "ui.stat.accuracy",
+            BattleStat::Evasion => "ui.stat.evasion",
+        },
+    )
 }
 
-pub fn use_outcome(name: &str, outcome: UseOutcome) -> String {
+pub fn status_name(dex: &dyn Dex, status: NonVolatileStatus) -> String {
+    t(
+        dex,
+        match status {
+            NonVolatileStatus::Burn => "ui.status.burn",
+            NonVolatileStatus::Freeze => "ui.status.freeze",
+            NonVolatileStatus::Paralysis => "ui.status.paralysis",
+            NonVolatileStatus::Poison => "ui.status.poison",
+            NonVolatileStatus::BadPoison => "ui.status.bad_poison",
+            NonVolatileStatus::Sleep => "ui.status.sleep",
+        },
+    )
+}
+
+fn weather_name(dex: &dyn Dex, w: Weather) -> String {
+    t(
+        dex,
+        match w {
+            Weather::Rain => "ui.weather.rain",
+            Weather::Sun => "ui.weather.sun",
+            Weather::Sandstorm => "ui.weather.sandstorm",
+            Weather::Hail => "ui.weather.hail",
+        },
+    )
+}
+
+pub fn pocket_name(dex: &dyn Dex, category: ItemCategory) -> String {
+    t(
+        dex,
+        match category {
+            ItemCategory::Medicine => "ui.pocket.medicine",
+            ItemCategory::Ball => "ui.pocket.ball",
+            ItemCategory::Battle => "ui.pocket.battle",
+            ItemCategory::Held => "ui.pocket.held",
+            ItemCategory::Berry => "ui.pocket.berry",
+            ItemCategory::Key => "ui.pocket.key",
+            ItemCategory::Other => "ui.pocket.other",
+        },
+    )
+}
+
+pub fn use_outcome(dex: &dyn Dex, name: &str, outcome: UseOutcome) -> String {
     match outcome {
-        UseOutcome::Healed { amount } => format!("{name} erholt sich um {amount} KP."),
-        UseOutcome::Cured { status } => {
-            format!("{name} ist nicht mehr {}.", status_name(status))
-        }
-        UseOutcome::Revived { hp } => format!("{name} ist wieder kampfbereit ({hp} KP)."),
-        UseOutcome::PpRestored => format!("Die AP von {name} wurden aufgefüllt."),
+        UseOutcome::Healed { amount } => tf(
+            dex,
+            "ui.use.healed",
+            &[("name", &name), ("amount", &amount)],
+        ),
+        UseOutcome::Cured { status } => tf(
+            dex,
+            "ui.use.cured",
+            &[("name", &name), ("status", &status_name(dex, status))],
+        ),
+        UseOutcome::Revived { hp } => tf(dex, "ui.use.revived", &[("name", &name), ("hp", &hp)]),
+        UseOutcome::PpRestored => tf(dex, "ui.use.pp", &[("name", &name)]),
     }
 }
 
-pub fn use_error(e: &UseError) -> String {
-    match e {
-        UseError::NoEffect => "Das hätte keine Wirkung.".into(),
-        UseError::NotUsable(_) => "Das kann hier nicht benutzt werden.".into(),
-        UseError::NotInBag(_) | UseError::UnknownItem(_) => "Dieses Item fehlt.".into(),
-    }
+pub fn use_error(dex: &dyn Dex, e: &UseError) -> String {
+    t(
+        dex,
+        match e {
+            UseError::NoEffect => "ui.use.no_effect",
+            UseError::NotUsable(_) => "ui.use.not_usable",
+            UseError::NotInBag(_) | UseError::UnknownItem(_) => "ui.use.missing",
+        },
+    )
 }
 
-pub fn shop_error(e: &ShopError) -> String {
-    match e {
-        ShopError::NotEnoughMoney => "Dafür reichen deine Münzen nicht.".into(),
-        ShopError::BagFull => "Davon kannst du nicht mehr tragen.".into(),
-        ShopError::NotTradable(_) => "Das kann nicht gehandelt werden.".into(),
-        ShopError::NotInBag | ShopError::UnknownItem(_) | ShopError::ZeroAmount => {
-            "Ungültige Auswahl.".into()
-        }
-    }
+pub fn shop_error(dex: &dyn Dex, e: &ShopError) -> String {
+    t(
+        dex,
+        match e {
+            ShopError::NotEnoughMoney => "ui.shop.no_money",
+            ShopError::BagFull => "ui.shop.bag_full",
+            ShopError::NotTradable(_) => "ui.shop.not_tradable",
+            ShopError::NotInBag | ShopError::UnknownItem(_) | ShopError::ZeroAmount => {
+                "ui.invalid_choice"
+            }
+        },
+    )
 }
 
-pub fn party_error(e: &PartyError) -> String {
-    match e {
-        PartyError::PartyFull => "Das Team ist voll (max. 6).".into(),
-        PartyError::BoxFull => "Die Box ist voll.".into(),
-        PartyError::LastHealthy => "Mindestens ein kampffähiges Wesen muss im Team bleiben.".into(),
-        PartyError::NoSuchMember(_) | PartyError::NoSuchBoxed(_) => "Ungültige Auswahl.".into(),
-    }
+pub fn party_error(dex: &dyn Dex, e: &PartyError) -> String {
+    t(
+        dex,
+        match e {
+            PartyError::PartyFull => "ui.party.full",
+            PartyError::BoxFull => "ui.party.box_full",
+            PartyError::LastHealthy => "ui.party.last_healthy",
+            PartyError::NoSuchMember(_) | PartyError::NoSuchBoxed(_) => "ui.invalid_choice",
+        },
+    )
 }
 
 /// A log line for an event, or `None` for events that are only shown
@@ -160,124 +229,152 @@ pub fn describe(
         if p.side == 0 {
             name
         } else {
-            format!("Gegn. {name}")
+            tf(dex, "ui.battle.foe", &[("name", &name)])
         }
     };
-    let item = |id: &ContentId| {
-        dex.item(id)
-            .map_or_else(|| id.name().to_string(), |d| tr(dex, &d.name))
-    };
+    let w = |key: &str, p: &Position| tf(dex, key, &[("who", &who(p))]);
     Some(match e {
         BattleEvent::TurnStarted { .. }
         | BattleEvent::HitCount { .. }
-        | BattleEvent::ExperienceGained { .. } => return None,
-        BattleEvent::SwitchedIn { pos, .. } => format!("{} erscheint!", who(pos)),
-        BattleEvent::MoveUsed { pos, move_id } => {
-            let mv = dex
-                .move_def(move_id)
-                .map_or_else(|| move_id.name().to_string(), |m| tr(dex, &m.name));
-            format!("{} setzt {mv} ein!", who(pos))
-        }
-        BattleEvent::Struggled { pos } => format!("{} wehrt sich verzweifelt!", who(pos)),
-        BattleEvent::NoTarget { .. } => "Es schlägt fehl!".into(),
-        BattleEvent::Missed { pos, .. } => format!("{} verfehlt das Ziel.", who(pos)),
-        BattleEvent::NoEffect { target } => format!("Keine Wirkung auf {}...", who(target)),
+        | BattleEvent::ExperienceGained { .. }
+        | BattleEvent::MoveNotLearned { .. } => return None,
+        BattleEvent::SwitchedIn { pos, .. } => w("ui.ev.switched_in", pos),
+        BattleEvent::MoveUsed { pos, move_id } => tf(
+            dex,
+            "ui.ev.move_used",
+            &[("who", &who(pos)), ("move", &move_name(dex, move_id))],
+        ),
+        BattleEvent::Struggled { pos } => w("ui.ev.struggled", pos),
+        BattleEvent::NoTarget { .. } => t(dex, "ui.ev.failed"),
+        BattleEvent::Missed { pos, .. } => w("ui.ev.missed", pos),
+        BattleEvent::NoEffect { target } => w("ui.ev.no_effect", target),
         BattleEvent::AbilityActivated { pos, ability } => {
             let name = dex
                 .ability(ability)
                 .map_or_else(|| ability.name().to_string(), |a| tr(dex, &a.name));
-            format!("[{name} von {}]", who(pos))
+            tf(
+                dex,
+                "ui.ev.ability",
+                &[("who", &who(pos)), ("ability", &name)],
+            )
         }
-        BattleEvent::HeldItemActivated { pos, item: i } => {
-            format!("{} nutzt {}.", who(pos), item(i))
-        }
+        BattleEvent::HeldItemActivated { pos, item } => tf(
+            dex,
+            "ui.ev.held_item",
+            &[("who", &who(pos)), ("item", &item_name(dex, item))],
+        ),
         BattleEvent::Damaged {
             target,
             critical,
             effectiveness,
             ..
         } => {
-            let mut parts = Vec::new();
+            let mut notes = Vec::new();
             if *critical {
-                parts.push("Volltreffer!");
+                notes.push(t(dex, "ui.ev.critical"));
             }
             if effectiveness.is_super_effective() {
-                parts.push("Sehr effektiv!");
+                notes.push(t(dex, "ui.ev.super_effective"));
             } else if effectiveness.is_not_very_effective() {
-                parts.push("Nicht sehr effektiv...");
+                notes.push(t(dex, "ui.ev.not_very_effective"));
             }
-            if parts.is_empty() {
+            if notes.is_empty() {
                 return None;
             }
-            format!("{} - {}", who(target), parts.join(" "))
+            tf(
+                dex,
+                "ui.ev.damage_note",
+                &[("who", &who(target)), ("notes", &notes.join(" "))],
+            )
         }
-        BattleEvent::Endured { pos } => format!("{} hält durch!", who(pos)),
-        BattleEvent::Healed { pos, amount, .. } => {
-            format!("{} erholt sich (+{amount} KP).", who(pos))
-        }
-        BattleEvent::Recoil { pos, .. } => format!("{} erleidet Rückstoß.", who(pos)),
-        BattleEvent::StatusApplied { pos, status } => {
-            format!("{} ist jetzt {}.", who(pos), status_name(*status))
-        }
-        BattleEvent::StatusCured { pos, .. } => format!("{} ist wieder fit.", who(pos)),
-        BattleEvent::StatusFailed { pos } => format!("Bei {} wirkt das nicht.", who(pos)),
+        BattleEvent::Endured { pos } => w("ui.ev.endured", pos),
+        BattleEvent::Healed { pos, amount, .. } => tf(
+            dex,
+            "ui.ev.healed",
+            &[("who", &who(pos)), ("amount", amount)],
+        ),
+        BattleEvent::Recoil { pos, .. } => w("ui.ev.recoil", pos),
+        BattleEvent::StatusApplied { pos, status } => tf(
+            dex,
+            "ui.ev.status",
+            &[("who", &who(pos)), ("status", &status_name(dex, *status))],
+        ),
+        BattleEvent::StatusCured { pos, .. } => w("ui.ev.cured", pos),
+        BattleEvent::StatusFailed { pos } => w("ui.ev.status_failed", pos),
         BattleEvent::StageChanged {
             pos, stat, delta, ..
-        } => {
-            let dir = if *delta > 0 { "steigt" } else { "sinkt" };
-            format!("{}: {} {dir}.", who(pos), stat_name(*stat))
+        } => tf(
+            dex,
+            if *delta > 0 {
+                "ui.ev.stat_up"
+            } else {
+                "ui.ev.stat_down"
+            },
+            &[("who", &who(pos)), ("stat", &stat_name(dex, *stat))],
+        ),
+        BattleEvent::StageUnchanged { pos, stat } => tf(
+            dex,
+            "ui.ev.stat_limit",
+            &[("who", &who(pos)), ("stat", &stat_name(dex, *stat))],
+        ),
+        BattleEvent::FastAsleep { pos } => w("ui.ev.asleep", pos),
+        BattleEvent::WokeUp { pos } => w("ui.ev.woke", pos),
+        BattleEvent::FrozenSolid { pos } => w("ui.ev.frozen", pos),
+        BattleEvent::Thawed { pos } => w("ui.ev.thawed", pos),
+        BattleEvent::FullyParalyzed { pos } => w("ui.ev.paralyzed", pos),
+        BattleEvent::Flinched { pos } => w("ui.ev.flinched", pos),
+        BattleEvent::ResidualDamage { pos, status, .. } => tf(
+            dex,
+            "ui.ev.residual",
+            &[("who", &who(pos)), ("status", &status_name(dex, *status))],
+        ),
+        BattleEvent::WeatherStarted { weather } => tf(
+            dex,
+            "ui.ev.weather_start",
+            &[("weather", &weather_name(dex, *weather))],
+        ),
+        BattleEvent::WeatherEnded { weather } => tf(
+            dex,
+            "ui.ev.weather_end",
+            &[("weather", &weather_name(dex, *weather))],
+        ),
+        BattleEvent::WeatherDamage { pos, weather, .. } => tf(
+            dex,
+            "ui.ev.weather_damage",
+            &[
+                ("who", &who(pos)),
+                ("weather", &weather_name(dex, *weather)),
+            ],
+        ),
+        BattleEvent::ItemUsed { item, .. } => {
+            tf(dex, "ui.ev.item_used", &[("item", &item_name(dex, item))])
         }
-        BattleEvent::StageUnchanged { pos, stat } => {
-            format!(
-                "{}: {} verändert sich nicht weiter.",
-                who(pos),
-                stat_name(*stat)
-            )
-        }
-        BattleEvent::FastAsleep { pos } => format!("{} schläft.", who(pos)),
-        BattleEvent::WokeUp { pos } => format!("{} wacht auf!", who(pos)),
-        BattleEvent::FrozenSolid { pos } => format!("{} ist eingefroren.", who(pos)),
-        BattleEvent::Thawed { pos } => format!("{} ist aufgetaut.", who(pos)),
-        BattleEvent::FullyParalyzed { pos } => format!("{} ist paralysiert!", who(pos)),
-        BattleEvent::Flinched { pos } => format!("{} schreckt zurück.", who(pos)),
-        BattleEvent::ResidualDamage { pos, status, .. } => {
-            format!("{} leidet unter {}.", who(pos), status_name(*status))
-        }
-        BattleEvent::WeatherStarted { weather } => format!("{} setzt ein.", weather_name(*weather)),
-        BattleEvent::WeatherEnded { weather } => format!("{} lässt nach.", weather_name(*weather)),
-        BattleEvent::WeatherDamage { pos, weather, .. } => {
-            format!(
-                "{} wird vom {} getroffen.",
-                who(pos),
-                weather_name(*weather)
-            )
-        }
-        BattleEvent::ItemUsed { item: i, .. } => format!("Du setzt {} ein.", item(i)),
-        BattleEvent::PpRestored { .. } => "AP wurden aufgefüllt.".into(),
-        BattleEvent::Revived { .. } => "Ein Teammitglied ist wieder kampfbereit!".into(),
+        BattleEvent::PpRestored { .. } => t(dex, "ui.ev.pp_restored"),
+        BattleEvent::Revived { .. } => t(dex, "ui.ev.revived"),
         BattleEvent::CaptureAttempt { caught, shakes, .. } => {
             if *caught {
-                "Gefangen!".into()
+                t(dex, "ui.ev.caught")
             } else {
-                format!("{}x gewackelt... und befreit!", shakes)
+                tf(dex, "ui.ev.broke_free", &[("shakes", shakes)])
             }
         }
-        BattleEvent::Fainted { pos, .. } => format!("{} ist kampfunfähig!", who(pos)),
-        BattleEvent::LevelUp { level, .. } => format!("Level {level} erreicht!"),
-        BattleEvent::MoveLearned { move_id, .. } => {
-            let mv = dex
-                .move_def(move_id)
-                .map_or_else(|| move_id.name().to_string(), |m| tr(dex, &m.name));
-            format!("{mv} erlernt!")
-        }
-        BattleEvent::MoveNotLearned { .. } => return None,
-        BattleEvent::FleeFailed { .. } => "Flucht misslungen!".into(),
-        BattleEvent::BattleEnded { outcome } => match outcome {
-            Outcome::Won { winner: 0 } => "Du hast gewonnen!".into(),
-            Outcome::Won { .. } => "Du hast verloren...".into(),
-            Outcome::Fled { .. } => "Erfolgreich geflohen.".into(),
-            Outcome::Caught { .. } => "Das Wesen wurde gefangen.".into(),
-        },
+        BattleEvent::Fainted { pos, .. } => w("ui.ev.fainted", pos),
+        BattleEvent::LevelUp { level, .. } => tf(dex, "ui.ev.level_up", &[("level", level)]),
+        BattleEvent::MoveLearned { move_id, .. } => tf(
+            dex,
+            "ui.ev.move_learned",
+            &[("move", &move_name(dex, move_id))],
+        ),
+        BattleEvent::FleeFailed { .. } => t(dex, "ui.ev.flee_failed"),
+        BattleEvent::BattleEnded { outcome } => t(
+            dex,
+            match outcome {
+                Outcome::Won { winner: 0 } => "ui.ev.end_won",
+                Outcome::Won { .. } => "ui.ev.end_lost",
+                Outcome::Fled { .. } => "ui.ev.end_fled",
+                Outcome::Caught { .. } => "ui.ev.end_caught",
+            },
+        ),
     })
 }
 

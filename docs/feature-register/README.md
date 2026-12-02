@@ -68,7 +68,7 @@ aktuell **kein** Feature den Status `fertig`.
 | EVT-SCRIPT | Ereignisskripte: Text, Items geben/nehmen, Kreatur geben, Geld, Flags, Verzweigung nach Flag/Item, Heilen, Kampf, Warp; mitten im Skript speicherbar | §10 | teilweise | ja | ja | Variablen, Auswahl-Dialoge, Bewegungsskripte, Kamerafahrten offen |
 | INV-BAG | Tasche mit Fächern, Stapelgrenze 999, Items außerhalb des Kampfes (Heilen, Status, Beleben, AP) | §8.12 | teilweise | ja | ja | Sortieren, Registrieren, Läden, Wegwerfen offen |
 | INV-PARTY | Team-Reihenfolge, Boxen (30 Plätze) mit Ein-/Auslagern, mindestens ein kampffähiges Wesen im Team | §8.12 | teilweise | ja | ja | Mehrere Boxen, Box-Namen/-Hintergründe, Items geben/nehmen, Spitznamen offen |
-| L10N-STRINGS | Lokalisierung: `strings.<sprache>.json`, Sprachen und Standard in `monforge.toml`, Dialoge als `text.*`-Schlüssel, Prüfung auf fehlende Übersetzungen, Sprachwechsel auf dem Titelbildschirm | §12.4 | teilweise | ja | — | Feste UI-Texte der Runtime nur Deutsch; Sprachwahl wird nicht gespeichert |
+| L10N-STRINGS | Lokalisierung: `strings.<sprache>.json`, Sprachen und Standard in `monforge.toml`, Dialoge als `text.*`-Schlüssel, Prüfung auf fehlende Übersetzungen, Sprachwechsel auf dem Titelbildschirm; eingebaute UI-Texte (`ui.*`) für Deutsch und Englisch, vom Projekt überschreibbar | §12.4 | teilweise | ja | — | Sprachwahl wird nicht gespeichert; weitere Sprachen fallen für UI-Texte auf Englisch zurück; keine Pluralregeln |
 | SHOP | Läden per Skript (`shop`), Kaufen, Verkaufen zum halben Preis, Basis-Items nicht handelbar | §8.12 | teilweise | ja | ja | Mengenwahl, Rabatte, wechselndes Sortiment offen |
 | QUEST-DEMO | Beispielregion: Zuhause, Stadt, Labor, Route 1, Startkreatur, Holquest, zwei Trainer | §19 | — | Headless-Durchspieltest | ja | Eigene Inhalte, keine Originalinhalte |
 
@@ -83,7 +83,7 @@ aktuell **kein** Feature den Status `fertig`.
 | RT-WORLD | Overworld-Darstellung (Platzhalter-Kacheln), Kamera folgt dem Spieler, Laufanimation, Eingabepuffer, Touch-Steuerkreuz, Dialoge, Kampf aus der Welt, Niederlage → nach Hause | §8.10, §12 | teilweise | 3 Headless-Tests (Quest, Niederlage, Gras) + manuell | Keine Sprites/Tilesets, keine Animationen von NPCs |
 | RT-FONT | Eingebettete Schrift mit Umlauten (JetBrains Mono, Apache-2.0) | §12.4 | Logik | manuell | Lokalisierung offen |
 | RT-SAVE | Autosave nach jeder Runde, Speichern bei `WillSuspend`/Beenden, Fortsetzen eines laufenden Kampfes nach Neustart | §7.4, §13 | teilweise | ja (Headless + manuell) | Nur ein Speicherplatz |
-| RT-PLATFORM | Speicherorte je Plattform; Desktop-Launcher `monforge-play`; Mobile-Einstieg (`cdylib`/`staticlib`, `#[bevy_main]`); signierte Android-APK | §15 | teilweise | Builds in CI (Linux, Windows, macOS, Android-APK, iOS `.a`); Emulator-Smoke-Test | Xcode-Paketierung, Release-Signierung und Tests auf echten Geräten (Abnahmekriterien §15.2) offen |
+| RT-PLATFORM | Speicherorte je Plattform; Desktop-Launcher `monforge-play`; Mobile-Einstieg (`cdylib`/`staticlib`, `#[bevy_main]`); signierte Android-APK | §15 | teilweise | Builds in CI (Linux, Windows, macOS, Android-APK, iOS `.a`); Android-Emulator: Start, Vulkan-Rendering, Touch, Hintergrund/Fortsetzen, Spielstand | Xcode-Paketierung, Release-Signierung und Tests auf echten Geräten (Abnahmekriterien §15.2) offen |
 
 ## Noch nicht begonnen
 
