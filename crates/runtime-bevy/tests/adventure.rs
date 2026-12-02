@@ -1,0 +1,247 @@
+//! Plays the vertical slice of the example project headless: home, town,
+//! lab, starter, route with a trainer, quest item, return and reward,
+//! then save and continue in a fresh process.
+
+use bevy::prelude::*;
+use monforge_runtime::session::{Command, Entry, Screen, Session};
+use monforge_runtime::{LogicPlugin, RuntimeConfig};
+use monforge_world::{Direction, Direction::*, Point};
+use std::path::{Path, PathBuf};
+
+fn save_file(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("monforge-adv-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir.join("slot1.sav")
+}
+
+fn app(save: &Path, load: bool) -> App {
+    let config = RuntimeConfig {
+        save_path: Some(save.to_path_buf()),
+        playback_ms: 0,
+        seed: 77,
+        load_save: load,
+        ..RuntimeConfig::default()
+    };
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, LogicPlugin::new(&config)));
+    app.update();
+    app
+}
+
+fn session(app: &App) -> &Session {
+    app.world().resource::<Session>()
+}
+
+fn send(app: &mut App, cmd: Command) {
+    app.world_mut().write_message(cmd);
+    app.update();
+}
+
+fn choose(app: &mut App, entry: impl Fn(&Entry) -> bool) {
+    let i = session(app)
+        .menu
+        .iter()
+        .position(|e| e.enabled && entry(&e.entry))
+        .unwrap_or_else(|| panic!("menu entry missing: {:?}", session(app).menu));
+    send(app, Command::Choose(i));
+}
+
+/// Plays through dialogs, battles and result screens until the player
+/// can walk again. Returns every dialog line shown.
+fn settle(app: &mut App) -> Vec<String> {
+    let mut lines = Vec::new();
+    for _ in 0..2000 {
+        let s = session(app);
+        match s.screen {
+            Screen::Battle => choose(app, |e| {
+                matches!(e, Entry::Move(_) | Entry::Target(_) | Entry::Replace(_))
+            }),
+            Screen::Result => choose(app, |e| *e == Entry::Continue),
+            Screen::Overworld if s.dialog.is_some() => {
+                lines.push(s.dialog.clone().unwrap());
+                send(app, Command::Interact);
+            }
+            Screen::Overworld if s.can_walk() => return lines,
+            other => panic!("stuck on {other:?}: {:?}", s.menu),
+        }
+    }
+    panic!("did not settle");
+}
+
+fn walk(app: &mut App, dir: Direction, n: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    for _ in 0..n {
+        send(app, Command::Step(dir));
+        lines.extend(settle(app));
+    }
+    lines
+}
+
+fn at(app: &App) -> (String, Point) {
+    let w = session(app).world.as_ref().unwrap();
+    (w.map.to_string(), w.pos)
+}
+
+#[test]
+fn vertical_slice_quest_can_be_completed_and_resumed() {
+    let save = save_file("quest");
+    let mut app = app(&save, false);
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    assert_eq!(session(&app).screen, Screen::Overworld);
+    assert_eq!(at(&app), ("demo:home".into(), Point::new(3, 3)));
+
+    // Without a starter the warden blocks the way north.
+    walk(&mut app, Down, 2);
+    assert_eq!(at(&app), ("demo:hearthvale".into(), Point::new(4, 5)));
+    walk(&mut app, Right, 5);
+    walk(&mut app, Up, 3);
+    assert_eq!(at(&app).1, Point::new(9, 2));
+    send(&mut app, Command::Interact);
+    let lines = settle(&mut app);
+    assert!(lines[0].contains("zu gefährlich"), "{lines:?}");
+    walk(&mut app, Up, 1);
+    assert_eq!(at(&app).1, Point::new(9, 2), "warden must block");
+
+    // Lab: the professor hands out the starter across the counter.
+    walk(&mut app, Down, 3);
+    walk(&mut app, Right, 5);
+    walk(&mut app, Up, 1);
+    assert_eq!(at(&app), ("demo:lab".into(), Point::new(4, 6)));
+    walk(&mut app, Up, 3);
+    send(&mut app, Command::Interact);
+    let lines = settle(&mut app);
+    assert!(lines.iter().any(|l| l.contains("Emberkit")), "{lines:?}");
+    assert!(session(&app).flag("got_starter"));
+    assert_eq!(session(&app).party.len(), 1);
+
+    // Make the starter strong enough that the test never blacks out.
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        let c = &mut s.party[0];
+        c.level = 40;
+        c.current_hp = 999;
+    }
+
+    // Route 1: the hiker spots the player on the path.
+    walk(&mut app, Down, 4);
+    assert_eq!(at(&app), ("demo:hearthvale".into(), Point::new(14, 5)));
+    walk(&mut app, Left, 5);
+    walk(&mut app, Up, 5);
+    assert_eq!(at(&app), ("demo:route1".into(), Point::new(6, 15)));
+    let lines = walk(&mut app, Up, 3);
+    assert!(lines.iter().any(|l| l.contains("Halt!")), "{lines:?}");
+    assert!(session(&app).flag("trainer:demo:hiker_ilse"));
+    assert!(session(&app).money > 3000);
+
+    // North end: the quest item.
+    walk(&mut app, Up, 3);
+    walk(&mut app, Left, 1);
+    walk(&mut app, Up, 5);
+    walk(&mut app, Left, 3);
+    walk(&mut app, Up, 3); // the last step is blocked by the item
+    assert_eq!(at(&app).1, Point::new(2, 2));
+    send(&mut app, Command::Interact);
+    let lines = settle(&mut app);
+    assert!(lines.iter().any(|l| l.contains("Mondmoos")), "{lines:?}");
+    assert!(session(&app).flag("got_moss"));
+
+    // Back to the professor.
+    walk(&mut app, Down, 2);
+    walk(&mut app, Right, 3);
+    walk(&mut app, Down, 5);
+    walk(&mut app, Right, 1);
+    walk(&mut app, Down, 7);
+    assert_eq!(at(&app), ("demo:hearthvale".into(), Point::new(9, 1)));
+    walk(&mut app, Down, 4);
+    walk(&mut app, Right, 5);
+    walk(&mut app, Up, 4);
+    assert_eq!(at(&app), ("demo:lab".into(), Point::new(4, 3)));
+    let money = session(&app).money;
+    send(&mut app, Command::Interact);
+    settle(&mut app);
+    let s = session(&app);
+    assert!(s.flag("quest_done"));
+    assert_eq!(s.money, money + 500);
+    let rekindle = s.bag.iter().find(|(id, _)| id.name() == "rekindle");
+    assert_eq!(rekindle.map(|(_, n)| *n), Some(2));
+    assert!(!s.bag.keys().any(|id| id.name() == "moon_moss"));
+
+    // Save, then continue in a new process at the same spot.
+    choose(&mut app, |e| *e == Entry::ToTitle);
+    let mut resumed = self::app(&save, true);
+    choose(&mut resumed, |e| *e == Entry::ContinueAdventure);
+    assert_eq!(at(&resumed), ("demo:lab".into(), Point::new(4, 3)));
+    let s = session(&resumed);
+    assert!(s.flag("quest_done"));
+    assert_eq!(s.party.len(), 1);
+    send(&mut resumed, Command::Interact);
+    let lines = settle(&mut resumed);
+    assert!(lines[0].contains("Danke nochmal"), "{lines:?}");
+}
+
+#[test]
+fn losing_a_battle_sends_the_player_home() {
+    let save = save_file("blackout");
+    let mut app = app(&save, false);
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    walk(&mut app, Down, 2);
+    walk(&mut app, Right, 10);
+    walk(&mut app, Up, 4);
+    send(&mut app, Command::Interact);
+    settle(&mut app);
+    // A starter with 1 HP and no PP left except struggle-free moves.
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        s.party[0].current_hp = 1;
+    }
+    walk(&mut app, Down, 4);
+    walk(&mut app, Left, 5);
+    walk(&mut app, Up, 5);
+    // Walk into the hiker's sight; the battle is lost.
+    let lines = walk(&mut app, Up, 3);
+    assert!(lines.iter().any(|l| l.contains("nach Hause")), "{lines:?}");
+    assert_eq!(at(&app).0, "demo:home");
+    let s = session(&app);
+    assert!(!s.flag("trainer:demo:hiker_ilse"));
+    assert!(s.party.iter().all(|c| !c.is_fainted()));
+}
+
+#[test]
+fn wild_encounters_happen_in_tall_grass() {
+    let save = save_file("grass");
+    let mut app = app(&save, false);
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    walk(&mut app, Down, 2);
+    walk(&mut app, Right, 10);
+    walk(&mut app, Up, 4);
+    send(&mut app, Command::Interact);
+    settle(&mut app);
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        s.party[0].level = 40;
+        s.party[0].current_hp = 999;
+    }
+    walk(&mut app, Down, 4);
+    walk(&mut app, Left, 5);
+    walk(&mut app, Up, 5);
+    let before = session(&app).wins + session(&app).captures;
+    // Pace back and forth between (8, 15) and the grass at (8, 14).
+    walk(&mut app, Right, 2);
+    assert_eq!(at(&app).1, Point::new(8, 15));
+    for _ in 0..60 {
+        walk(&mut app, Up, 1);
+        walk(&mut app, Down, 1);
+        if session(&app).wins + session(&app).captures > before {
+            break;
+        }
+    }
+    let s = session(&app);
+    assert!(
+        s.wins + s.captures > before,
+        "no wild encounter in 120 grass steps"
+    );
+    assert_eq!(s.screen, Screen::Overworld);
+}

@@ -16,6 +16,7 @@ use monforge_battle::{
 use monforge_domain::{ContentId, Creature, Dex, MoveTarget, NonVolatileStatus, UseEffect};
 use monforge_persistence::{PlayerState, SaveGame};
 use monforge_rules::{Rng, evolution, factory::generate};
+use monforge_world::{BattleOrigin, Direction, Point, ScriptRunner, TrainerDef, WorldState};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 
@@ -30,11 +31,17 @@ pub enum Command {
     Skip,
     /// Writes the save file now.
     Save,
+    /// Walks one tile in the overworld.
+    Step(Direction),
+    /// Talks to / examines what the player is facing, or advances a
+    /// dialog.
+    Interact,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Title,
+    Overworld,
     Battle,
     Result,
 }
@@ -42,6 +49,14 @@ pub enum Screen {
 /// What a menu entry does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
+    NewAdventure,
+    ContinueAdventure,
+    /// Advances the current dialog.
+    Next,
+    /// Talks to the NPC in front of the player.
+    Talk,
+    SaveNow,
+    ToTitle,
     StartWild,
     StartDouble,
     Resume,
@@ -147,8 +162,22 @@ pub struct Session {
     pub captures: u32,
     /// The open battle sub-menu.
     pub submenu: Submenu,
-    rng: Rng,
-    save_on_idle: bool,
+    /// The player's place in the overworld once an adventure started.
+    pub world: Option<WorldState>,
+    /// A running event script.
+    pub script: Option<ScriptRunner>,
+    /// Dialog text waiting for confirmation.
+    pub dialog: Option<String>,
+    /// Why the current battle was started.
+    pub origin: Option<BattleOrigin>,
+    /// Increases whenever the map, NPC visibility or position changes.
+    pub world_version: u64,
+    /// The project defines an overworld start.
+    pub adventure_available: bool,
+    pub(crate) rng: Rng,
+    pub(crate) save_on_idle: bool,
+    /// The last battle was lost (black-out handling).
+    pub(crate) lost: bool,
 }
 
 impl Session {
@@ -171,9 +200,24 @@ impl Session {
             wins: 0,
             captures: 0,
             submenu: Submenu::Main,
+            world: None,
+            script: None,
+            dialog: None,
+            origin: None,
+            world_version: 0,
+            adventure_available: false,
             rng: Rng::from_seed(seed),
             save_on_idle: false,
+            lost: false,
         };
+        s.title_menu(false);
+        s
+    }
+
+    /// A session for a project with an overworld start.
+    pub fn with_adventure(seed: u64, available: bool) -> Self {
+        let mut s = Self::new(seed);
+        s.adventure_available = available;
         s.title_menu(false);
         s
     }
@@ -183,13 +227,13 @@ impl Session {
         self.queue.is_empty()
     }
 
-    fn set_menu(&mut self, prompt: impl Into<String>, menu: Vec<MenuEntry>) {
+    pub(crate) fn set_menu(&mut self, prompt: impl Into<String>, menu: Vec<MenuEntry>) {
         self.prompt = prompt.into();
         self.menu = menu;
         self.menu_version += 1;
     }
 
-    fn title_menu(&mut self, can_resume: bool) {
+    pub(crate) fn title_menu(&mut self, can_resume: bool) {
         let entry = |label: &str, entry, enabled| MenuEntry {
             label: label.into(),
             entry,
@@ -199,8 +243,20 @@ impl Session {
         if can_resume {
             menu.push(entry("Kampf fortsetzen", Entry::Resume, true));
         }
-        menu.push(entry("Wildes Gras", Entry::StartWild, true));
-        menu.push(entry("Trainer (Doppelkampf)", Entry::StartDouble, true));
+        if self.adventure_available {
+            if self.world.is_some() && !can_resume {
+                menu.push(entry(
+                    "Abenteuer fortsetzen",
+                    Entry::ContinueAdventure,
+                    true,
+                ));
+            }
+            menu.push(entry("Neues Abenteuer", Entry::NewAdventure, true));
+        }
+        // The battle lab lends a team only outside an adventure.
+        let lab = self.world.is_none() || self.party.iter().any(|c| !c.is_fainted());
+        menu.push(entry("Kampflabor: Wild", Entry::StartWild, lab));
+        menu.push(entry("Kampflabor: Doppel", Entry::StartDouble, lab));
         menu.push(entry("Rasten (Team heilen)", Entry::Rest, true));
         let prompt = format!(
             "Siege: {}   Gefangen: {}   Team: {}",
@@ -216,7 +272,7 @@ impl Session {
     // ----------------------------------------------------------------
 
     fn ensure_team(&mut self, data: &GameData) {
-        if !self.party.is_empty() {
+        if !self.party.is_empty() || self.world.is_some() {
             return;
         }
         let mut make = |species: &str, level: u8, item: Option<&str>| {
@@ -280,6 +336,34 @@ impl Session {
                 vec![foe(&mut self.rng, 0)],
             )
         };
+        let intro = if double {
+            format!("{name} fordert dich heraus!")
+        } else {
+            "Ein wildes Wesen erscheint!".into()
+        };
+        self.begin_battle(
+            data,
+            kind,
+            format,
+            name,
+            foes,
+            BattleOrigin::Practice,
+            intro,
+        );
+    }
+
+    /// Starts a battle of the player's party against `foes`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn begin_battle(
+        &mut self,
+        data: &GameData,
+        kind: BattleKind,
+        format: BattleFormat,
+        name: &str,
+        foes: Vec<Creature>,
+        origin: BattleOrigin,
+        intro: String,
+    ) {
         let seed = u64::from(self.rng.next_u32()) << 32 | u64::from(self.rng.next_u32());
         let created = Battle::with_format(
             data.profile.clone(),
@@ -309,20 +393,18 @@ impl Session {
         battle.set_bag(0, bag);
         self.log.clear();
         self.field.clear();
-        self.log.push(if double {
-            format!("{name} fordert dich heraus!")
-        } else {
-            "Ein wildes Wesen erscheint!".into()
-        });
+        self.log.push(intro);
         self.battle = Some(battle);
+        self.origin = Some(origin);
         self.queue.extend(events);
         self.pending.clear();
+        self.submenu = Submenu::Main;
         self.screen = Screen::Battle;
         self.save_on_idle = true;
         self.battle_menu(data);
     }
 
-    fn rest(&mut self, data: &GameData) {
+    pub(crate) fn rest(&mut self, data: &GameData) {
         for c in &mut self.party {
             if let Some(stats) = evolution::creature_stats(&data.profile, &data.pack, c) {
                 c.current_hp = stats.hp;
@@ -622,11 +704,24 @@ impl Session {
         self.bag = synced_bag(data, &self.bag, &battle);
         let outcome = battle.outcome;
         let [mut party, foes] = battle.into_parties();
+        let origin = self.origin.clone().unwrap_or(BattleOrigin::Practice);
         let msg = match outcome {
             Some(Outcome::Won { winner: 0 }) => {
                 self.wins += 1;
-                self.money += 200;
-                "Gewonnen! +200 Münzen".to_string()
+                let reward = match &origin {
+                    BattleOrigin::Trainer { trainer } => {
+                        self.flags.insert(TrainerDef::defeat_flag(trainer));
+                        data.pack.trainers.get(trainer).map_or(0, |t| t.reward)
+                    }
+                    BattleOrigin::Practice => 200,
+                    BattleOrigin::Wild => 0,
+                };
+                self.money += reward;
+                if reward > 0 {
+                    format!("Gewonnen! +{reward} Münzen")
+                } else {
+                    "Gewonnen!".to_string()
+                }
             }
             Some(Outcome::Caught { party: p, .. }) => {
                 self.captures += 1;
@@ -647,6 +742,7 @@ impl Session {
                 for c in &mut party {
                     c.status = None;
                 }
+                self.lost = true;
                 "Dein Team wurde besiegt...".to_string()
             }
         };
@@ -684,6 +780,8 @@ impl Session {
         match cmd {
             Command::Save => self.write_save(data, save),
             Command::Skip => {}
+            Command::Step(dir) => self.step(data, *dir),
+            Command::Interact => self.interact(data),
             Command::Back => {
                 let leavable = !matches!(self.submenu, Submenu::Main | Submenu::Replace);
                 if self.screen == Screen::Battle && leavable && self.is_idle() {
@@ -709,10 +807,10 @@ impl Session {
                     }
                     (Screen::Title, Entry::Resume) => self.resume(data, save),
                     (Screen::Battle, e) => self.choose_in_battle(data, e),
-                    (Screen::Result, Entry::Continue) => {
-                        self.screen = Screen::Title;
-                        self.title_menu(false);
-                    }
+                    (Screen::Result, Entry::Continue) => self.after_result(data),
+                    (Screen::Title, Entry::NewAdventure) => self.new_adventure(data),
+                    (Screen::Title, Entry::ContinueAdventure) => self.enter_overworld(data),
+                    (Screen::Overworld, e) => self.choose_in_overworld(data, e, save),
                     _ => {}
                 }
             }
@@ -829,8 +927,9 @@ impl Session {
                 name: "Spieler".into(),
                 trainer_id: 4242,
                 money: self.money,
-                map: None,
-                position: (0, 0),
+                map: self.world.as_ref().map(|w| w.map.clone()),
+                position: self.world.as_ref().map_or((0, 0), |w| (w.pos.x, w.pos.y)),
+                facing: self.world.as_ref().map(|w| w.facing).unwrap_or_default(),
             },
             party: self.party.clone(),
             boxes: vec![self.boxed.clone()],
@@ -840,11 +939,13 @@ impl Session {
             rng: self.rng.clone(),
             active_battle: self.battle.clone(),
             pending_transactions: Vec::new(),
+            active_script: self.script.clone(),
+            battle_origin: self.battle.as_ref().and(self.origin.clone()),
         }
     }
 
     pub fn write_save(&mut self, data: &GameData, path: &SavePath) {
-        if self.party.is_empty() {
+        if self.party.is_empty() && self.world.is_none() {
             return;
         }
         if let Some(dir) = path.0.parent() {
@@ -871,6 +972,14 @@ impl Session {
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;
         self.rng = save.rng;
         self.battle = save.active_battle;
+        self.origin = save.battle_origin;
+        self.script = save.active_script;
+        self.world = save.player.map.map(|map| WorldState {
+            map,
+            pos: Point::new(save.player.position.0, save.player.position.1),
+            facing: save.player.facing,
+        });
+        self.world_version += 1;
         let running = self.battle.is_some();
         self.title_menu(running);
         running

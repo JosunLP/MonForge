@@ -19,14 +19,19 @@ Frühe Entwicklung: Kern (Phase 0–2) und Plattformprototyp (Phase 1).
 | [`monforge-rules`](crates/rules) | Regelprofile für 14 Editionen, PCG32-Zufall, Typentabellen (Gen 1 / 2–5 / 6), Werteberechnung, Schadensformeln, Wachstumskurven, Fang, Level-Entwicklung |
 | [`monforge-battle`](crates/battle) | Deterministischer Einzel- und Doppelkampf mit semantischen Events: Positionen und Flächenattacken, Status, Statusstufen, Wetter, Fähigkeiten, getragene Items, Taschen-Items und Fang, EP/Levelaufstieg, KI |
 | [`monforge-content`](crates/content) | Laden und Validieren von JSON-Inhalten und `monforge.toml` |
+| [`monforge-world`](crates/world) | Kachelkarten, Bewegung, Warps, wilde Begegnungen, Trainer mit Sichtlinie, Ereignisskripte mit Flags |
 | [`monforge-persistence`](crates/persistence) | Versionierte Speicherstände mit Prüfsumme, atomarem Schreiben, Backup und Migrationen |
-| [`monforge-runtime`](crates/runtime-bevy) | Bevy-0.20-Runtime: Kampf-UI, Touch/Maus/Tastatur/Gamepad, prozedurales Audio, Autosave, Lifecycle (Hintergrund/Fortsetzen) |
+| [`monforge-runtime`](crates/runtime-bevy) | Bevy-0.20-Runtime: Overworld mit Dialogen, Kampf-UI, Touch/Maus/Tastatur/Gamepad, prozedurales Audio, Autosave, Lifecycle (Hintergrund/Fortsetzen) |
 | [`monforge-desktop`](apps/desktop) | `monforge-play` für Windows, macOS, Linux |
 | [`monforge-mobile`](apps/mobile) | Einstiegspunkt für Android (`.so`) und iOS (`.a`) |
 | [`monforge-cli`](tools/cli) | `monforge profiles`, `validate`, `new`, `battle` |
 
-Noch **nicht** vorhanden: Overworld, Begegnungen, Zucht, Events, Sprite- und
-3D-Rendering, MonForge Studio, Server/Multiplayer sowie APK-/Xcode-Paketierung
+Das Beispielprojekt ist als spielbarer Vertical Slice angelegt: Zuhause,
+Stadt, Labor und Route mit Startkreatur, wilden Begegnungen, zwei Trainern,
+Holquest, Fang, Entwicklung und Speichern/Fortsetzen.
+
+Noch **nicht** vorhanden: Zucht, Team-/Boxen-Verwaltung außerhalb des Kampfes,
+Sprite- und 3D-Rendering, Lokalisierung, MonForge Studio, Server/Multiplayer sowie APK-/Xcode-Paketierung
 und Gerätetests für Android und iOS. Siehe Entwicklungsplan in Konzept §19 und
 das Feature-Register.
 
@@ -52,6 +57,8 @@ cargo run -p monforge-desktop --release
 ```
 
 Optionen: `monforge-play [PROJEKTORDNER] [--save DATEI] [--fresh] [--fast]`.
+Steuerung: Pfeiltasten/WASD, Steuerkreuz oder Stick bzw. das Touch-Steuerkreuz
+zum Laufen; Enter/Leertaste/Z bzw. Gamepad-A zum Sprechen und Bestätigen.
 Ohne Projektordner startet das eingebettete Beispielprojekt.
 
 ```bash
@@ -82,4 +89,5 @@ Pokémon-Inhalten; auch kostenlose Fanprojekte benötigen eine gesonderte
 rechtliche Bewertung. Pokémon ist eine Marke von Nintendo, Creatures Inc. und
 GAME FREAK inc.; MonForge steht in keiner Verbindung zu diesen Unternehmen.
 
-Lizenz: [MIT](LICENSE)
+Lizenz: [MIT](LICENSE). Die eingebettete Schrift JetBrains Mono steht unter
+der Apache-2.0-Lizenz (`crates/runtime-bevy/assets/fonts`).

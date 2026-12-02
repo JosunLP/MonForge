@@ -49,6 +49,8 @@ struct MenuButton(usize);
 struct Field;
 #[derive(Component)]
 struct TitleBanner;
+#[derive(Component)]
+struct HeaderText;
 
 /// Smoothly animated HP per position and hit flashes.
 #[derive(Resource, Default)]
@@ -176,9 +178,11 @@ fn setup(mut commands: Commands, data: Res<GameData>) {
             row_gap: px(10),
             ..default()
         },
-        BackgroundColor(BG),
+        // Transparent so the overworld scene shows through; panels have
+        // their own backgrounds.
         children![
             (
+                HeaderText,
                 Text::new(format!(
                     "{} - MonForge Runtime-Prototyp ({})",
                     data.title,
@@ -343,7 +347,7 @@ fn update_field(
         }
     }
     let dt = time.delta_secs();
-    let in_battle = session.screen != Screen::Title;
+    let in_battle = matches!(session.screen, Screen::Battle | Screen::Result);
     for (card, mut node) in &mut cards {
         let show = in_battle && session.field.contains_key(&card.0);
         node.display = if show { Display::Flex } else { Display::None };
@@ -424,11 +428,28 @@ fn update_field(
     }
 }
 
-fn update_title(session: Res<Session>, mut banner: Single<&mut Node, With<TitleBanner>>) {
+fn update_title(
+    session: Res<Session>,
+    data: Res<GameData>,
+    mut banner: Single<&mut Node, With<TitleBanner>>,
+    mut header: Single<&mut Text, With<HeaderText>>,
+) {
     let show = session.screen == Screen::Title;
     let display = if show { Display::Flex } else { Display::None };
     if banner.display != display {
         banner.display = display;
+    }
+    let text = if session.screen == Screen::Overworld {
+        session.map_name(&data)
+    } else {
+        format!(
+            "{} - MonForge Runtime-Prototyp ({})",
+            data.title,
+            PlatformKind::current().name()
+        )
+    };
+    if header.0 != text {
+        header.0 = text;
     }
 }
 
@@ -444,11 +465,18 @@ fn update_texts(
         .take(3)
         .map(String::as_str)
         .collect();
-    let joined = lines.into_iter().rev().collect::<Vec<_>>().join("\n");
+    let mut joined = lines.into_iter().rev().collect::<Vec<_>>().join("\n");
+    // Dialogs are shown in the text box; the prompt line stays empty.
+    let dialog = session.screen == Screen::Overworld && session.dialog.is_some();
+    if dialog {
+        joined = session.dialog.clone().unwrap_or_default();
+    }
     if log.0 != joined {
         log.0 = joined;
     }
-    let p = if session.is_idle() {
+    let p = if dialog {
+        String::new()
+    } else if session.is_idle() {
         session.prompt.clone()
     } else {
         "...".to_string()
@@ -473,8 +501,19 @@ fn scale_ui(windows: Query<&Window>, mut scale: ResMut<UiScale>) {
 
 pub struct UiPlugin;
 
+/// Replaces Bevy's default font (a subset without umlauts) with an
+/// embedded full font, so every text without an explicit font uses it.
+fn install_default_font(app: &mut App) {
+    const FONT: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
+    let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
+    if let Err(e) = fonts.insert(AssetId::default(), Font::from_bytes(FONT.to_vec())) {
+        warn!("cannot install the default font: {e:?}");
+    }
+}
+
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
+        install_default_font(app);
         app.init_resource::<Animations>()
             .insert_resource(ClearColor(BG))
             .add_systems(Startup, setup)

@@ -5,7 +5,7 @@
 //! project directory instead (see [`crate::RuntimeConfig::project_dir`]).
 
 use bevy::prelude::*;
-use monforge_content::{ContentPack, ProjectConfig};
+use monforge_content::{ContentPack, ProjectConfig, WorldSection};
 use monforge_rules::RuleProfile;
 use std::path::Path;
 
@@ -24,6 +24,8 @@ pub struct GameData {
     pub content_version: String,
     pub profile: RuleProfile,
     pub pack: ContentPack,
+    /// Overworld start, if the project has a world.
+    pub start: Option<WorldSection>,
 }
 
 impl GameData {
@@ -56,14 +58,23 @@ impl GameData {
         }
         let profile = cfg.rule_profile().ok_or("unknown rule profile")?;
         let diagnostics = pack.validate(&profile);
+        let mut diagnostics = diagnostics;
+        if let Some(world) = &cfg.world {
+            diagnostics.extend(pack.validate_start(world));
+        }
         if !diagnostics.is_empty() {
-            return Err(format!("content has {} problem(s)", diagnostics.len()));
+            return Err(format!(
+                "content has {} problem(s), first: {}",
+                diagnostics.len(),
+                diagnostics[0]
+            ));
         }
         Ok(Self {
             title: cfg.game.title.clone(),
             content_version: env!("CARGO_PKG_VERSION").to_string(),
             profile,
             pack,
+            start: cfg.world.clone(),
         })
     }
 }

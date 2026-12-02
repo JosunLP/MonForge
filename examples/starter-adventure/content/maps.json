@@ -46,7 +46,7 @@
    },
    {
     "at": {
-     "x": 15,
+     "x": 14,
      "y": 4
     },
     "map": "demo:lab",
@@ -188,7 +188,7 @@
     },
     "map": "demo:hearthvale",
     "to": {
-     "x": 15,
+     "x": 14,
      "y": 5
     },
     "facing": "down"

@@ -17,4 +17,4 @@ mod trainer;
 pub use map::{Direction, EncounterSlot, EncounterTable, MapDef, NpcDef, Point, Tile, Warp};
 pub use script::{Op, ScriptContext, ScriptRunner, Step};
 pub use state::{MapSource, StepOutcome, WorldState};
-pub use trainer::{TrainerDef, TrainerMember};
+pub use trainer::{BattleOrigin, TrainerDef, TrainerMember};

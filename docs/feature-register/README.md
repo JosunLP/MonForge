@@ -58,6 +58,16 @@ aktuell **kein** Feature den Status `fertig`.
 | BTL-BAG | Taschen-Items im Kampf: Heilen, Status heilen, Beleben, AP auffüllen, X-Items, Bälle (Fang Gen 3+) | §8.6, §8.12 | teilweise | ja | ja | Fang in Gen 1–2 abgelehnt (Formel fehlt); Ballspezifische Bedingungen (Netz-, Flottball …) offen |
 | BTL-WEATHER | Regen, Sonne, Sandsturm, Hagel (Gen 3+): Dauer, Schadensmodifikator, Restschaden, Sandsturm-SpV-Boost für Gestein (Gen 4+) | §8.3 | teilweise | ja | ja | Wetterabhängige Attacken (Genauigkeit, Kraft) offen |
 
+### Welt (Vertical Slice)
+
+| ID | Feature | Konzept | Logik | Tests | Speicherbar | Bekannte Abweichungen / offen |
+|---|---|---|---|---|---|---|
+| WORLD-MAP | Kachelkarten mit fester Legende, Kollision, Warps zwischen Karten, NPC-Sichtbarkeit über Flags | §8.10 | teilweise | ja | ja (Karte, Position, Blickrichtung) | Keine Ebenen, Höhen, Fahrrad/Surfer/Felsen, keine Kartenverbindungen ohne Warp |
+| ENC-GRASS | Wilde Begegnungen im hohen Gras mit gewichteten Slots und Levelbereichen | §8.7 | teilweise | ja (deterministisch, Gewichtung) | — | Tageszeit, Schwärme, Angeln, Surfen, Höhlen, Schutz-Items, Fähigkeits-Einflüsse offen |
+| TRAINER | Trainerdefinitionen (Team, Attacken, Items, Belohnung, Doppelkampf), Sichtlinie, Niederlagen-Flag | §8.1, §8.5 | teilweise | ja | ja | Wiederholungskämpfe, Trainer-KI-Profile, Laufen zum Spieler offen |
+| EVT-SCRIPT | Ereignisskripte: Text, Items geben/nehmen, Kreatur geben, Geld, Flags, Verzweigung nach Flag/Item, Heilen, Kampf, Warp; mitten im Skript speicherbar | §10 | teilweise | ja | ja | Variablen, Auswahl-Dialoge, Bewegungsskripte, Kamerafahrten offen |
+| QUEST-DEMO | Beispielregion: Zuhause, Stadt, Labor, Route 1, Startkreatur, Holquest, zwei Trainer | §19 | — | Headless-Durchspieltest | ja | Eigene Inhalte, keine Originalinhalte |
+
 ## Runtime und Plattformen (Phase 1)
 
 | ID | Feature | Konzept | Stand | Tests | Bekannte Abweichungen / offen |
@@ -66,12 +76,14 @@ aktuell **kein** Feature den Status `fertig`.
 | RT-BATTLE-UI | Kampfbildschirm: Einzel- und Doppelkampf, KP-Animation, Trefferblitz, Log; Untermenüs Tasche, Team (Wechsel), Zielwahl, Ersatzwahl nach Kampfunfähigkeit | §12.4 | teilweise | Screenshot-Smoke-Test (Linux, Software-Vulkan) | Platzhalter-Grafik (Typfarben statt Sprites) |
 | RT-INPUT | Tastatur, Gamepad (Steuerkreuz, Stick, Tasten), Maus und Touch über dieselben Befehle | §12.3 | teilweise | Logik indirekt; Maus manuell geprüft | Tastenbelegung nicht konfigurierbar; Gamepad und Touch nicht auf Geräten geprüft |
 | RT-AUDIO | Prozedurale Soundeffekte und Musikschleife (WAV-Synthese ohne Assets), Pause im Hintergrund | §12.2 | teilweise | WAV-Format | Kein Audio-Gerät im CI; Lautstärke-Einstellungen offen |
+| RT-WORLD | Overworld-Darstellung (Platzhalter-Kacheln), Kamera folgt dem Spieler, Laufanimation, Eingabepuffer, Touch-Steuerkreuz, Dialoge, Kampf aus der Welt, Niederlage → nach Hause | §8.10, §12 | teilweise | 3 Headless-Tests (Quest, Niederlage, Gras) + manuell | Keine Sprites/Tilesets, keine Animationen von NPCs |
+| RT-FONT | Eingebettete Schrift mit Umlauten (JetBrains Mono, Apache-2.0) | §12.4 | Logik | manuell | Lokalisierung offen |
 | RT-SAVE | Autosave nach jeder Runde, Speichern bei `WillSuspend`/Beenden, Fortsetzen eines laufenden Kampfes nach Neustart | §7.4, §13 | teilweise | ja (Headless + manuell) | Nur ein Speicherplatz |
 | RT-PLATFORM | Speicherorte je Plattform; Desktop-Launcher `monforge-play`; Mobile-Einstieg (`cdylib`/`staticlib`, `#[bevy_main]`) | §15 | teilweise | Builds in CI (Linux, Windows, macOS, Android `.so`, iOS `.a`) | APK-/Xcode-Paketierung, Signierung und Gerätetests (Abnahmekriterien §15.2) offen |
 
 ## Noch nicht begonnen
 
-Overworld (§8.10), Begegnungen (§8.7), Zucht (§8.9), Weltfortschritt/Events
-(§8.11, §10), Inventar-Verwaltung außerhalb des Kampfes (§8.12), alle
+Zucht (§8.9), Inventar- und Team-Verwaltung außerhalb des Kampfes (§8.12),
+Boxen-UI, alle
 Zusatzmodule (§9), Multiplayer/Server (§11), 2D-Sprite-/3D-Rendering und
 Animation (§12.1), Lokalisierung, MonForge Studio (§14.1).

@@ -11,6 +11,7 @@ rust-version.workspace = true
 monforge-domain.workspace = true
 monforge-rules.workspace = true
 monforge-battle.workspace = true
+monforge-world.workspace = true
 monforge-content.workspace = true
 monforge-persistence.workspace = true
 serde.workspace = true
@@ -23,3 +24,4 @@ workspace = true
 [dev-dependencies]
 monforge-rules.workspace = true
 monforge-battle.workspace = true
+monforge-world.workspace = true

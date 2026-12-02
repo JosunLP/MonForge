@@ -36,3 +36,15 @@ impl TrainerDef {
         format!("trainer:{id}")
     }
 }
+
+/// Why a battle was started; decides what happens with its result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BattleOrigin {
+    /// A wild encounter in the overworld.
+    Wild,
+    /// A trainer battle; winning sets the trainer's defeat flag.
+    Trainer { trainer: ContentId },
+    /// A practice battle outside the adventure (battle laboratory).
+    Practice,
+}

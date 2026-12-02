@@ -6,7 +6,7 @@
 //! On disk a save is a JSON envelope:
 //!
 //! ```json
-//! { "format": "monforge-save", "schema_version": 1,
+//! { "format": "monforge-save", "schema_version": 3,
 //!   "checksum": "<fnv1a-64 of payload>", "payload": { … } }
 //! ```
 //!
@@ -18,6 +18,7 @@
 use monforge_battle::Battle;
 use monforge_domain::{ContentId, Creature};
 use monforge_rules::{Rng, RuleProfile};
+use monforge_world::{BattleOrigin, Direction, ScriptRunner};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +26,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const FORMAT: &str = "monforge-save";
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerState {
@@ -34,6 +35,8 @@ pub struct PlayerState {
     pub money: u32,
     pub map: Option<ContentId>,
     pub position: (i32, i32),
+    #[serde(default)]
+    pub facing: Direction,
 }
 
 /// The complete persisted game state (concept §13.1).
@@ -52,6 +55,12 @@ pub struct SaveGame {
     pub active_battle: Option<Battle>,
     /// Pending network transaction references (trades etc.).
     pub pending_transactions: Vec<String>,
+    /// An event script in progress (e.g. paused by a trainer battle).
+    #[serde(default)]
+    pub active_script: Option<ScriptRunner>,
+    /// Why `active_battle` was started, so its result can be applied.
+    #[serde(default)]
+    pub battle_origin: Option<BattleOrigin>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -103,10 +112,23 @@ pub struct Migration {
 }
 
 /// Registered migrations. Schema 1 is the first public schema.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    from: 1,
-    apply: v1_to_v2,
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        from: 1,
+        apply: v1_to_v2,
+    },
+    Migration {
+        from: 2,
+        apply: v2_to_v3,
+    },
+];
+
+/// Schema 3 adds the facing direction, a running event script and the
+/// origin of a running battle. All are optional, so older payloads are
+/// valid as they are.
+fn v2_to_v3(v: Value) -> Result<Value, SaveError> {
+    Ok(v)
+}
 
 /// Schema 2 (rules version 2) stores battles by field position to support
 /// double battles. A battle saved under rules version 1 cannot be resumed
@@ -243,6 +265,7 @@ mod tests {
                 money: 3000,
                 map: None,
                 position: (4, 7),
+                facing: Direction::Down,
             },
             party: vec![],
             boxes: vec![vec![]; 2],
@@ -252,6 +275,8 @@ mod tests {
             rng: Rng::from_seed(1),
             active_battle: None,
             pending_transactions: vec![],
+            active_script: None,
+            battle_origin: None,
         }
     }
 
@@ -317,6 +342,10 @@ mod tests {
             Migration {
                 from: 1,
                 apply: v1_to_v2,
+            },
+            Migration {
+                from: 2,
+                apply: v2_to_v3,
             },
         ];
         let mut v1 = serde_json::to_value(sample()).unwrap();

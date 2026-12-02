@@ -3681,6 +3681,7 @@ dependencies = [
  "monforge-battle",
  "monforge-domain",
  "monforge-rules",
+ "monforge-world",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3706,6 +3707,7 @@ dependencies = [
  "monforge-domain",
  "monforge-persistence",
  "monforge-rules",
+ "monforge-world",
  "serde",
  "serde_json",
 ]

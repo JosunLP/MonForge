@@ -59,7 +59,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p monforge-desktop
-      - name: Start a battle and take screenshots
+      - name: Start a new adventure, walk outside and take screenshots
         run: |
           Xvfb :99 -screen 0 1280x720x24 &
           export DISPLAY=:99
@@ -67,9 +67,16 @@ jobs:
           ./target/debug/monforge-play --fresh --save "$RUNNER_TEMP/smoke.sav" &
           sleep 25
           import -window root title.png
+          # "Neues Abenteuer", then two steps down with the touch pad.
           xdotool mousemove 320 610 mousedown 1 sleep 0.6 mouseup 1
-          sleep 15
-          import -window root battle.png
+          sleep 8
+          import -window root home.png
+          for i in 1 2; do
+            xdotool mousemove 1140 260 mousedown 1 sleep 0.1 mouseup 1
+            sleep 1
+          done
+          sleep 4
+          import -window root town.png
           test -f "$RUNNER_TEMP/smoke.sav"
       - uses: actions/upload-artifact@v4
         if: always()

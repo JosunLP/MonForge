@@ -81,6 +81,8 @@ fn check_map(pack: &ContentPack, map: &MapDef, out: &mut Vec<Diagnostic>) {
                 "warp at ({}, {}) lies outside the map",
                 w.at.x, w.at.y
             ));
+        } else if !map.tile(w.at).walkable() {
+            err(format!("warp at ({}, {}) is not walkable", w.at.x, w.at.y));
         }
         match pack.maps.get(&w.map) {
             None => err(format!("warp leads to unknown map `{}`", w.map)),
