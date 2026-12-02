@@ -562,6 +562,9 @@ impl ContentPack {
                 Some(UseEffect::Ball { modifier: Some(0) }) => {
                     err(&i.id, "ball modifier must be above 0".into())
                 }
+                Some(UseEffect::Repel { steps: 0 }) => {
+                    err(&i.id, "repel steps must be above 0".into())
+                }
                 _ => {}
             }
             if !i.held.is_empty() && !profile.has_held_items() {

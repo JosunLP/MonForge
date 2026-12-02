@@ -16,7 +16,10 @@ mod state;
 mod trainer;
 
 pub use clock::GameClock;
-pub use map::{Direction, EncounterSlot, EncounterTable, MapDef, NpcDef, Point, Tile, Warp};
+pub use map::{
+    Direction, EncounterMethod, EncounterRules, EncounterSlot, EncounterTable, MapDef, NpcDef,
+    Point, Tile, Warp,
+};
 pub use script::{ChoiceOption, Compare, Op, ScriptContext, ScriptRunner, Step};
 pub use state::{MapSource, StepOutcome, WorldState};
 pub use trainer::{BattleOrigin, TrainerDef, TrainerMember};

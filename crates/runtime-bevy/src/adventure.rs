@@ -8,8 +8,8 @@ use monforge_battle::{BattleFormat, BattleKind};
 use monforge_domain::{ContentId, Creature, Dex, MoveSlot, UseEffect};
 use monforge_rules::factory::generate;
 use monforge_world::{
-    BattleOrigin, Direction, GameClock, MapSource, Op, Point, ScriptContext, ScriptRunner,
-    StepOutcome, TrainerDef, WorldState,
+    BattleOrigin, Direction, EncounterMethod, EncounterRules, GameClock, MapSource, Op, Point,
+    ScriptContext, ScriptRunner, StepOutcome, TrainerDef, WorldState,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -277,6 +277,8 @@ impl Session {
                                         | UseEffect::Revive { .. }
                                         | UseEffect::RestorePp { .. }
                                         | UseEffect::Evolve
+                                        | UseEffect::Fish { .. }
+                                        | UseEffect::Repel { .. }
                                 )
                             )
                         });
@@ -536,11 +538,18 @@ impl Session {
         };
         let flags = self.flags.clone();
         let check = |f: &str| flags.contains(f);
-        let outcome = world.step(&data.pack, dir, &check, &mut self.rng);
+        let rules = self.encounter_rules();
+        let outcome = world.step_with(&data.pack, dir, &check, &mut self.rng, rules);
         self.world = Some(world);
         self.world_version += 1;
         if !matches!(outcome, StepOutcome::Blocked) {
             self.breeding_step(data);
+            if self.repel_steps > 0 {
+                self.repel_steps -= 1;
+                if self.repel_steps == 0 {
+                    self.log.push(text::t(&data.pack, "ui.field.repel_end"));
+                }
+            }
         }
         match outcome {
             StepOutcome::Blocked | StepOutcome::Moved => {}
@@ -549,38 +558,128 @@ impl Session {
                 self.overworld_menu(data);
             }
             StepOutcome::WildEncounter { species, level } => {
-                if !self.party.iter().any(|c| !c.is_fainted()) {
-                    return;
-                }
-                match generate(&data.profile, &data.pack, &species, level, &mut self.rng) {
-                    Ok(wild) => {
-                        let intro = text::tf(
-                            &data.pack,
-                            "ui.battle.wild_appears_named",
-                            &[
-                                ("name", &text::species_name(&data.pack, &species)),
-                                ("level", &level),
-                            ],
-                        );
-                        self.begin_battle(
-                            data,
-                            BattleKind::Wild,
-                            BattleFormat::Single,
-                            "Wild",
-                            vec![wild],
-                            BattleOrigin::Wild,
-                            intro,
-                        );
-                    }
-                    Err(e) => self.log.push(text::tf(
-                        &data.pack,
-                        "ui.world.encounter_failed",
-                        &[("error", &e)],
-                    )),
-                }
+                self.start_wild(data, &species, level);
             }
             StepOutcome::Spotted { npc, .. } => self.start_npc_script(data, &npc),
         }
+    }
+
+    /// Time of day and repel for encounter checks (concept §8.7).
+    fn encounter_rules(&self) -> EncounterRules {
+        EncounterRules {
+            time: self.clock.time_of_day(),
+            repel_level: (self.repel_steps > 0)
+                .then(|| self.party.iter().find(|c| !c.is_fainted()).map(|c| c.level))
+                .flatten(),
+        }
+    }
+
+    /// Starts a battle against a wild creature.
+    fn start_wild(&mut self, data: &GameData, species: &ContentId, level: u8) {
+        if !self.party.iter().any(|c| !c.is_fainted()) {
+            return;
+        }
+        match generate(&data.profile, &data.pack, species, level, &mut self.rng) {
+            Ok(wild) => {
+                let intro = text::tf(
+                    &data.pack,
+                    "ui.battle.wild_appears_named",
+                    &[
+                        ("name", &text::species_name(&data.pack, species)),
+                        ("level", &level),
+                    ],
+                );
+                self.begin_battle(
+                    data,
+                    BattleKind::Wild,
+                    BattleFormat::Single,
+                    "Wild",
+                    vec![wild],
+                    BattleOrigin::Wild,
+                    intro,
+                );
+            }
+            Err(e) => self.log.push(text::tf(
+                &data.pack,
+                "ui.world.encounter_failed",
+                &[("error", &e)],
+            )),
+        }
+    }
+
+    /// Uses a field item that needs no target: rods and repels.
+    fn use_field_item(&mut self, data: &GameData, item: &ContentId) {
+        let effect = data.pack.item(item).and_then(|d| d.use_effect.clone());
+        if self.bag.get(item).copied().unwrap_or(0) == 0 {
+            return;
+        }
+        match effect {
+            Some(UseEffect::Repel { steps }) => {
+                monforge_inventory::remove(&mut self.bag, item, 1);
+                self.repel_steps = steps;
+                self.log.push(text::tf(
+                    &data.pack,
+                    "ui.field.repel",
+                    &[("item", &item_name(data, item)), ("steps", &steps)],
+                ));
+                self.save_on_idle = true;
+                self.field_menu = FieldMenu::Main;
+                self.overworld_menu(data);
+            }
+            Some(UseEffect::Fish { rod }) => {
+                let Some(world) = self.world.clone() else {
+                    return;
+                };
+                self.field_menu = FieldMenu::Main;
+                if !world.faces_water(&data.pack) {
+                    self.log.push(text::t(&data.pack, "ui.field.no_water"));
+                    self.overworld_menu(data);
+                    return;
+                }
+                let rules = self.encounter_rules();
+                let method = EncounterMethod::for_rod(rod);
+                match world.fish(&data.pack, method, rules, &mut self.rng) {
+                    Some((species, level)) => {
+                        self.log.push(text::t(&data.pack, "ui.field.bite"));
+                        self.start_wild(data, &species, level);
+                    }
+                    None => {
+                        self.log.push(text::t(&data.pack, "ui.field.no_bite"));
+                        self.overworld_menu(data);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Starts surfing when facing water with a surfer in the party.
+    fn try_surf(&mut self, data: &GameData) -> bool {
+        let flags = self.flags.clone();
+        let check = |f: &str| flags.contains(f);
+        let Some(world) = self.world.as_mut() else {
+            return false;
+        };
+        if world.surf_target(&data.pack, &check).is_none() {
+            return false;
+        }
+        let surfer = self.party.iter().find(|c| {
+            !c.is_fainted()
+                && c.moves.iter().any(|m| {
+                    data.pack.move_def(&m.id).and_then(|d| d.field)
+                        == Some(monforge_domain::FieldMove::Surf)
+                })
+        });
+        let Some(surfer) = surfer else {
+            self.log.push(text::t(&data.pack, "ui.field.water"));
+            return true;
+        };
+        let name = text::creature_name(&data.pack, surfer);
+        world.start_surf(&data.pack, &check);
+        self.world_version += 1;
+        self.log
+            .push(text::tf(&data.pack, "ui.field.surf", &[("name", &name)]));
+        true
     }
 
     pub(crate) fn interact(&mut self, data: &GameData) {
@@ -603,6 +702,8 @@ impl Session {
             .map(|n| n.id.clone());
         if let Some(npc) = npc {
             self.start_npc_script(data, &npc);
+        } else {
+            self.try_surf(data);
         }
     }
 
@@ -923,7 +1024,19 @@ impl Session {
                     Err(e) => self.log.push(text::party_error(&data.pack, &e)),
                 }
             }
-            Entry::Item(id) => self.open(data, FieldMenu::ItemTarget(id)),
+            Entry::Item(id) => {
+                let targetless = data.pack.item(&id).is_some_and(|d| {
+                    matches!(
+                        d.use_effect,
+                        Some(UseEffect::Fish { .. } | UseEffect::Repel { .. })
+                    )
+                });
+                if targetless {
+                    self.use_field_item(data, &id);
+                } else {
+                    self.open(data, FieldMenu::ItemTarget(id));
+                }
+            }
             Entry::SwitchBox(next) => {
                 self.storage.cycle(if next { 1 } else { -1 });
                 self.overworld_menu(data);

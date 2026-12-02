@@ -514,6 +514,37 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.shop.sell", "Verkaufen", "Sell"),
     ("ui.shop.done", "Fertig", "Done"),
     (
+        "ui.field.repel",
+        "{item} wirkt für {steps} Schritte.",
+        "{item} works for {steps} steps.",
+    ),
+    (
+        "ui.field.repel_end",
+        "Die Schutzwirkung ist verflogen.",
+        "The repel wore off.",
+    ),
+    (
+        "ui.field.no_water",
+        "Hier ist kein Wasser zum Angeln.",
+        "There is no water to fish in here.",
+    ),
+    (
+        "ui.field.bite",
+        "Etwas hat angebissen!",
+        "Something is biting!",
+    ),
+    ("ui.field.no_bite", "Nichts beißt an.", "Not even a nibble."),
+    (
+        "ui.field.water",
+        "Das Wasser ist tief. Ein Wesen könnte darauf surfen.",
+        "The water is deep. A creature could surf on it.",
+    ),
+    (
+        "ui.field.surf",
+        "{name} surft los!",
+        "{name} starts to surf!",
+    ),
+    (
         "ui.box.title",
         "Box {number} ({count}/{size}).",
         "Box {number} ({count}/{size}).",

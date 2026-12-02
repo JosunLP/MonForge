@@ -12,9 +12,16 @@ root="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$root"
 path="${CARGO_HOME:-$HOME/.cargo}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 # Resolve cargo first: BSD env looks the program up in the old PATH.
-cargo="$(export PATH="$path"; command -v cargo || true)"
+cargo=""
+for dir in "${CARGO_HOME:-}/bin" "$HOME/.cargo/bin" /opt/homebrew/bin /usr/local/bin; do
+    if [ -x "$dir/cargo" ]; then
+        cargo="$dir/cargo"
+        break
+    fi
+done
 if [ -z "$cargo" ]; then
-    echo "error: cargo not found in $path (install Rust via rustup)" >&2
+    echo "error: cargo not found (HOME=$HOME, CARGO_HOME=${CARGO_HOME:-unset})" >&2
+    ls -la "$HOME/.cargo/bin" >&2 || true
     exit 1
 fi
 echo "Building monforge-mobile for $target with $cargo"

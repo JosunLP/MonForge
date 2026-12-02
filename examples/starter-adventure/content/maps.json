@@ -185,7 +185,8 @@
        "demo:sun_shard",
        "demo:cure_all",
        "demo:snare_orb",
-       "demo:snare_orb_plus"
+       "demo:snare_orb_plus",
+       "demo:repel"
       ]
      },
      {
@@ -353,6 +354,11 @@
             "count": 2
            },
            {
+            "op": "give_item",
+            "item": "demo:old_rod",
+            "count": 1
+           },
+           {
             "op": "give_money",
             "amount": 500
            },
@@ -506,6 +512,15 @@
      "min_level": 3,
      "max_level": 4,
      "weight": 15
+    },
+    {
+     "species": "demo:dustmite",
+     "min_level": 4,
+     "max_level": 6,
+     "weight": 20,
+     "time": [
+      "night"
+     ]
     }
    ]
   },
@@ -584,6 +599,32 @@
      {
       "op": "set_flag",
       "flag": "got_moss"
+     }
+    ]
+   }
+  ],
+  "encounter_tables": [
+   {
+    "method": "surf",
+    "rate": 10,
+    "slots": [
+     {
+      "species": "demo:rippleon",
+      "min_level": 4,
+      "max_level": 6,
+      "weight": 1
+     }
+    ]
+   },
+   {
+    "method": "old_rod",
+    "rate": 70,
+    "slots": [
+     {
+      "species": "demo:rippleon",
+      "min_level": 3,
+      "max_level": 5,
+      "weight": 1
      }
     ]
    }

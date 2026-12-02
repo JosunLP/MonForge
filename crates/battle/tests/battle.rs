@@ -55,6 +55,7 @@ fn mv(
         },
         makes_contact: false,
         effects,
+        field: None,
     }
 }
 

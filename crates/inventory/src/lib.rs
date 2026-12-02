@@ -263,7 +263,13 @@ pub fn use_on_in(
             }
             UseOutcome::Evolved { into: method.into }
         }
-        Some(UseEffect::Ball { .. } | UseEffect::StatBoost { .. }) | None => {
+        Some(
+            UseEffect::Ball { .. }
+            | UseEffect::StatBoost { .. }
+            | UseEffect::Fish { .. }
+            | UseEffect::Repel { .. },
+        )
+        | None => {
             return Err(UseError::NotUsable(item.clone()));
         }
     };

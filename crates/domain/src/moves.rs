@@ -120,6 +120,17 @@ pub struct MoveDef {
     pub makes_contact: bool,
     #[serde(default)]
     pub effects: Vec<MoveEffect>,
+    /// Use outside battle (concept §8.10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<FieldMove>,
+}
+
+/// What a move does in the overworld (concept §8.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldMove {
+    /// Lets the player travel across water.
+    Surf,
 }
 
 const fn default_target() -> MoveTarget {

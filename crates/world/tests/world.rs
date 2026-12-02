@@ -322,3 +322,127 @@ fn scripts_move_npcs_around_obstacles_until_the_map_changes() {
     w.enter(id("house"), Point::new(2, 2));
     assert!(w.moved.is_empty());
 }
+
+fn lake() -> Maps {
+    let slot = |species: &str, time: &[&str]| serde_json::json!({ "species": species, "min_level": 5, "max_level": 5, "weight": 1, "time": time });
+    let lake: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:lake", "name": "Lake",
+        "tiles": [
+            "#######",
+            "#..~~~#",
+            "#..~~~#",
+            "#######"
+        ],
+        "encounter_tables": [
+            { "method": "cave", "rate": 100,
+              "slots": [slot("t:mole", &["morning", "day"]), slot("t:bat", &["night"])] },
+            { "method": "surf", "rate": 100, "slots": [slot("t:duck", &[])] },
+            { "method": "old_rod", "rate": 100, "slots": [slot("t:carp", &[])] }
+        ]
+    }))
+    .unwrap();
+    Maps([(lake.id.clone(), lake)].into())
+}
+
+#[test]
+fn caves_and_time_of_day_pick_the_matching_slots() {
+    let maps = lake();
+    let mut rng = Rng::new(3, 1);
+    let day = EncounterRules::default();
+    let night = EncounterRules {
+        time: monforge_domain::TimeOfDay::Night,
+        repel_level: None,
+    };
+    let wild = |species: &str| StepOutcome::WildEncounter {
+        species: id(species),
+        level: 5,
+    };
+    let mut w = WorldState::new(id("lake"), Point::new(1, 1));
+    assert_eq!(
+        w.step_with(&maps, Direction::Down, &no_flags, &mut rng, day),
+        wild("mole")
+    );
+    assert_eq!(
+        w.step_with(&maps, Direction::Up, &no_flags, &mut rng, night),
+        wild("bat")
+    );
+    // A repel above the wild level keeps every slot away.
+    let repel = EncounterRules {
+        repel_level: Some(6),
+        ..day
+    };
+    for _ in 0..10 {
+        let dir = if w.pos.y == 1 {
+            Direction::Down
+        } else {
+            Direction::Up
+        };
+        assert_eq!(
+            w.step_with(&maps, dir, &no_flags, &mut rng, repel),
+            StepOutcome::Moved
+        );
+    }
+    // Same level as the repel still appears.
+    let weak = EncounterRules {
+        repel_level: Some(5),
+        ..day
+    };
+    let dir = if w.pos.y == 1 {
+        Direction::Down
+    } else {
+        Direction::Up
+    };
+    assert_eq!(
+        w.step_with(&maps, dir, &no_flags, &mut rng, weak),
+        wild("mole")
+    );
+}
+
+#[test]
+fn surfing_and_fishing_use_their_own_tables() {
+    let maps = lake();
+    let mut rng = Rng::new(9, 1);
+    let rules = EncounterRules::default();
+    let mut w = WorldState::new(id("lake"), Point::new(2, 1));
+    w.facing = Direction::Right;
+    assert!(w.faces_water(&maps));
+    assert_eq!(
+        w.fish(&maps, EncounterMethod::OldRod, rules, &mut rng),
+        Some((id("carp"), 5))
+    );
+    // No table for this rod: nothing bites.
+    assert_eq!(
+        w.fish(&maps, EncounterMethod::SuperRod, rules, &mut rng),
+        None
+    );
+    // Water blocks walking until the player surfs.
+    assert_eq!(
+        w.step(&maps, Direction::Right, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+    assert!(w.start_surf(&maps, &no_flags));
+    assert_eq!((w.pos, w.surfing), (Point::new(3, 1), true));
+    assert_eq!(
+        w.step_with(&maps, Direction::Right, &no_flags, &mut rng, rules),
+        StepOutcome::WildEncounter {
+            species: id("duck"),
+            level: 5
+        }
+    );
+    // Walls still block while surfing; landing ends surfing.
+    w.pos = Point::new(3, 1);
+    assert_eq!(
+        w.step(&maps, Direction::Up, &no_flags, &mut rng),
+        StepOutcome::Blocked
+    );
+    let landed = w.step(&maps, Direction::Left, &no_flags, &mut rng);
+    assert!(matches!(
+        landed,
+        StepOutcome::Moved | StepOutcome::WildEncounter { .. }
+    ));
+    assert_eq!((w.pos, w.surfing), (Point::new(2, 1), false));
+    // Surfing state survives a save round trip.
+    w.surfing = true;
+    let json = serde_json::to_string(&w).unwrap();
+    assert_eq!(serde_json::from_str::<WorldState>(&json).unwrap(), w);
+}

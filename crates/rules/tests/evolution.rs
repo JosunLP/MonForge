@@ -74,6 +74,7 @@ fn dex(evolutions: Vec<EvolutionMethod>) -> TestDex {
             target: MoveTarget::Opponent,
             makes_contact: true,
             effects: vec![],
+            field: None,
         },
     );
     let targets: Vec<String> = evolutions

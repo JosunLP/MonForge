@@ -2,8 +2,8 @@
 
 use crate::{ContentPack, Diagnostic};
 use monforge_domain::{ContentId, ItemCategory};
-use monforge_rules::RuleProfile;
-use monforge_world::{MapDef, Point, Step, Tile, script::walk};
+use monforge_rules::{Generation, RuleProfile};
+use monforge_world::{EncounterMethod, MapDef, Point, Step, Tile, script::walk};
 use std::collections::BTreeSet;
 
 pub(crate) fn validate(pack: &ContentPack, profile: &RuleProfile, out: &mut Vec<Diagnostic>) {
@@ -138,7 +138,12 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
         }
     }
 
-    if let Some(table) = &map.encounters {
+    let mut methods = BTreeSet::new();
+    for table in map.tables() {
+        let method = table.method;
+        if !methods.insert(format!("{method:?}")) {
+            err(format!("more than one {method:?} encounter table"));
+        }
         if table.rate == 0 || table.rate > 100 {
             err(format!(
                 "encounter rate {} must be within 1..=100",
@@ -164,9 +169,21 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
             if s.weight == 0 {
                 err("encounter weight must be above 0".into());
             }
+            if !s.time.is_empty() && profile.generation() < Generation::Gen2 {
+                err(format!(
+                    "profile {} has no time of day for encounter slots",
+                    profile.edition
+                ));
+            }
         }
-        if !map.tiles.iter().any(|r| r.contains('"')) {
-            err("map has encounters but no tall grass".into());
+        let has = |c: char| map.tiles.iter().any(|r| r.contains(c));
+        let (needed, tile) = match method {
+            EncounterMethod::Grass => (has('"'), "tall grass"),
+            EncounterMethod::Cave => (has('.') || has(','), "floor or path"),
+            _ => (has('~'), "water"),
+        };
+        if !needed {
+            err(format!("map has {method:?} encounters but no {tile}"));
         }
     }
 }

@@ -91,7 +91,8 @@
     "category": "special",
     "power": 40,
     "accuracy": 100,
-    "pp": 25
+    "pp": 25,
+    "field": "surf"
   },
   {
     "id": "demo:tide_crash",

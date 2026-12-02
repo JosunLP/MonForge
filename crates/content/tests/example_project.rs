@@ -45,7 +45,11 @@ fn broken_maps_and_trainers_are_reported() {
                       "script": [{ "op": "give_item", "item": "x:air" }, { "op": "battle", "trainer": "x:t" }, { "op": "shop", "items": [] }] },
                     { "id": "n", "at": { "x": 9, "y": 9 } }
                   ],
-                  "encounters": { "rate": 0, "slots": [{ "species": "x:a", "min_level": 5, "max_level": 2, "weight": 0 }] } }]"#,
+                  "encounters": { "rate": 0, "slots": [{ "species": "x:a", "min_level": 5, "max_level": 2, "weight": 0 }] },
+                  "encounter_tables": [
+                    { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1, "time": ["night"] }] },
+                    { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1 }] }
+                  ] }]"#,
         ),
     ])
     .unwrap();
@@ -72,6 +76,9 @@ fn broken_maps_and_trainers_are_reported() {
         "weight must be above 0",
         "no tall grass",
         "a shop needs at least one item",
+        "more than one Surf encounter table",
+        "Surf encounters but no water",
+        "has no time of day for encounter slots",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");
     }

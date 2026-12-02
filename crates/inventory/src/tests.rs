@@ -44,6 +44,7 @@ fn dex() -> TestDex {
             target: MoveTarget::Opponent,
             makes_contact: true,
             effects: vec![],
+            field: None,
         },
     );
     d.species.insert(

@@ -1,4 +1,4 @@
-use crate::map::{Direction, MapDef, NpcDef, Point, Tile};
+use crate::map::{Direction, EncounterMethod, EncounterRules, MapDef, NpcDef, Point, Tile};
 use crate::trainer::TrainerDef;
 use monforge_domain::ContentId;
 use monforge_rules::Rng;
@@ -43,6 +43,9 @@ pub struct WorldState {
     /// Cleared when the map changes.
     #[serde(default)]
     pub moved: BTreeMap<String, (Point, Direction)>,
+    /// The player travels on water (concept §8.10).
+    #[serde(default)]
+    pub surfing: bool,
 }
 
 impl WorldState {
@@ -52,6 +55,7 @@ impl WorldState {
             pos,
             facing: Direction::Down,
             moved: BTreeMap::new(),
+            surfing: false,
         }
     }
 
@@ -68,6 +72,55 @@ impl WorldState {
         self.map = map;
         self.pos = pos;
         self.moved.clear();
+        self.surfing = false;
+    }
+
+    /// The water tile the player faces, if surfing could start there.
+    pub fn surf_target(&self, maps: &dyn MapSource, flags: &dyn Fn(&str) -> bool) -> Option<Point> {
+        let map = maps.map(&self.map)?;
+        let p = self.pos.step(self.facing);
+        (!self.surfing && map.tile(p).surfable() && !self.occupied(maps, flags, p)).then_some(p)
+    }
+
+    /// Moves onto the faced water and starts surfing.
+    pub fn start_surf(&mut self, maps: &dyn MapSource, flags: &dyn Fn(&str) -> bool) -> bool {
+        match self.surf_target(maps, flags) {
+            Some(p) => {
+                self.pos = p;
+                self.surfing = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether the player faces water (fishing).
+    pub fn faces_water(&self, maps: &dyn MapSource) -> bool {
+        maps.map(&self.map)
+            .is_some_and(|m| m.tile(self.pos.step(self.facing)).surfable())
+    }
+
+    /// Casts a rod into the faced water: rolls the bite chance and the
+    /// table of the method. `None` means nothing bites.
+    pub fn fish(
+        &self,
+        maps: &dyn MapSource,
+        method: EncounterMethod,
+        rules: EncounterRules,
+        rng: &mut Rng,
+    ) -> Option<(ContentId, u8)> {
+        let table = maps.map(&self.map)?.table(method)?;
+        if !self.faces_water(maps) || !rng.percent(u32::from(table.rate)) {
+            return None;
+        }
+        // Repels do not keep hooked creatures away.
+        table.roll(
+            EncounterRules {
+                repel_level: None,
+                ..rules
+            },
+            rng,
+        )
     }
 
     /// Whether `p` is free to stand on (walkable, no NPC, not the player).
@@ -133,8 +186,8 @@ impl WorldState {
         self.npcs(maps, flags).any(|n| self.npc_place(n).0 == p)
     }
 
-    /// Tries to walk one tile. Encounter and trainer checks use `rng`, so
-    /// the same inputs always give the same outcome.
+    /// Tries to walk one tile with default encounter rules (daytime, no
+    /// repel).
     pub fn step(
         &mut self,
         maps: &dyn MapSource,
@@ -142,15 +195,34 @@ impl WorldState {
         flags: &dyn Fn(&str) -> bool,
         rng: &mut Rng,
     ) -> StepOutcome {
+        self.step_with(maps, dir, flags, rng, EncounterRules::default())
+    }
+
+    /// Tries to walk one tile. Encounter and trainer checks use `rng`, so
+    /// the same inputs always give the same outcome. While surfing only
+    /// water can be entered, and leaving the water onto land ends surfing.
+    pub fn step_with(
+        &mut self,
+        maps: &dyn MapSource,
+        dir: Direction,
+        flags: &dyn Fn(&str) -> bool,
+        rng: &mut Rng,
+        rules: EncounterRules,
+    ) -> StepOutcome {
         self.facing = dir;
         let Some(map) = maps.map(&self.map) else {
             return StepOutcome::Blocked;
         };
         let target = self.pos.step(dir);
-        if !map.tile(target).walkable() || self.occupied(maps, flags, target) {
+        let tile = map.tile(target);
+        let passable = tile.walkable() || (self.surfing && tile.surfable());
+        if !passable || self.occupied(maps, flags, target) {
             return StepOutcome::Blocked;
         }
         self.pos = target;
+        if self.surfing && !tile.surfable() {
+            self.surfing = false;
+        }
         if let Some(w) = map.warp_at(target) {
             self.enter(w.map.clone(), w.to);
             if let Some(f) = w.facing {
@@ -161,26 +233,12 @@ impl WorldState {
         if let Some((npc, trainer)) = self.spotted_by(maps, flags) {
             return StepOutcome::Spotted { npc, trainer };
         }
-        if map.tile(target) == Tile::Grass
-            && let Some(table) = &map.encounters
+        if let Some(method) = EncounterMethod::for_step(tile, self.surfing)
+            && let Some(table) = map.table(method)
             && rng.percent(u32::from(table.rate))
+            && let Some((species, level)) = table.roll(rules, rng)
         {
-            let total: u32 = table.slots.iter().map(|s| u32::from(s.weight)).sum();
-            if total > 0 {
-                let mut roll = rng.below(total);
-                for slot in &table.slots {
-                    let w = u32::from(slot.weight);
-                    if roll < w {
-                        let (lo, hi) = (slot.min_level, slot.max_level.max(slot.min_level));
-                        let level = rng.range_inclusive(u32::from(lo), u32::from(hi)) as u8;
-                        return StepOutcome::WildEncounter {
-                            species: slot.species.clone(),
-                            level,
-                        };
-                    }
-                    roll -= w;
-                }
-            }
+            return StepOutcome::WildEncounter { species, level };
         }
         StepOutcome::Moved
     }

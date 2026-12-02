@@ -26,8 +26,10 @@ pub use evolution::{
 };
 pub use field::Weather;
 pub use id::{ContentId, ContentIdError};
-pub use item::{HeldEffect, ItemCategory, ItemDef, UseEffect};
-pub use moves::{MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance};
+pub use item::{HeldEffect, ItemCategory, ItemDef, Rod, UseEffect};
+pub use moves::{
+    FieldMove, MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance,
+};
 pub use species::{EggGroup, GrowthRate, SpeciesDef};
 pub use stats::{BattleStat, Nature, Stat, StatBlock};
 pub use types::Type;

@@ -734,3 +734,72 @@ fn script_choices_and_variables_are_remembered() {
     let resumed = self::app(&save_path_of(&app), true);
     assert_eq!(session(&resumed).vars["gardener_berries"], 3);
 }
+
+#[test]
+fn repels_surfing_and_fishing_work_in_the_field() {
+    use monforge_domain::{ContentId, MoveSlot};
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("surf");
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        // Next to the route's pond, facing the water.
+        let w = s.world.as_mut().unwrap();
+        w.enter(id("demo:route1"), Point::new(4, 10));
+        w.facing = Left;
+        s.bag.insert(id("demo:repel"), 1);
+        s.bag.insert(id("demo:old_rod"), 1);
+        s.party[0].moves.push(MoveSlot {
+            id: id("demo:splash_jet"),
+            pp: 25,
+            max_pp: 25,
+        });
+    }
+    // Repel from the bag needs no target and counts down per step.
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(&mut app, |e| {
+        *e == Entry::Item(ContentId::new("demo:repel").unwrap())
+    });
+    assert_eq!(session(&app).repel_steps, 100);
+    assert!(!session(&app).bag.contains_key(&id("demo:repel")));
+
+    // Talking to the water with a surfer starts surfing.
+    send(&mut app, Command::Interact);
+    let s = session(&app);
+    let w = s.world.as_ref().unwrap();
+    assert!(w.surfing);
+    assert_eq!(w.pos, Point::new(3, 10));
+    // The repel (lead level 5) still lets level 5-6 surfers through, so
+    // raise the lead's level to keep the walk free of encounters.
+    app.world_mut().resource_mut::<Session>().party[0].level = 50;
+    walk(&mut app, Left, 1);
+    let s = session(&app);
+    assert_eq!(s.repel_steps, 99);
+    assert_eq!(s.world.as_ref().unwrap().pos, Point::new(2, 10));
+    // Back on land surfing ends.
+    walk(&mut app, Right, 2);
+    let w = session(&app).world.clone().unwrap();
+    assert_eq!((w.pos, w.surfing), (Point::new(4, 10), false));
+
+    // Fishing either hooks a creature or nothing bites; rods stay.
+    app.world_mut()
+        .resource_mut::<Session>()
+        .world
+        .as_mut()
+        .unwrap()
+        .facing = Left;
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(&mut app, |e| {
+        *e == Entry::Item(ContentId::new("demo:old_rod").unwrap())
+    });
+    let s = session(&app);
+    assert!(
+        s.bag.contains_key(&id("demo:old_rod")),
+        "rods are not used up"
+    );
+    let last = s.log.last().cloned().unwrap_or_default();
+    assert!(
+        s.screen == Screen::Battle || last.contains("beißt"),
+        "{last}"
+    );
+}

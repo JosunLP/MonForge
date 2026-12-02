@@ -217,6 +217,8 @@ pub struct Session {
     pub money: u32,
     /// In-game clock (time of day).
     pub clock: GameClock,
+    /// Steps left on an active repel.
+    pub repel_steps: u16,
     /// Script variables.
     pub vars: BTreeMap<String, i64>,
     /// Creatures at the daycare.
@@ -273,6 +275,7 @@ impl Session {
             bag: BTreeMap::new(),
             money: 3000,
             clock: GameClock::default(),
+            repel_steps: 0,
             daycare: Daycare::default(),
             vars: BTreeMap::new(),
             eggs: Vec::new(),
@@ -1061,6 +1064,8 @@ impl Session {
                 position: self.world.as_ref().map_or((0, 0), |w| (w.pos.x, w.pos.y)),
                 facing: self.world.as_ref().map(|w| w.facing).unwrap_or_default(),
                 clock: self.clock,
+                surfing: self.world.as_ref().is_some_and(|w| w.surfing),
+                repel_steps: self.repel_steps,
             },
             party: self.party.clone(),
             boxes: self.storage.boxes.clone(),
@@ -1122,7 +1127,9 @@ impl Session {
             pos: Point::new(save.player.position.0, save.player.position.1),
             facing: save.player.facing,
             moved: Default::default(),
+            surfing: save.player.surfing,
         });
+        self.repel_steps = save.player.repel_steps;
         self.world_version += 1;
         let running = self.battle.is_some();
         self.title_menu(data, running);
@@ -1194,7 +1201,7 @@ fn item_action(
 ) -> Option<Action> {
     let party = match effect? {
         UseEffect::Ball { .. } | UseEffect::StatBoost { .. } => None,
-        UseEffect::Evolve => return None,
+        UseEffect::Evolve | UseEffect::Fish { .. } | UseEffect::Repel { .. } => return None,
         UseEffect::Revive { .. } => battle
             .side(0)
             .party

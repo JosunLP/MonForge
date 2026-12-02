@@ -1,5 +1,6 @@
 use crate::script::Step;
-use monforge_domain::ContentId;
+use monforge_domain::{ContentId, Rod, TimeOfDay};
+use monforge_rules::Rng;
 use serde::{Deserialize, Serialize};
 
 /// Grid direction; `Down` is towards larger `y`.
@@ -80,6 +81,11 @@ impl Tile {
             '=' => Tile::Counter,
             _ => return None,
         })
+    }
+
+    /// Water can be crossed while surfing.
+    pub const fn surfable(self) -> bool {
+        matches!(self, Tile::Water)
     }
 
     pub const fn walkable(self) -> bool {
@@ -169,15 +175,110 @@ pub struct EncounterSlot {
     pub min_level: u8,
     pub max_level: u8,
     pub weight: u16,
+    /// Times of day the slot is active (Gen 2+); empty means always.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub time: Vec<TimeOfDay>,
 }
 
-/// Wild encounters in tall grass (concept §8.7).
+impl EncounterSlot {
+    pub fn active_at(&self, time: TimeOfDay) -> bool {
+        self.time.is_empty() || self.time.contains(&time)
+    }
+}
+
+/// How a wild encounter is started (concept §8.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EncounterMethod {
+    /// Every step in tall grass.
+    #[default]
+    Grass,
+    /// Every step on floor or path tiles (caves, dungeons).
+    Cave,
+    /// Every step on water while surfing.
+    Surf,
+    OldRod,
+    GoodRod,
+    SuperRod,
+}
+
+impl EncounterMethod {
+    pub const fn for_rod(rod: Rod) -> Self {
+        match rod {
+            Rod::Old => Self::OldRod,
+            Rod::Good => Self::GoodRod,
+            Rod::Super => Self::SuperRod,
+        }
+    }
+
+    pub const fn is_fishing(self) -> bool {
+        matches!(self, Self::OldRod | Self::GoodRod | Self::SuperRod)
+    }
+
+    /// The method that applies to a step onto `tile`.
+    pub const fn for_step(tile: Tile, surfing: bool) -> Option<Self> {
+        match tile {
+            Tile::Grass => Some(Self::Grass),
+            Tile::Water if surfing => Some(Self::Surf),
+            Tile::Floor | Tile::Path => Some(Self::Cave),
+            _ => None,
+        }
+    }
+}
+
+/// Wild encounters of one method (concept §8.7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EncounterTable {
-    /// Chance per step on a grass tile, in percent.
+    #[serde(default)]
+    pub method: EncounterMethod,
+    /// Chance per step in percent; for fishing the chance of a bite.
     pub rate: u8,
     pub slots: Vec<EncounterSlot>,
+}
+
+/// Inputs to an encounter check besides the map (concept §8.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EncounterRules {
+    pub time: TimeOfDay,
+    /// Active repel: wild creatures below this level do not appear.
+    pub repel_level: Option<u8>,
+}
+
+impl Default for EncounterRules {
+    fn default() -> Self {
+        Self {
+            time: TimeOfDay::Day,
+            repel_level: None,
+        }
+    }
+}
+
+impl EncounterTable {
+    /// Picks a slot active at `rules.time` and a level. Does not roll the
+    /// rate. A repelled result is `None` (the roll still happens, so the
+    /// random stream does not depend on the repel).
+    pub fn roll(&self, rules: EncounterRules, rng: &mut Rng) -> Option<(ContentId, u8)> {
+        let active = || self.slots.iter().filter(|s| s.active_at(rules.time));
+        let total: u32 = active().map(|s| u32::from(s.weight)).sum();
+        if total == 0 {
+            return None;
+        }
+        let mut roll = rng.below(total);
+        for slot in active() {
+            let w = u32::from(slot.weight);
+            if roll < w {
+                let (lo, hi) = (slot.min_level, slot.max_level.max(slot.min_level));
+                let level = rng.range_inclusive(u32::from(lo), u32::from(hi)) as u8;
+                if rules.repel_level.is_some_and(|min| level < min) {
+                    return None;
+                }
+                return Some((slot.species.clone(), level));
+            }
+            roll -= w;
+        }
+        None
+    }
 }
 
 /// A map definition (content).
@@ -192,8 +293,12 @@ pub struct MapDef {
     pub warps: Vec<Warp>,
     #[serde(default)]
     pub npcs: Vec<NpcDef>,
+    /// Grass table (or any method via `method`).
     #[serde(default)]
     pub encounters: Option<EncounterTable>,
+    /// Further tables: cave, surf and fishing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub encounter_tables: Vec<EncounterTable>,
     /// Outdoor maps use daylight colours and allow escaping items.
     #[serde(default)]
     pub outdoor: bool,
@@ -222,6 +327,16 @@ impl MapDef {
 
     pub fn warp_at(&self, p: Point) -> Option<&Warp> {
         self.warps.iter().find(|w| w.at == p)
+    }
+
+    /// All encounter tables of the map.
+    pub fn tables(&self) -> impl Iterator<Item = &EncounterTable> {
+        self.encounters.iter().chain(&self.encounter_tables)
+    }
+
+    /// The first table for a method.
+    pub fn table(&self, method: EncounterMethod) -> Option<&EncounterTable> {
+        self.tables().find(|t| t.method == method)
     }
 
     pub fn npc(&self, id: &str) -> Option<&NpcDef> {

@@ -42,6 +42,20 @@ pub enum UseEffect {
     },
     /// Triggers a `use_item` evolution of the target (outside battle only).
     Evolve,
+    /// Fishing rod: tries the map's encounter table for this rod when the
+    /// player faces water (outside battle only, concept §8.7).
+    Fish { rod: Rod },
+    /// Keeps weaker wild creatures away for `steps` steps (concept §8.7).
+    Repel { steps: u16 },
+}
+
+/// Fishing rod quality; each has its own encounter table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rod {
+    Old,
+    Good,
+    Super,
 }
 
 /// Trigger thresholds for consumable held items.

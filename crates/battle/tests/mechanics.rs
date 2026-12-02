@@ -53,6 +53,7 @@ fn mv(name: &str, ty: Type, cat: MoveCategory, power: u16, target: MoveTarget) -
         target,
         makes_contact: false,
         effects: Vec::new(),
+        field: None,
     }
 }
 

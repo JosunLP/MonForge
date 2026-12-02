@@ -41,6 +41,12 @@ pub struct PlayerState {
     /// In-game clock.
     #[serde(default)]
     pub clock: GameClock,
+    /// The player travels on water.
+    #[serde(default)]
+    pub surfing: bool,
+    /// Steps left on an active repel (concept §8.7).
+    #[serde(default)]
+    pub repel_steps: u16,
 }
 
 /// The complete persisted game state (concept §13.1).
@@ -280,6 +286,8 @@ mod tests {
                 position: (4, 7),
                 facing: Direction::Down,
                 clock: GameClock::default(),
+                surfing: false,
+                repel_steps: 0,
             },
             party: vec![],
             boxes: vec![vec![]; 2],
