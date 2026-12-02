@@ -35,6 +35,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        # The Rust build phase needs ~/.cargo and the workspace target dir.
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
         "RUST_TARGET[sdk=iphoneos*]": aarch64-apple-ios
         "RUST_TARGET[sdk=iphonesimulator*]": aarch64-apple-ios-sim
         # The full path picks the static library, not the dylib next to it.
