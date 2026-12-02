@@ -30,9 +30,29 @@ pub struct GameData {
     pub pack: ContentPack,
     /// Overworld start, if the project has a world.
     pub start: Option<WorldSection>,
+    /// Languages offered by the project (empty: not localised).
+    pub languages: Vec<String>,
 }
 
 impl GameData {
+    /// The active content language.
+    pub fn language(&self) -> Option<&str> {
+        self.pack.language.as_deref()
+    }
+
+    /// Switches to the next language of the project.
+    pub fn next_language(&mut self) {
+        if self.languages.is_empty() {
+            return;
+        }
+        let i = self
+            .language()
+            .and_then(|l| self.languages.iter().position(|x| x == l))
+            .map_or(0, |i| (i + 1) % self.languages.len());
+        let next = self.languages[i].clone();
+        self.pack.set_language(&next);
+    }
+
     /// The example project compiled into the binary.
     pub fn embedded() -> Result<Self, String> {
         let cfg = ProjectConfig::parse(MANIFEST).map_err(|e| e.to_string())?;
@@ -85,6 +105,11 @@ impl GameData {
             profile,
             pack,
             start: cfg.world.clone(),
+            languages: cfg
+                .localization
+                .as_ref()
+                .map(|l| l.languages.clone())
+                .unwrap_or_default(),
         })
     }
 }

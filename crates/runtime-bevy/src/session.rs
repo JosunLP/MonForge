@@ -95,6 +95,8 @@ pub enum Entry {
     SellMenu,
     /// Shop: sells one of the item.
     Sell(ContentId),
+    /// Title: switches to the next content language.
+    Language,
 }
 
 /// Overworld menus.
@@ -215,6 +217,10 @@ pub struct Session {
     pub(crate) save_on_idle: bool,
     /// The last battle was lost (black-out handling).
     pub(crate) lost: bool,
+    /// Display name of the content language, if there is a choice.
+    pub language: Option<String>,
+    /// The player asked for the next language.
+    pub(crate) language_requested: bool,
 }
 
 impl Session {
@@ -247,6 +253,8 @@ impl Session {
             rng: Rng::from_seed(seed),
             save_on_idle: false,
             lost: false,
+            language: None,
+            language_requested: false,
         };
         s.title_menu(false);
         s
@@ -301,6 +309,13 @@ impl Session {
             Entry::Rest,
             self.world.is_none(),
         ));
+        if let Some(language) = &self.language {
+            menu.push(MenuEntry {
+                label: format!("Sprache / Language: {language}"),
+                entry: Entry::Language,
+                enabled: true,
+            });
+        }
         let prompt = format!(
             "Siege: {}   Gefangen: {}   Team: {}",
             self.wins,
@@ -856,6 +871,7 @@ impl Session {
                     (Screen::Battle, e) => self.choose_in_battle(data, e),
                     (Screen::Result, Entry::Continue) => self.after_result(data),
                     (Screen::Title, Entry::NewAdventure) => self.new_adventure(data),
+                    (Screen::Title, Entry::Language) => self.language_requested = true,
                     (Screen::Title, Entry::ContinueAdventure) => self.enter_overworld(data),
                     (Screen::Overworld, e) => self.choose_in_overworld(data, e, save),
                     _ => {}
@@ -1144,7 +1160,7 @@ fn synced_bag(
 pub(crate) fn handle_commands(
     mut commands: MessageReader<Command>,
     mut session: ResMut<Session>,
-    data: Res<GameData>,
+    mut data: ResMut<GameData>,
     path: Res<SavePath>,
     mut playback: ResMut<Playback>,
 ) {
@@ -1153,6 +1169,18 @@ pub(crate) fn handle_commands(
             playback.elapsed_ms = playback.interval_ms;
         }
         session.handle(&data, cmd, &path);
+        if std::mem::take(&mut session.language_requested) {
+            data.next_language();
+        }
+    }
+    // Keep the language entry of the title menu up to date.
+    let label = data.language().map(|l| text::language_name(l).to_string());
+    if session.language != label && data.languages.len() > 1 {
+        session.language = label;
+        if session.screen == Screen::Title {
+            let resume = session.menu.iter().any(|e| e.entry == Entry::Resume);
+            session.title_menu(resume);
+        }
     }
 }
 

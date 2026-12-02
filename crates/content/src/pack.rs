@@ -88,6 +88,10 @@ pub fn strings_language(name: &str) -> Option<&str> {
     valid.then_some(lang)
 }
 
+/// Dialog texts starting with this prefix are localisation keys; other
+/// texts are shown as written.
+pub const TEXT_KEY_PREFIX: &str = "text.";
+
 /// File names of a content directory, in load order.
 pub const CONTENT_FILES: [&str; 6] = [
     "moves.json",
@@ -210,14 +214,28 @@ impl ContentPack {
         self.language = Some(language.to_string());
     }
 
-    /// Every localisation key the content refers to.
-    pub fn text_keys(&self) -> Vec<&str> {
-        let mut keys: Vec<&str> = Vec::new();
-        keys.extend(self.species.values().map(|s| s.name.as_str()));
-        keys.extend(self.moves.values().map(|m| m.name.as_str()));
-        keys.extend(self.abilities.values().map(|a| a.name.as_str()));
-        keys.extend(self.items.values().map(|i| i.name.as_str()));
-        keys.extend(self.maps.values().map(|m| m.name.as_str()));
+    /// Every localisation key the content refers to: names, and dialog
+    /// texts that are keys (they start with [`TEXT_KEY_PREFIX`]).
+    pub fn text_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = Vec::new();
+        keys.extend(self.species.values().map(|s| s.name.clone()));
+        keys.extend(self.moves.values().map(|m| m.name.clone()));
+        keys.extend(self.abilities.values().map(|a| a.name.clone()));
+        keys.extend(self.items.values().map(|i| i.name.clone()));
+        for map in self.maps.values() {
+            keys.push(map.name.clone());
+            for npc in &map.npcs {
+                for script in [&npc.script, &npc.after_defeat] {
+                    monforge_world::script::walk(script, &mut |step| {
+                        if let monforge_world::Step::Say { text } = step
+                            && text.starts_with(TEXT_KEY_PREFIX)
+                        {
+                            keys.push(text.clone());
+                        }
+                    });
+                }
+            }
+        }
         keys.sort_unstable();
         keys.dedup();
         keys
@@ -237,7 +255,7 @@ impl ContentPack {
                 continue;
             };
             for key in self.text_keys() {
-                if !table.contains_key(key) {
+                if !table.contains_key(&key) {
                     out.push(Diagnostic {
                         location: file.clone(),
                         message: format!("missing translation for `{key}`"),

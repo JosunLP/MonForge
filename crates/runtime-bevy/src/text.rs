@@ -32,6 +32,28 @@ pub fn tr(dex: &dyn Dex, key: &str) -> String {
         .map_or_else(|| display_name(key), str::to_string)
 }
 
+/// A dialog line: localisation keys (`text.…`) are translated, plain
+/// texts are shown as written.
+pub fn dialog(dex: &dyn Dex, line: &str) -> String {
+    if line.starts_with(monforge_content::TEXT_KEY_PREFIX) {
+        dex.text(line).unwrap_or(line).to_string()
+    } else {
+        line.to_string()
+    }
+}
+
+/// Display name of a language code.
+pub fn language_name(code: &str) -> &str {
+    match code {
+        "de" => "Deutsch",
+        "en" => "English",
+        "fr" => "Français",
+        "es" => "Español",
+        "it" => "Italiano",
+        other => other,
+    }
+}
+
 pub fn species_name(dex: &dyn Dex, id: &ContentId) -> String {
     dex.species(id)
         .map_or_else(|| id.name().to_string(), |s| tr(dex, &s.name))

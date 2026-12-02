@@ -163,6 +163,13 @@ fn missing_translations_are_reported() {
                 { "id": "x:b", "name": "item.b", "category": "other" }]"#,
         ),
         ("strings.de.json", r#"{ "item.a": "A" }"#),
+        (
+            "maps.json",
+            r#"[{ "id": "x:m", "name": "item.a", "tiles": ["."],
+                  "npcs": [{ "id": "n", "at": { "x": 0, "y": 0 },
+                    "script": [{ "op": "say", "text": "text.m.n.1" },
+                               { "op": "say", "text": "Plain text needs no key." }] }] }]"#,
+        ),
     ])
     .unwrap();
     let msgs: Vec<_> = pack
@@ -174,6 +181,7 @@ fn missing_translations_are_reported() {
         msgs,
         vec![
             "strings.de.json: missing translation for `item.b`".to_string(),
+            "strings.de.json: missing translation for `text.m.n.1`".to_string(),
             "strings.fr.json: no strings file for language `fr`".to_string(),
         ]
     );

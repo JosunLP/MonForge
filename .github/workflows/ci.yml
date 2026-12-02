@@ -69,8 +69,9 @@ jobs:
           ./target/debug/monforge-play --fresh --save "$RUNNER_TEMP/smoke.sav" &
           sleep 25
           import -window root title.png
-          # "Neues Abenteuer", then two steps down with the touch pad.
-          xdotool mousemove 320 610 mousedown 1 sleep 0.6 mouseup 1
+          # "Neues Abenteuer" (first of three menu rows), then two steps
+          # down with the touch pad.
+          xdotool mousemove 320 545 mousedown 1 sleep 0.6 mouseup 1
           sleep 8
           import -window root home.png
           for i in 1 2; do
@@ -132,6 +133,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: apps/mobile/android/emulator-smoke.sh target/android-apk/monforge.apk

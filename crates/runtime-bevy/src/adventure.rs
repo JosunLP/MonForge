@@ -407,8 +407,8 @@ impl Session {
             };
             self.script = Some(runner);
             match op {
-                Op::Say(text) => {
-                    self.dialog = Some(text);
+                Op::Say(line) => {
+                    self.dialog = Some(text::dialog(&data.pack, &line));
                     break;
                 }
                 Op::GiveItem(item, n) => {

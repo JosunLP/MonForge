@@ -10,22 +10,37 @@ PKG=org.monforge.starteradventure
 OUT="${OUT:-android-smoke}"
 mkdir -p "$OUT"
 
+# On failure, put the relevant part of logcat into the job log: artifacts
+# are not always reachable.
+report() {
+    adb logcat -d > "$OUT/logcat.txt" || true
+    echo "---- logcat (filtered) ----"
+    grep -iE "monforge|bevy|wgpu|vulkan|egl|panick|rust|AndroidRuntime|DEBUG  |libc|NativeActivity" \
+        "$OUT/logcat.txt" | tail -n 150 || true
+    for f in "$OUT"/*.png; do
+        [ -f "$f" ] && echo "$f: $(wc -c < "$f") bytes"
+    done
+}
+trap report EXIT
+
 adb wait-for-device
 adb install -r "$APK"
 adb logcat -c
 adb shell am start -W -n "$PKG/android.app.NativeActivity"
 sleep 40
+adb shell pidof "$PKG" || { echo "the app is not running" >&2; exit 1; }
 adb exec-out screencap -p > "$OUT/1-title.png"
 
-# Tap "Neues Abenteuer": first menu button, left column, top row. The UI
-# scales with min(height/640, width/1000); touch buttons are 64 px high.
+# Tap "Neues Abenteuer": first menu button, left column, top of three
+# rows. The UI scales with min(height/640, width/1000); touch buttons are
+# 64 px high with 10 px gaps above 16 px padding.
 size=$(adb shell wm size | awk -F': ' '/Physical/ {print $2}' | tr -d '\r')
 a=${size%x*}; b=${size#*x}
 W=$(( a > b ? a : b )); H=$(( a > b ? b : a ))
 read -r x y < <(awk -v W="$W" -v H="$H" 'BEGIN {
     s = H / 640; if (W / 1000 < s) s = W / 1000; if (s < 0.6) s = 0.6; if (s > 2.5) s = 2.5;
     col = (W / s - 32 - 10) / 2;
-    printf "%d %d\n", (16 + col / 2) * s, H - (16 + 64 + 10 + 32) * s }')
+    printf "%d %d\n", (16 + col / 2) * s, H - (16 + 3 * 64 + 2 * 10 - 32) * s }')
 adb shell input tap "$x" "$y"
 sleep 15
 adb exec-out screencap -p > "$OUT/2-adventure.png"
@@ -41,6 +56,7 @@ adb exec-out screencap -p > "$OUT/3-resumed.png"
 adb shell pidof "$PKG"
 
 adb logcat -d > "$OUT/logcat.txt"
+trap - EXIT
 if grep -E "panicked at|FATAL EXCEPTION|Fatal signal" "$OUT/logcat.txt"; then
     echo "the app crashed" >&2
     exit 1

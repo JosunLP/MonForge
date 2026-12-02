@@ -34,7 +34,7 @@ Holquest, Fang, Entwicklung und Speichern/Fortsetzen.
 Inhalte sind lokalisierbar (`strings.de.json`, `strings.en.json`); fehlende
 Übersetzungen meldet `monforge validate`.
 
-Noch **nicht** vorhanden: Zucht, Läden, Sprite- und 3D-Rendering, MonForge Studio, Server/Multiplayer sowie APK-/Xcode-Paketierung
+Noch **nicht** vorhanden: Zucht, Sprite- und 3D-Rendering, MonForge Studio, Server/Multiplayer sowie APK-/Xcode-Paketierung
 und Gerätetests für Android und iOS. Siehe Entwicklungsplan in Konzept §19 und
 das Feature-Register.
 

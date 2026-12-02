@@ -9,7 +9,7 @@ mod pack;
 mod project;
 mod world_check;
 
-pub use pack::{CONTENT_FILES, ContentPack, PackError, strings_language};
+pub use pack::{CONTENT_FILES, ContentPack, PackError, TEXT_KEY_PREFIX, strings_language};
 pub use project::{
     Feature, LocalizationSection, Platform, ProjectConfig, ProjectError, WorldSection,
 };

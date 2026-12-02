@@ -407,3 +407,39 @@ fn the_market_stall_buys_and_sells() {
     send(&mut app, Command::Interact);
     assert!(session(&app).can_walk());
 }
+
+#[test]
+fn language_can_be_switched_on_the_title_screen() {
+    let save = save_file("language");
+    let mut app = app(&save, false);
+    let entry = session(&app)
+        .menu
+        .iter()
+        .find(|e| e.entry == Entry::Language)
+        .cloned()
+        .expect("language entry");
+    assert!(entry.label.ends_with("Deutsch"), "{}", entry.label);
+    choose(&mut app, |e| *e == Entry::Language);
+    let entry = session(&app)
+        .menu
+        .iter()
+        .find(|e| e.entry == Entry::Language)
+        .cloned()
+        .unwrap();
+    assert!(entry.label.ends_with("English"), "{}", entry.label);
+
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    walk(&mut app, Down, 2);
+    walk(&mut app, Right, 5);
+    walk(&mut app, Up, 3);
+    send(&mut app, Command::Interact);
+    let lines = settle(&mut app);
+    assert!(lines[0].contains("too dangerous"), "{lines:?}");
+    walk(&mut app, Down, 3);
+    walk(&mut app, Right, 5);
+    walk(&mut app, Up, 4);
+    send(&mut app, Command::Interact);
+    let lines = settle(&mut app);
+    assert!(lines.iter().any(|l| l.contains("Emberkit")), "{lines:?}");
+    assert_eq!(session(&app).map_name(app.world().resource()), "Lab");
+}

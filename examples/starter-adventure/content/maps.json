@@ -70,11 +70,11 @@
     "script": [
      {
       "op": "say",
-      "text": "Ohne eigenes Wesen ist Route 1 zu gefährlich."
+      "text": "text.hearthvale.warden.1"
      },
      {
       "op": "say",
-      "text": "Professorin Linde im Labor rechts kann dir helfen."
+      "text": "text.hearthvale.warden.2"
      }
     ]
    },
@@ -89,7 +89,7 @@
     "script": [
      {
       "op": "say",
-      "text": "Im hohen Gras auf Route 1 verstecken sich wilde Wesen."
+      "text": "text.hearthvale.gardener.1"
      },
      {
       "op": "if_flag",
@@ -97,7 +97,7 @@
       "then": [
        {
         "op": "say",
-        "text": "Mit Fangkugeln kannst du sie in dein Team holen!"
+        "text": "text.hearthvale.gardener.2"
        }
       ]
      }
@@ -114,7 +114,7 @@
     "script": [
      {
       "op": "say",
-      "text": "Willkommen an Hannes' Marktstand!"
+      "text": "text.hearthvale.merchant.1"
      },
      {
       "op": "shop",
@@ -128,7 +128,7 @@
      },
      {
       "op": "say",
-      "text": "Komm bald wieder!"
+      "text": "text.hearthvale.merchant.2"
      }
     ]
    }
@@ -175,20 +175,20 @@
       "then": [
        {
         "op": "say",
-        "text": "Ruh dich kurz aus."
+        "text": "text.home.mother.1"
        },
        {
         "op": "heal"
        },
        {
         "op": "say",
-        "text": "Dein Team ist wieder fit!"
+        "text": "text.home.mother.2"
        }
       ],
       "else": [
        {
         "op": "say",
-        "text": "Professorin Linde wartet im Labor auf dich."
+        "text": "text.home.mother.3"
        }
       ]
      }
@@ -239,7 +239,7 @@
       "then": [
        {
         "op": "say",
-        "text": "Danke nochmal für das Mondmoos! Viel Erfolg auf deiner Reise."
+        "text": "text.lab.professor.1"
        }
       ],
       "else": [
@@ -253,7 +253,7 @@
           "then": [
            {
             "op": "say",
-            "text": "Das ist ja Mondmoos! Wunderbar."
+            "text": "text.lab.professor.2"
            },
            {
             "op": "take_item",
@@ -261,7 +261,7 @@
            },
            {
             "op": "say",
-            "text": "Als Dank bekommst du das hier."
+            "text": "text.lab.professor.3"
            },
            {
             "op": "give_item",
@@ -280,7 +280,7 @@
           "else": [
            {
             "op": "say",
-            "text": "Das Mondmoos wächst ganz im Norden von Route 1."
+            "text": "text.lab.professor.4"
            }
           ]
          }
@@ -288,11 +288,11 @@
         "else": [
          {
           "op": "say",
-          "text": "Da bist du ja! Ich bin Professorin Linde."
+          "text": "text.lab.professor.5"
          },
          {
           "op": "say",
-          "text": "Nimm dieses Glutkitz. Es wird dich begleiten."
+          "text": "text.lab.professor.6"
          },
          {
           "op": "give_creature",
@@ -315,7 +315,7 @@
          },
          {
           "op": "say",
-          "text": "Eine Bitte: Bring mir Mondmoos vom Ende der Route 1."
+          "text": "text.lab.professor.7"
          }
         ]
        }
@@ -334,14 +334,14 @@
     "script": [
      {
       "op": "say",
-      "text": "Soll ich dein Team untersuchen?"
+      "text": "text.lab.assistant.1"
      },
      {
       "op": "heal"
      },
      {
       "op": "say",
-      "text": "Alles wieder in bester Ordnung."
+      "text": "text.lab.assistant.2"
      }
     ]
    }
@@ -439,7 +439,7 @@
     "script": [
      {
       "op": "say",
-      "text": "Halt! Erst ein Kampf, dann darfst du weiter."
+      "text": "text.route1.hiker.1"
      },
      {
       "op": "battle",
@@ -449,7 +449,7 @@
     "after_defeat": [
      {
       "op": "say",
-      "text": "Gut gekämpft. Im Norden ist es noch wilder."
+      "text": "text.route1.hiker.2"
      }
     ]
    },
@@ -466,7 +466,7 @@
     "script": [
      {
       "op": "say",
-      "text": "Wir kämpfen nur zu zweit!"
+      "text": "text.route1.twins.1"
      },
      {
       "op": "battle",
@@ -476,7 +476,7 @@
     "after_defeat": [
      {
       "op": "say",
-      "text": "Zu zweit waren wir trotzdem zu langsam."
+      "text": "text.route1.twins.2"
      }
     ]
    },
@@ -491,7 +491,7 @@
     "script": [
      {
       "op": "say",
-      "text": "Du findest Mondmoos!"
+      "text": "text.route1.moss.1"
      },
      {
       "op": "give_item",
