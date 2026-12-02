@@ -51,6 +51,9 @@ pub struct SaveGame {
     pub player: PlayerState,
     pub party: Vec<Creature>,
     pub boxes: Vec<Vec<Creature>>,
+    /// The selected storage box.
+    #[serde(default)]
+    pub current_box: usize,
     pub inventory: BTreeMap<ContentId, u16>,
     pub flags: BTreeSet<String>,
     pub variables: BTreeMap<String, i64>,
@@ -280,6 +283,7 @@ mod tests {
             },
             party: vec![],
             boxes: vec![vec![]; 2],
+            current_box: 0,
             inventory: BTreeMap::from([(ContentId::new("demo:potion").unwrap(), 3)]),
             flags: BTreeSet::from(["starter_received".to_string()]),
             variables: BTreeMap::new(),

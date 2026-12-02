@@ -46,7 +46,7 @@ impl Session {
             Point::new(start.start[0], start.start[1]),
         ));
         self.party.clear();
-        self.boxed.clear();
+        self.storage = monforge_inventory::Storage::new(&data.profile);
         self.bag.clear();
         self.flags.clear();
         self.vars.clear();
@@ -136,7 +136,11 @@ impl Session {
                     ));
                 }
                 menu.push(entry(
-                    text::tf(&data.pack, "ui.world.box", &[("count", &self.boxed.len())]),
+                    text::tf(
+                        &data.pack,
+                        "ui.world.box",
+                        &[("count", &self.storage.len())],
+                    ),
                     Entry::Storage,
                     true,
                 ));
@@ -160,13 +164,33 @@ impl Session {
                         format!("{name} {}/{}", m.pp, m.max_pp)
                     })
                     .collect();
-                let prompt = format!("{} - {}", member(c), moves.join(", "));
+                let held = c.held_item.as_ref().map_or_else(
+                    || text::t(&data.pack, "ui.hold.nothing"),
+                    |h| item_name(data, h),
+                );
+                let prompt = format!(
+                    "{} - {}  ({})",
+                    member(c),
+                    moves.join(", "),
+                    text::tf(&data.pack, "ui.hold.holds", &[("item", &held)])
+                );
+                let can_hold = data.profile.has_held_items();
                 let menu = vec![
                     entry(text::t(&data.pack, "ui.world.lead"), Entry::Lead, i > 0),
                     entry(
                         text::t(&data.pack, "ui.world.deposit"),
                         Entry::Deposit,
                         self.party.len() > 1,
+                    ),
+                    entry(
+                        text::t(&data.pack, "ui.hold.give"),
+                        Entry::GiveMenu,
+                        can_hold,
+                    ),
+                    entry(
+                        text::t(&data.pack, "ui.hold.take"),
+                        Entry::TakeHeld,
+                        c.held_item.is_some(),
                     ),
                     back(),
                 ];
@@ -176,18 +200,68 @@ impl Session {
             FieldMenu::Storage => {
                 let full = self.party_full();
                 let mut menu: Vec<MenuEntry> = self
-                    .boxed
+                    .storage
+                    .current_box()
                     .iter()
                     .enumerate()
                     .map(|(i, c)| entry(member(c), Entry::Withdraw(i as u16), !full))
                     .collect();
+                let many = self.storage.boxes.len() > 1;
+                menu.push(entry(
+                    text::t(&data.pack, "ui.box.next"),
+                    Entry::SwitchBox(true),
+                    many,
+                ));
+                menu.push(entry(
+                    text::t(&data.pack, "ui.box.prev"),
+                    Entry::SwitchBox(false),
+                    many,
+                ));
                 menu.push(back());
-                let prompt = if self.boxed.is_empty() {
+                let title = text::tf(
+                    &data.pack,
+                    "ui.box.title",
+                    &[
+                        ("number", &(self.storage.current + 1)),
+                        ("count", &self.storage.current_box().len()),
+                        ("size", &self.storage.box_size),
+                    ],
+                );
+                let hint = if self.storage.current_box().is_empty() {
                     text::t(&data.pack, "ui.world.box_empty")
                 } else {
                     text::t(&data.pack, "ui.world.withdraw_who")
                 };
-                self.set_menu(prompt, menu);
+                self.set_menu(format!("{title}  {hint}"), menu);
+                return;
+            }
+            FieldMenu::GiveItem(i) => {
+                let mut menu: Vec<MenuEntry> = self
+                    .bag
+                    .iter()
+                    .filter(|(id, _)| {
+                        data.pack
+                            .item(id)
+                            .is_some_and(|d| d.category != monforge_domain::ItemCategory::Key)
+                    })
+                    .map(|(id, n)| {
+                        entry(
+                            format!("{} x{n}", item_name(data, id)),
+                            Entry::Give(id.clone()),
+                            true,
+                        )
+                    })
+                    .collect();
+                menu.push(back());
+                let name = self
+                    .party
+                    .get(i)
+                    .map(|c| text::creature_name(&data.pack, c))
+                    .unwrap_or_default();
+                self.set_menu(
+                    text::tf(&data.pack, "ui.hold.give_what", &[("name", &name)]),
+                    menu,
+                );
                 return;
             }
             FieldMenu::Bag => {
@@ -427,6 +501,7 @@ impl Session {
     pub(crate) fn field_back(&mut self, data: &GameData) {
         self.field_menu = match std::mem::take(&mut self.field_menu) {
             FieldMenu::Member(_) | FieldMenu::Storage => FieldMenu::Team,
+            FieldMenu::GiveItem(i) => FieldMenu::Member(i),
             FieldMenu::ItemTarget(_) => FieldMenu::Bag,
             FieldMenu::Sell(items) => FieldMenu::Shop(items),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
@@ -605,8 +680,7 @@ impl Session {
                                 self.party.push(c);
                                 text::tf(&data.pack, "ui.world.joined", &[("name", &name)])
                             } else {
-                                self.boxed.push(c);
-                                text::tf(&data.pack, "ui.result.caught_box", &[("name", &name)])
+                                self.store(data, c, &name)
                             };
                             self.dialog = Some(text);
                             break;
@@ -825,7 +899,7 @@ impl Session {
             }
             Entry::Deposit => {
                 if let FieldMenu::Member(i) = self.field_menu {
-                    match monforge_inventory::deposit(&mut self.party, &mut self.boxed, i) {
+                    match monforge_inventory::deposit(&mut self.party, &mut self.storage, i) {
                         Ok(()) => {
                             self.log.push(text::t(&data.pack, "ui.world.deposited"));
                             self.save_on_idle = true;
@@ -836,8 +910,11 @@ impl Session {
                 }
             }
             Entry::Withdraw(i) => {
-                match monforge_inventory::withdraw(&mut self.party, &mut self.boxed, usize::from(i))
-                {
+                match monforge_inventory::withdraw(
+                    &mut self.party,
+                    &mut self.storage,
+                    usize::from(i),
+                ) {
                     Ok(()) => {
                         self.log.push(text::t(&data.pack, "ui.world.withdrawn"));
                         self.save_on_idle = true;
@@ -847,6 +924,58 @@ impl Session {
                 }
             }
             Entry::Item(id) => self.open(data, FieldMenu::ItemTarget(id)),
+            Entry::SwitchBox(next) => {
+                self.storage.cycle(if next { 1 } else { -1 });
+                self.overworld_menu(data);
+            }
+            Entry::GiveMenu => {
+                if let FieldMenu::Member(i) = self.field_menu {
+                    self.open(data, FieldMenu::GiveItem(i));
+                }
+            }
+            Entry::Give(item) => {
+                if let FieldMenu::GiveItem(i) = self.field_menu
+                    && let Some(c) = self.party.get_mut(i)
+                {
+                    let name = text::creature_name(&data.pack, c);
+                    match monforge_inventory::give_item(
+                        &data.profile,
+                        &data.pack,
+                        &mut self.bag,
+                        c,
+                        &item,
+                    ) {
+                        Ok(_) => {
+                            self.log.push(text::tf(
+                                &data.pack,
+                                "ui.hold.given",
+                                &[("name", &name), ("item", &item_name(data, &item))],
+                            ));
+                            self.save_on_idle = true;
+                        }
+                        Err(e) => self.log.push(text::hold_error(&data.pack, &e)),
+                    }
+                    self.open(data, FieldMenu::Member(i));
+                }
+            }
+            Entry::TakeHeld => {
+                if let FieldMenu::Member(i) = self.field_menu
+                    && let Some(c) = self.party.get_mut(i)
+                {
+                    match monforge_inventory::take_item(&mut self.bag, c) {
+                        Ok(item) => {
+                            self.log.push(text::tf(
+                                &data.pack,
+                                "ui.hold.taken",
+                                &[("item", &item_name(data, &item))],
+                            ));
+                            self.save_on_idle = true;
+                        }
+                        Err(e) => self.log.push(text::hold_error(&data.pack, &e)),
+                    }
+                    self.overworld_menu(data);
+                }
+            }
             Entry::Answer(i) => {
                 if let Some(runner) = &mut self.script
                     && runner.choose(usize::from(i))
@@ -1041,6 +1170,25 @@ impl Session {
         }
         if self.dialog.is_some() {
             self.overworld_menu(data);
+        }
+    }
+}
+
+impl Session {
+    /// Sends a creature to the boxes (party full); returns the message.
+    pub(crate) fn store(
+        &mut self,
+        data: &GameData,
+        c: monforge_domain::Creature,
+        name: &str,
+    ) -> String {
+        match self.storage.store(c) {
+            Ok(b) => text::tf(
+                &data.pack,
+                "ui.result.caught_box",
+                &[("name", &name), ("box", &(b + 1))],
+            ),
+            Err(_) => text::tf(&data.pack, "ui.box.all_full", &[("name", &name)]),
         }
     }
 }

@@ -137,8 +137,8 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "ui.result.caught_box",
-        "{name} wurde in die Box geschickt.",
-        "{name} was sent to the box.",
+        "{name} wurde in Box {box} geschickt.",
+        "{name} was sent to box {box}.",
     ),
     ("ui.result.fled", "Du bist entkommen.", "You got away."),
     (
@@ -513,6 +513,42 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("ui.shop.sell", "Verkaufen", "Sell"),
     ("ui.shop.done", "Fertig", "Done"),
+    (
+        "ui.box.title",
+        "Box {number} ({count}/{size}).",
+        "Box {number} ({count}/{size}).",
+    ),
+    ("ui.box.next", "Nächste Box", "Next box"),
+    ("ui.box.prev", "Vorige Box", "Previous box"),
+    (
+        "ui.box.all_full",
+        "Alle Boxen sind voll. {name} wurde freigelassen.",
+        "All boxes are full. {name} was released.",
+    ),
+    ("ui.hold.give", "Item geben", "Give item"),
+    ("ui.hold.take", "Item nehmen", "Take item"),
+    ("ui.hold.holds", "trägt: {item}", "holds: {item}"),
+    ("ui.hold.nothing", "nichts", "nothing"),
+    (
+        "ui.hold.give_what",
+        "Was soll {name} tragen?",
+        "What should {name} hold?",
+    ),
+    (
+        "ui.hold.given",
+        "{name} trägt jetzt {item}.",
+        "{name} is now holding {item}.",
+    ),
+    (
+        "ui.hold.taken",
+        "{item} kommt zurück in die Tasche.",
+        "{item} went back into the bag.",
+    ),
+    (
+        "ui.hold.cannot",
+        "Das kann nicht getragen werden.",
+        "That cannot be held.",
+    ),
     (
         "ui.daycare.prompt",
         "Pension ({count}/2 Gäste). Was möchtest du tun?",

@@ -7,7 +7,7 @@ use monforge_battle::{BattleEvent, Outcome, Position};
 use monforge_domain::{
     BattleStat, ContentId, Creature, Dex, ItemCategory, NonVolatileStatus, Weather,
 };
-use monforge_inventory::{PartyError, ShopError, UseError, UseOutcome};
+use monforge_inventory::{HoldError, PartyError, ShopError, UseError, UseOutcome};
 use std::collections::HashMap;
 
 /// `move.flame_lash` → `Flame Lash` (fallback for untranslated keys).
@@ -192,6 +192,18 @@ pub fn use_error(dex: &dyn Dex, e: &UseError) -> String {
             UseError::NoEffect => "ui.use.no_effect",
             UseError::NotUsable(_) => "ui.use.not_usable",
             UseError::NotInBag(_) | UseError::UnknownItem(_) => "ui.use.missing",
+        },
+    )
+}
+
+pub fn hold_error(dex: &dyn Dex, e: &HoldError) -> String {
+    t(
+        dex,
+        match e {
+            HoldError::NotAvailable | HoldError::CannotHold(_) => "ui.hold.cannot",
+            HoldError::NotInBag(_) => "ui.use.missing",
+            HoldError::NothingHeld => "ui.hold.nothing",
+            HoldError::BagFull => "ui.shop.bag_full",
         },
     )
 }

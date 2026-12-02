@@ -245,7 +245,7 @@ fn balls_and_missing_items_are_rejected() {
 #[test]
 fn party_and_box_management_keeps_a_healthy_member() {
     let mut party = vec![pup(1), pup(2)];
-    let mut storage = Vec::new();
+    let mut storage = Storage::new(&profile());
     let first = party[0].clone();
     swap(&mut party, 0, 1).unwrap();
     assert_eq!(party[1], first);
@@ -267,10 +267,80 @@ fn party_and_box_management_keeps_a_healthy_member() {
     while party.len() < MAX_PARTY {
         party.push(pup(9));
     }
-    storage.push(pup(10));
+    storage.boxes[0].push(pup(10));
     assert_eq!(
         withdraw(&mut party, &mut storage, 0),
         Err(PartyError::PartyFull)
+    );
+}
+
+#[test]
+fn boxes_follow_the_edition_and_fill_up_in_order() {
+    let ed = |e| RuleProfile::new(e, Compatibility::EditionAccurate);
+    assert_eq!(box_layout(&ed(Edition::RedBlue)), (12, 20));
+    assert_eq!(box_layout(&ed(Edition::Crystal)), (14, 20));
+    assert_eq!(box_layout(&ed(Edition::Emerald)), (14, 30));
+    assert_eq!(box_layout(&ed(Edition::Platinum)), (18, 30));
+    assert_eq!(box_layout(&ed(Edition::Black2White2)), (24, 30));
+    assert_eq!(box_layout(&ed(Edition::XY)), (31, 30));
+
+    let mut s = Storage::new(&ed(Edition::RedBlue));
+    s.cycle(-1);
+    assert_eq!(s.current, 11);
+    for i in 0..20 {
+        assert_eq!(s.store(pup(i)), Ok(11));
+    }
+    // The current box is full: catches go on to the next box with room.
+    assert_eq!(s.store(pup(99)), Ok(0));
+    let mut party = vec![pup(1), pup(2)];
+    assert_eq!(deposit(&mut party, &mut s, 0), Err(PartyError::BoxFull));
+    s.cycle(1);
+    assert_eq!(s.current, 0);
+    deposit(&mut party, &mut s, 0).unwrap();
+    assert_eq!(s.current_box().len(), 2);
+
+    // Saved boxes are padded to the layout and keep their contents.
+    let restored = Storage::from_saved(&ed(Edition::XY), s.boxes.clone(), 11);
+    assert_eq!(
+        (restored.boxes.len(), restored.current, restored.len()),
+        (31, 11, 22)
+    );
+}
+
+#[test]
+fn held_items_can_be_given_and_taken() {
+    let d = dex();
+    let mut bag = Bag::new();
+    add(&mut bag, &id("potion"), 1);
+    add(&mut bag, &id("ether"), 1);
+    add(&mut bag, &id("key"), 1);
+    let mut c = pup(1);
+    let gen1 = RuleProfile::new(Edition::Yellow, Compatibility::EditionAccurate);
+    assert_eq!(
+        give_item(&gen1, &d, &mut bag, &mut c, &id("potion")),
+        Err(HoldError::NotAvailable)
+    );
+    assert_eq!(
+        give_item(&profile(), &d, &mut bag, &mut c, &id("key")),
+        Err(HoldError::CannotHold(id("key")))
+    );
+    assert_eq!(
+        give_item(&profile(), &d, &mut bag, &mut c, &id("potion")),
+        Ok(None)
+    );
+    assert_eq!(c.held_item, Some(id("potion")));
+    assert!(!bag.contains_key(&id("potion")));
+    // Swapping returns the old item to the bag.
+    assert_eq!(
+        give_item(&profile(), &d, &mut bag, &mut c, &id("ether")),
+        Ok(Some(id("potion")))
+    );
+    assert_eq!(bag.get(&id("potion")), Some(&1));
+    assert_eq!(take_item(&mut bag, &mut c), Ok(id("ether")));
+    assert_eq!(take_item(&mut bag, &mut c), Err(HoldError::NothingHeld));
+    assert_eq!(
+        give_item(&profile(), &d, &mut bag, &mut c, &id("revive")),
+        Err(HoldError::NotInBag(id("revive")))
     );
 }
 

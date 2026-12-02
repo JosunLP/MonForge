@@ -341,8 +341,11 @@ fn team_order_and_box_can_be_managed() {
     assert_eq!(session(&app).party[0].nickname.as_deref(), Some("Zweiter"));
     choose(&mut app, |e| *e == Entry::Deposit);
     let s = session(&app);
-    assert_eq!((s.party.len(), s.boxed.len()), (1, 1));
-    assert_eq!(s.boxed[0].nickname.as_deref(), Some("Zweiter"));
+    assert_eq!((s.party.len(), s.storage.len()), (1, 1));
+    assert_eq!(
+        s.storage.current_box()[0].nickname.as_deref(),
+        Some("Zweiter")
+    );
     // The last member cannot be boxed.
     choose(&mut app, |e| *e == Entry::Member(0));
     assert!(
@@ -353,9 +356,44 @@ fn team_order_and_box_can_be_managed() {
     );
     send(&mut app, Command::Back);
     choose(&mut app, |e| *e == Entry::Storage);
+    // Switching boxes wraps around and shows the other box's (empty) content.
+    choose(&mut app, |e| *e == Entry::SwitchBox(true));
+    assert_eq!(session(&app).storage.current, 1);
+    assert!(
+        !session(&app)
+            .menu
+            .iter()
+            .any(|e| matches!(e.entry, Entry::Withdraw(_)))
+    );
+    choose(&mut app, |e| *e == Entry::SwitchBox(false));
+    assert_eq!(session(&app).storage.current, 0);
     choose(&mut app, |e| *e == Entry::Withdraw(0));
     let s = session(&app);
-    assert_eq!((s.party.len(), s.boxed.len()), (2, 0));
+    assert_eq!((s.party.len(), s.storage.len()), (2, 0));
+}
+
+#[test]
+fn party_members_can_hold_items() {
+    let mut app = with_starter("helditem");
+    let item = session(&app)
+        .bag
+        .keys()
+        .next()
+        .cloned()
+        .expect("starter bag");
+    let before = session(&app).bag[&item];
+    choose(&mut app, |e| *e == Entry::Team);
+    choose(&mut app, |e| *e == Entry::Member(0));
+    choose(&mut app, |e| *e == Entry::GiveMenu);
+    let wanted = item.clone();
+    choose(&mut app, move |e| *e == Entry::Give(wanted.clone()));
+    let s = session(&app);
+    assert_eq!(s.party[0].held_item.as_ref(), Some(&item));
+    assert_eq!(s.bag.get(&item).copied().unwrap_or(0), before - 1);
+    choose(&mut app, |e| *e == Entry::TakeHeld);
+    let s = session(&app);
+    assert_eq!(s.party[0].held_item, None);
+    assert_eq!(s.bag[&item], before);
 }
 
 #[test]

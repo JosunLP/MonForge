@@ -18,6 +18,7 @@ use monforge_domain::{
     ContentId, Creature, Dex, EvolutionTrigger, MoveTarget, NonVolatileStatus, TimeOfDay, Type,
     UseEffect,
 };
+use monforge_inventory::Storage;
 use monforge_persistence::{PlayerState, SaveGame};
 use monforge_rules::{Rng, evolution, evolution::EvolutionContext, factory::generate};
 use monforge_world::{
@@ -91,6 +92,14 @@ pub enum Entry {
     Deposit,
     /// Overworld: opens the storage box.
     Storage,
+    /// Storage: shows the previous (`false`) or next (`true`) box.
+    SwitchBox(bool),
+    /// Overworld: opens the bag to choose an item to hold.
+    GiveMenu,
+    /// Overworld: the selected member holds this item.
+    Give(ContentId),
+    /// Overworld: takes the selected member's held item.
+    TakeHeld,
     /// Overworld: moves a boxed creature into the party.
     Withdraw(u16),
     /// Overworld: uses the selected item on a party member.
@@ -134,6 +143,8 @@ pub enum FieldMenu {
     Daycare,
     /// Choosing whom to leave at the daycare.
     DaycareLeave,
+    /// Choosing an item for party member `n` to hold.
+    GiveItem(usize),
     /// A script question (prompt and answer labels, text keys or literals).
     Choice(String, Vec<String>),
 }
@@ -201,7 +212,7 @@ pub struct Presented(pub BattleEvent);
 pub struct Session {
     pub screen: Screen,
     pub party: Vec<Creature>,
-    pub boxed: Vec<Creature>,
+    pub storage: Storage,
     pub bag: BTreeMap<ContentId, u16>,
     pub money: u32,
     /// In-game clock (time of day).
@@ -258,7 +269,7 @@ impl Session {
         let mut s = Self {
             screen: Screen::Title,
             party: Vec::new(),
-            boxed: Vec::new(),
+            storage: Storage::new(&data.profile),
             bag: BTreeMap::new(),
             money: 3000,
             clock: GameClock::default(),
@@ -847,8 +858,7 @@ impl Session {
                     party.push(caught);
                     text::tf(&data.pack, "ui.result.caught_team", &[("name", &name)])
                 } else {
-                    self.boxed.push(caught);
-                    text::tf(&data.pack, "ui.result.caught_box", &[("name", &name)])
+                    self.store(data, caught, &name)
                 }
             }
             Some(Outcome::Fled { .. }) => text::t(&data.pack, "ui.result.fled"),
@@ -1053,7 +1063,8 @@ impl Session {
                 clock: self.clock,
             },
             party: self.party.clone(),
-            boxes: vec![self.boxed.clone()],
+            boxes: self.storage.boxes.clone(),
+            current_box: self.storage.current,
             inventory: bag,
             flags: self.flags.clone(),
             variables,
@@ -1088,7 +1099,7 @@ impl Session {
     /// running when it was written.
     pub fn restore(&mut self, data: &GameData, save: SaveGame) -> bool {
         self.party = save.party;
-        self.boxed = save.boxes.into_iter().flatten().collect();
+        self.storage = Storage::from_saved(&data.profile, save.boxes, save.current_box);
         self.bag = save.inventory;
         self.money = save.player.money;
         self.clock = save.player.clock;

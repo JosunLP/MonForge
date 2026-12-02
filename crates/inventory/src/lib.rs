@@ -19,8 +19,93 @@ pub type Bag = BTreeMap<ContentId, u16>;
 pub const MAX_STACK: u16 = 999;
 /// Party size limit.
 pub const MAX_PARTY: usize = 6;
-/// Creatures per storage box.
+/// Creatures per storage box from generation 3 on.
 pub const BOX_SIZE: usize = 30;
+
+/// Number of boxes and creatures per box of an edition: 12×20 (gen 1),
+/// 14×20 (gen 2), 14×30 (gen 3), 18×30 (gen 4), 24×30 (gen 5),
+/// 31×30 (gen 6).
+pub fn box_layout(profile: &RuleProfile) -> (usize, usize) {
+    match profile.gen_no() {
+        ..=1 => (12, 20),
+        2 => (14, 20),
+        3 => (14, BOX_SIZE),
+        4 => (18, BOX_SIZE),
+        5 => (24, BOX_SIZE),
+        _ => (31, BOX_SIZE),
+    }
+}
+
+/// Storage system: several boxes, one of them selected.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Storage {
+    pub boxes: Vec<Vec<Creature>>,
+    /// The box deposits go to and the storage menu shows.
+    pub current: usize,
+    /// Capacity of each box.
+    pub box_size: usize,
+}
+
+impl Storage {
+    /// Empty boxes in the edition's layout.
+    pub fn new(profile: &RuleProfile) -> Self {
+        let (count, size) = box_layout(profile);
+        Self {
+            boxes: vec![Vec::new(); count],
+            current: 0,
+            box_size: size,
+        }
+    }
+
+    /// Restores saved boxes, padding to the edition's layout. Boxes from
+    /// a save are kept even if they exceed it.
+    pub fn from_saved(
+        profile: &RuleProfile,
+        mut boxes: Vec<Vec<Creature>>,
+        current: usize,
+    ) -> Self {
+        let (count, size) = box_layout(profile);
+        if boxes.len() < count {
+            boxes.resize(count, Vec::new());
+        }
+        Self {
+            current: current.min(boxes.len() - 1),
+            boxes,
+            box_size: size,
+        }
+    }
+
+    /// All stored creatures.
+    pub fn len(&self) -> usize {
+        self.boxes.iter().map(Vec::len).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn current_box(&self) -> &[Creature] {
+        self.boxes.get(self.current).map_or(&[], Vec::as_slice)
+    }
+
+    /// Selects the next (`+1`) or previous (`-1`) box, wrapping around.
+    pub fn cycle(&mut self, delta: isize) {
+        let n = self.boxes.len().max(1) as isize;
+        self.current = (self.current as isize + delta).rem_euclid(n) as usize;
+    }
+
+    /// Puts a creature into the first box with room, starting at the
+    /// current one (e.g. a catch with a full party). Returns the box.
+    pub fn store(&mut self, c: Creature) -> Result<usize, PartyError> {
+        let n = self.boxes.len();
+        let target = (0..n)
+            .map(|i| (self.current + i) % n)
+            .find(|&b| self.boxes[b].len() < self.box_size)
+            .ok_or(PartyError::BoxFull)?;
+        self.boxes[target].push(c);
+        Ok(target)
+    }
+}
 
 /// Pockets in display order.
 pub const POCKETS: [ItemCategory; 7] = [
@@ -211,16 +296,16 @@ pub fn swap(party: &mut [Creature], a: usize, b: usize) -> Result<(), PartyError
     Ok(())
 }
 
-/// Moves a party member into a box.
+/// Moves a party member into the current box.
 pub fn deposit(
     party: &mut Vec<Creature>,
-    storage: &mut Vec<Creature>,
+    storage: &mut Storage,
     index: usize,
 ) -> Result<(), PartyError> {
     if index >= party.len() {
         return Err(PartyError::NoSuchMember(index));
     }
-    if storage.len() >= BOX_SIZE {
+    if storage.current_box().len() >= storage.box_size {
         return Err(PartyError::BoxFull);
     }
     let healthy_left = party
@@ -230,24 +315,85 @@ pub fn deposit(
     if !healthy_left {
         return Err(PartyError::LastHealthy);
     }
-    storage.push(party.remove(index));
+    let c = party.remove(index);
+    let current = storage.current;
+    storage.boxes[current].push(c);
     Ok(())
 }
 
-/// Moves a boxed creature into the party.
+/// Moves a creature of the current box into the party.
 pub fn withdraw(
     party: &mut Vec<Creature>,
-    storage: &mut Vec<Creature>,
+    storage: &mut Storage,
     index: usize,
 ) -> Result<(), PartyError> {
-    if index >= storage.len() {
+    if index >= storage.current_box().len() {
         return Err(PartyError::NoSuchBoxed(index));
     }
     if party.len() >= MAX_PARTY {
         return Err(PartyError::PartyFull);
     }
-    party.push(storage.remove(index));
+    let current = storage.current;
+    party.push(storage.boxes[current].remove(index));
     Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum HoldError {
+    #[error("this rule profile has no held items")]
+    NotAvailable,
+    #[error("item `{0}` is not in the bag")]
+    NotInBag(ContentId),
+    #[error("item `{0}` cannot be held")]
+    CannotHold(ContentId),
+    #[error("nothing is held")]
+    NothingHeld,
+    #[error("the bag has no room for the item")]
+    BagFull,
+}
+
+/// Gives a bag item to a creature to hold (generation 2+). A previously
+/// held item goes back into the bag; returns it.
+pub fn give_item(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    bag: &mut Bag,
+    c: &mut Creature,
+    item: &ContentId,
+) -> Result<Option<ContentId>, HoldError> {
+    if !profile.has_held_items() {
+        return Err(HoldError::NotAvailable);
+    }
+    let def = dex
+        .item(item)
+        .ok_or_else(|| HoldError::NotInBag(item.clone()))?;
+    if def.category == ItemCategory::Key {
+        return Err(HoldError::CannotHold(item.clone()));
+    }
+    if let Some(old) = &c.held_item
+        && bag.get(old).copied().unwrap_or(0) >= MAX_STACK
+        && old != item
+    {
+        return Err(HoldError::BagFull);
+    }
+    if !remove(bag, item, 1) {
+        return Err(HoldError::NotInBag(item.clone()));
+    }
+    let previous = c.held_item.replace(item.clone());
+    if let Some(old) = &previous {
+        add(bag, old, 1);
+    }
+    Ok(previous)
+}
+
+/// Takes the held item back into the bag.
+pub fn take_item(bag: &mut Bag, c: &mut Creature) -> Result<ContentId, HoldError> {
+    let item = c.held_item.clone().ok_or(HoldError::NothingHeld)?;
+    if add(bag, &item, 1) == 0 {
+        return Err(HoldError::BagFull);
+    }
+    c.held_item = None;
+    Ok(item)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
