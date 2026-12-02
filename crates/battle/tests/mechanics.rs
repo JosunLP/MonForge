@@ -1039,6 +1039,42 @@ fn regular_balls_eventually_catch_and_are_rejected_in_trainer_battles() {
     );
 }
 
+#[test]
+fn generation_one_and_two_wild_creatures_can_be_caught() {
+    let d = dex();
+    for edition in [Edition::RedBlue, Edition::GoldSilver] {
+        let profile = RuleProfile::new(edition, Compatibility::EditionAccurate);
+        let mut caught = 0;
+        for seed in 0..20 {
+            let mk = |sp: &str, lvl, s| {
+                generate(&profile, &d, &id(sp), lvl, &mut Rng::from_seed(s)).unwrap()
+            };
+            let sides = [
+                ("A".into(), vec![mk("pup", 40, 1)]),
+                ("wild".into(), vec![mk("rock", 5, seed)]),
+            ];
+            let (mut battle, _) =
+                Battle::new(profile.clone(), &d, BattleKind::Wild, sides, seed).unwrap();
+            battle.set_bag(0, vec![(id("ball"), 1)]);
+            let ball = Action::UseItem {
+                item: id("ball"),
+                party: None,
+            };
+            let log = battle.play_turn(&d, [ball, Action::mv(0)]).unwrap();
+            assert!(
+                log.iter()
+                    .any(|e| matches!(e, BattleEvent::CaptureAttempt { .. })),
+                "{edition:?}"
+            );
+            if matches!(battle.outcome, Some(Outcome::Caught { .. })) {
+                caught += 1;
+            }
+        }
+        // Catch rate 255 at full HP catches often in both algorithms.
+        assert!(caught >= 5, "{edition:?}: caught {caught}/20");
+    }
+}
+
 // ---------------------------------------------------------------------
 // Temporary conditions
 // ---------------------------------------------------------------------

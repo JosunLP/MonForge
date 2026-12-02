@@ -690,10 +690,6 @@ impl Battle {
                 {
                     return Err(ActionError::CannotCapture);
                 }
-                if self.profile.gen_no() < 3 {
-                    // Gen 1–2 capture algorithms are not implemented yet.
-                    return Err(ActionError::CannotCapture);
-                }
                 Ok(())
             }
             UseEffect::StatBoost { .. } => Ok(()),
