@@ -142,6 +142,21 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("ui.result.fled", "Du bist entkommen.", "You got away."),
     (
+        "ui.result.foe_fled",
+        "Der Gegner hat das Weite gesucht.",
+        "The opponent got away.",
+    ),
+    (
+        "ui.ev.end_foe_fled",
+        "Der Gegner ist geflohen.",
+        "The opponent fled.",
+    ),
+    (
+        "ui.ev.forced_out",
+        "{who} wurde vom Feld gedrängt!",
+        "{who} was blown away!",
+    ),
+    (
         "ui.result.lost",
         "Dein Team wurde besiegt...",
         "Your team was defeated...",

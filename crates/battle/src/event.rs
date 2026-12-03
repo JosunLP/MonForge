@@ -152,6 +152,10 @@ pub enum BattleEvent {
         side: u8,
         screen: Screen,
     },
+    /// The creature was forced off the field.
+    ForcedOut {
+        pos: Position,
+    },
     /// The creature's ability stopped working.
     AbilitySuppressed {
         pos: Position,

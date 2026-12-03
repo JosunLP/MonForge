@@ -309,6 +309,12 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Forcing a switch works in trainer battles (Gen 2+); in Gen 1 it
+    /// only ends wild battles.
+    pub fn force_switch_in_trainer_battles(&self) -> bool {
+        self.gen_no() >= 2
+    }
+
     /// Triple battles exist from Gen 5 (concept §8.2).
     pub fn has_triple_battles(&self) -> bool {
         self.gen_no() >= 5

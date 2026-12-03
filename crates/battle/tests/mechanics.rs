@@ -116,6 +116,11 @@ fn dex() -> TestDex {
             ..mv("spikes", Type::Ground, Status, 0, Field)
         },
         MoveDef {
+            effects: vec![MoveEffect::ForceSwitch],
+            priority: -6,
+            ..mv("roar", Type::Normal, Status, 0, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::HighCrit],
             ..mv("slash", Type::Normal, Physical, 70, Opponent)
         },
@@ -364,6 +369,7 @@ fn dex() -> TestDex {
             "",
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
+        sp("howler", vec![Type::Normal], 90, &["roar", "tackle"], ""),
         sp(
             "duelist",
             vec![Type::Normal],
@@ -2060,5 +2066,68 @@ fn triple_ai_battles_terminate_and_are_deterministic() {
     };
     for seed in 0..4 {
         assert_eq!(run(seed), run(seed));
+    }
+}
+
+// ---------------------------------------------------------------------
+// Forced switch (BTL-SWITCH)
+// ---------------------------------------------------------------------
+
+#[test]
+fn roar_switches_in_a_reserve_in_trainer_battles_from_generation_two() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "howler", 40, 1)],
+        vec![make(&d, "pup", 40, 2), make(&d, "seal", 40, 3)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::ForcedOut { pos: p(1, 0) }));
+    assert_eq!(b.side(1).active, vec![1]);
+    // Only one creature left that is not on the field: roar fails.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "howler", 40, 1)],
+        vec![make(&d, "pup", 40, 2)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+
+    // Gen 1: no forced switches in trainer battles.
+    let mut b = battle_in(
+        edition(Edition::RedBlue),
+        &d,
+        vec![make(&d, "howler", 40, 1)],
+        vec![make(&d, "pup", 40, 2), make(&d, "seal", 40, 3)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+    assert_eq!(b.side(1).active, vec![0]);
+}
+
+#[test]
+fn roar_ends_wild_battles_in_every_generation() {
+    let d = dex();
+    for ed in [Edition::RedBlue, Edition::XY] {
+        let (mut b, _) = Battle::with_format(
+            edition(ed),
+            &d,
+            BattleKind::Wild,
+            BattleFormat::Single,
+            [
+                ("A".into(), vec![make(&d, "howler", 40, 1)]),
+                ("B".into(), vec![make(&d, "pup", 40, 2)]),
+            ],
+            1,
+        )
+        .unwrap();
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::ForcedOut { pos: p(1, 0) }));
+        assert_eq!(b.outcome, Some(Outcome::Fled { side: 1 }), "{ed:?}");
     }
 }

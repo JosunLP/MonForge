@@ -2013,6 +2013,10 @@ impl Battle {
                         events.push(BattleEvent::StatusFailed { pos: target });
                     }
                 }
+                MoveEffect::ForceSwitch if target != user => {
+                    self.force_switch(dex, target, is_status_move, events);
+                    return;
+                }
                 MoveEffect::SuppressAbility if target != user => {
                     let c = self.combatant_mut(target);
                     if c.battle_ability == Some(None) {
@@ -2625,6 +2629,38 @@ impl Battle {
                 side.party[a].participated = true;
             }
         }
+    }
+
+    /// Forces `target` off the field (concept §8.3, forced switch).
+    fn force_switch(
+        &mut self,
+        dex: &dyn Dex,
+        target: Position,
+        is_status_move: bool,
+        events: &mut Vec<BattleEvent>,
+    ) {
+        let single = self.side(target.side).active.len() == 1;
+        if self.kind == BattleKind::Wild {
+            if single {
+                events.push(BattleEvent::ForcedOut { pos: target });
+                self.finish(Outcome::Fled { side: target.side }, events);
+            } else if is_status_move {
+                events.push(BattleEvent::StatusFailed { pos: target });
+            }
+            return;
+        }
+        let reserves = self.side(target.side).reserves();
+        if !self.profile.force_switch_in_trainer_battles() || reserves.is_empty() {
+            if is_status_move {
+                events.push(BattleEvent::StatusFailed { pos: target });
+            }
+            return;
+        }
+        let party = reserves[self.rng.below(reserves.len() as u32) as usize];
+        events.push(BattleEvent::ForcedOut { pos: target });
+        self.switch_in(target, party, events);
+        self.on_entry(target, events);
+        self.check_faint(dex, target, events);
     }
 
     fn finish(&mut self, outcome: Outcome, events: &mut Vec<BattleEvent>) {

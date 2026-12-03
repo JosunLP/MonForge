@@ -389,6 +389,7 @@ pub fn describe(
             &[("who", &who(pos)), ("other", &who(by))],
         ),
         BattleEvent::AttractionEnded { pos } => w("ui.ev.love_end", pos),
+        BattleEvent::ForcedOut { pos } => w("ui.ev.forced_out", pos),
         BattleEvent::AbilitySuppressed { pos } => w("ui.ev.ability_suppressed", pos),
         BattleEvent::AbilitiesSwapped { pos, with } => tf(
             dex,
@@ -496,7 +497,8 @@ pub fn describe(
             match outcome {
                 Outcome::Won { winner: 0 } => "ui.ev.end_won",
                 Outcome::Won { .. } => "ui.ev.end_lost",
-                Outcome::Fled { .. } => "ui.ev.end_fled",
+                Outcome::Fled { side: 0 } => "ui.ev.end_fled",
+                Outcome::Fled { .. } => "ui.ev.end_foe_fled",
                 Outcome::Caught { .. } => "ui.ev.end_caught",
             },
         ),

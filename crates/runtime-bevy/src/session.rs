@@ -885,7 +885,8 @@ impl Session {
                     self.store(data, caught, &name)
                 }
             }
-            Some(Outcome::Fled { .. }) => text::t(&data.pack, "ui.result.fled"),
+            Some(Outcome::Fled { side: 0 }) => text::t(&data.pack, "ui.result.fled"),
+            Some(Outcome::Fled { .. }) => text::t(&data.pack, "ui.result.foe_fled"),
             _ => {
                 for c in &mut party {
                     c.status = None;
