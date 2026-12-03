@@ -282,6 +282,21 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} is in love with {other} and cannot attack!",
     ),
     (
+        "ui.ev.ability_suppressed",
+        "Die Fähigkeit von {who} wirkt nicht mehr!",
+        "{who}'s ability was suppressed!",
+    ),
+    (
+        "ui.ev.abilities_swapped",
+        "{who} tauscht die Fähigkeit mit {other}.",
+        "{who} swapped abilities with {other}.",
+    ),
+    (
+        "ui.ev.ability_changed",
+        "{who} hat jetzt die Fähigkeit {ability}!",
+        "{who} acquired {ability}!",
+    ),
+    (
         "ui.ev.knocked_off",
         "{who} hat {item} verloren!",
         "{who} lost its {item}!",

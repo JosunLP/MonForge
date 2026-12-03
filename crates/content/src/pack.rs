@@ -475,6 +475,21 @@ impl ContentPack {
                             format!("profile {} cannot remove or swap items", profile.edition),
                         )
                     }
+                    MoveEffect::SwapAbilities if !profile.has_abilities() => err(
+                        &m.id,
+                        format!("profile {} has no abilities", profile.edition),
+                    ),
+                    MoveEffect::SuppressAbility | MoveEffect::SetAbility { .. }
+                        if !profile.has_ability_overwrite() =>
+                    {
+                        err(
+                            &m.id,
+                            format!("profile {} cannot overwrite abilities", profile.edition),
+                        )
+                    }
+                    MoveEffect::SetAbility { ability } if !self.abilities.contains_key(ability) => {
+                        err(&m.id, format!("unknown ability `{ability}`"))
+                    }
                     MoveEffect::StealItem if !profile.has_held_items() => err(
                         &m.id,
                         format!("profile {} has no held items", profile.edition),

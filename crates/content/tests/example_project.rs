@@ -100,7 +100,9 @@ fn broken_abilities_and_items_are_reported() {
               "pp": 20, "target": "field",
               "effects": [{ "kind": "set_hazard", "hazard": "stealth_rock" }] },
             { "id": "x:trick", "name": "t", "type": "psychic", "category": "status",
-              "pp": 10, "effects": [{ "kind": "swap_items" }] }]"#),
+              "pp": 10, "effects": [{ "kind": "swap_items" }] },
+            { "id": "x:gastro", "name": "g", "type": "poison", "category": "status",
+              "pp": 10, "effects": [{ "kind": "suppress_ability" }, { "kind": "set_ability", "ability": "x:none" }] }]"#),
         ("abilities.json", r#"[{ "id": "x:empty", "name": "a" },
             { "id": "x:rain", "name": "b", "effects": [{ "kind": "entry_weather", "weather": "hail" }] }]"#),
         ("items.json", r#"[{ "id": "x:orb", "name": "c", "category": "held",
@@ -126,6 +128,7 @@ fn broken_abilities_and_items_are_reported() {
     assert!(has("has no abilities"), "{msgs:?}");
     assert!(has("has no hazard StealthRock"), "{msgs:?}");
     assert!(has("cannot remove or swap items"), "{msgs:?}");
+    assert!(has("cannot overwrite abilities"), "{msgs:?}");
 }
 
 #[test]

@@ -152,6 +152,20 @@ pub enum BattleEvent {
         side: u8,
         screen: Screen,
     },
+    /// The creature's ability stopped working.
+    AbilitySuppressed {
+        pos: Position,
+    },
+    /// `pos` and `with` swapped their abilities.
+    AbilitiesSwapped {
+        pos: Position,
+        with: Position,
+    },
+    /// The creature's ability was replaced for this battle.
+    AbilityChanged {
+        pos: Position,
+        ability: ContentId,
+    },
     /// The target's held item was knocked off.
     ItemKnockedOff {
         pos: Position,

@@ -196,6 +196,13 @@ pub struct Combatant {
     /// battles (concept §8.12).
     #[serde(default)]
     pub original_item: Option<Option<ContentId>>,
+    /// Ability set by a move while on the field (`Some(None)` =
+    /// suppressed); cleared when the creature leaves.
+    #[serde(default)]
+    pub battle_ability: Option<Option<ContentId>>,
+    /// Effects of the own ability while `battle_ability` is set.
+    #[serde(default)]
+    pub own_ability_effects: Option<Vec<AbilityEffect>>,
 }
 
 fn held_effects(profile: &RuleProfile, dex: &dyn Dex, item: Option<&ContentId>) -> Vec<HeldEffect> {
@@ -248,6 +255,8 @@ impl Combatant {
             attracted_to: None,
             item_knocked_off: false,
             original_item: None,
+            battle_ability: None,
+            own_ability_effects: None,
             creature,
         })
     }
@@ -258,6 +267,23 @@ impl Combatant {
             .held_item
             .as_ref()
             .filter(|_| !self.item_knocked_off)
+    }
+
+    /// The ability that currently works (after suppression or swaps).
+    pub fn current_ability(&self) -> Option<&ContentId> {
+        match &self.battle_ability {
+            Some(a) => a.as_ref(),
+            None => self.creature.ability.as_ref(),
+        }
+    }
+
+    /// Replaces the ability until the creature leaves the field.
+    fn set_ability(&mut self, ability: Option<ContentId>, effects: Vec<AbilityEffect>) {
+        if self.own_ability_effects.is_none() {
+            self.own_ability_effects = Some(std::mem::take(&mut self.ability_effects));
+        }
+        self.battle_ability = Some(ability);
+        self.ability_effects = effects;
     }
 
     /// Gives the creature a new held item during battle.
@@ -310,6 +336,10 @@ impl Combatant {
         self.choice_lock = None;
         self.confusion_turns = 0;
         self.attracted_to = None;
+        if let Some(own) = self.own_ability_effects.take() {
+            self.ability_effects = own;
+        }
+        self.battle_ability = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
         }
@@ -1120,7 +1150,7 @@ impl Battle {
     }
 
     fn announce_ability(&self, pos: Position, events: &mut Vec<BattleEvent>) {
-        if let Some(ability) = &self.combatant(pos).creature.ability {
+        if let Some(ability) = self.combatant(pos).current_ability() {
             events.push(BattleEvent::AbilityActivated {
                 pos,
                 ability: ability.clone(),
@@ -1928,6 +1958,46 @@ impl Battle {
                 MoveEffect::Attract => {
                     if target == user || !self.attract(target, user, events) {
                         events.push(BattleEvent::StatusFailed { pos: target });
+                    }
+                }
+                MoveEffect::SuppressAbility if target != user => {
+                    let c = self.combatant_mut(target);
+                    if c.battle_ability == Some(None) {
+                        events.push(BattleEvent::StatusFailed { pos: target });
+                    } else {
+                        c.set_ability(None, Vec::new());
+                        events.push(BattleEvent::AbilitySuppressed { pos: target });
+                    }
+                }
+                MoveEffect::SwapAbilities if target != user => {
+                    let a = self.combatant(user);
+                    let b = self.combatant(target);
+                    let (a_id, b_id) = (a.current_ability().cloned(), b.current_ability().cloned());
+                    if a_id.is_none() && b_id.is_none() {
+                        events.push(BattleEvent::StatusFailed { pos: target });
+                    } else {
+                        let (a_fx, b_fx) = (a.ability_effects.clone(), b.ability_effects.clone());
+                        self.combatant_mut(user).set_ability(b_id, b_fx);
+                        self.combatant_mut(target).set_ability(a_id, a_fx);
+                        events.push(BattleEvent::AbilitiesSwapped {
+                            pos: user,
+                            with: target,
+                        });
+                    }
+                }
+                MoveEffect::SetAbility { ability } => {
+                    let c = self.combatant(target);
+                    match dex.ability(ability) {
+                        Some(def) if c.current_ability() != Some(ability) => {
+                            let fx = def.effects.clone();
+                            self.combatant_mut(target)
+                                .set_ability(Some(ability.clone()), fx);
+                            events.push(BattleEvent::AbilityChanged {
+                                pos: target,
+                                ability: ability.clone(),
+                            });
+                        }
+                        _ => events.push(BattleEvent::StatusFailed { pos: target }),
                     }
                 }
                 MoveEffect::KnockOff if target != user => {

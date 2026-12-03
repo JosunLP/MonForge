@@ -148,6 +148,11 @@ fn weather_name(dex: &dyn Dex, w: Weather) -> String {
     )
 }
 
+fn ability_name(dex: &dyn Dex, ability: &ContentId) -> String {
+    dex.ability(ability)
+        .map_or_else(|| ability.name().to_string(), |a| tr(dex, &a.name))
+}
+
 fn screen_name(dex: &dyn Dex, s: Screen) -> String {
     t(
         dex,
@@ -297,9 +302,7 @@ pub fn describe(
         BattleEvent::Missed { pos, .. } => w("ui.ev.missed", pos),
         BattleEvent::NoEffect { target } => w("ui.ev.no_effect", target),
         BattleEvent::AbilityActivated { pos, ability } => {
-            let name = dex
-                .ability(ability)
-                .map_or_else(|| ability.name().to_string(), |a| tr(dex, &a.name));
+            let name = ability_name(dex, ability);
             tf(
                 dex,
                 "ui.ev.ability",
@@ -386,6 +389,17 @@ pub fn describe(
             &[("who", &who(pos)), ("other", &who(by))],
         ),
         BattleEvent::AttractionEnded { pos } => w("ui.ev.love_end", pos),
+        BattleEvent::AbilitySuppressed { pos } => w("ui.ev.ability_suppressed", pos),
+        BattleEvent::AbilitiesSwapped { pos, with } => tf(
+            dex,
+            "ui.ev.abilities_swapped",
+            &[("who", &who(pos)), ("other", &who(with))],
+        ),
+        BattleEvent::AbilityChanged { pos, ability } => tf(
+            dex,
+            "ui.ev.ability_changed",
+            &[("who", &who(pos)), ("ability", &ability_name(dex, ability))],
+        ),
         BattleEvent::ItemKnockedOff { pos, item } => tf(
             dex,
             "ui.ev.knocked_off",

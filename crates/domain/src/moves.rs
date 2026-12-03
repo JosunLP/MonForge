@@ -114,6 +114,15 @@ pub enum MoveEffect {
     StealItem,
     /// Swaps the held items of user and target (Gen 3+).
     SwapItems,
+    /// Suppresses the target's ability until it leaves the field (Gen 4+).
+    SuppressAbility,
+    /// Swaps the abilities of user and target until they leave the field
+    /// (Gen 3+).
+    SwapAbilities,
+    /// Replaces the target's ability until it leaves the field (Gen 4+).
+    SetAbility {
+        ability: ContentId,
+    },
     /// Sets the field weather for five turns.
     SetWeather {
         weather: Weather,

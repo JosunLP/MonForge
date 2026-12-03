@@ -116,6 +116,20 @@ fn dex() -> TestDex {
             ..mv("spikes", Type::Ground, Status, 0, Field)
         },
         MoveDef {
+            effects: vec![MoveEffect::SuppressAbility],
+            ..mv("gastro", Type::Poison, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::SwapAbilities],
+            ..mv("skillswap", Type::Psychic, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::SetAbility {
+                ability: id("levitate"),
+            }],
+            ..mv("worry", Type::Grass, Status, 0, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::KnockOff],
             ..mv("knockoff", Type::Dark, Physical, 60, Opponent)
         },
@@ -337,6 +351,13 @@ fn dex() -> TestDex {
             "",
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
+        sp(
+            "mime",
+            vec![Type::Normal],
+            80,
+            &["gastro", "skillswap", "worry", "spark"],
+            "static",
+        ),
         sp(
             "rogue",
             vec![Type::Normal],
@@ -1800,4 +1821,67 @@ fn trick_swaps_items_and_fails_without_any() {
     );
     let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
     assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+}
+
+// ---------------------------------------------------------------------
+// Ability suppression, swap and overwrite (BTL-ABILITY)
+// ---------------------------------------------------------------------
+
+#[test]
+fn suppressed_abilities_stop_working_until_the_creature_leaves() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "mime", 40, 1)],
+        vec![make(&d, "eel", 40, 2), make(&d, "pup", 40, 3)],
+        3,
+    );
+    let foe = p(1, 0);
+    let log = b.play_turn(&d, [Action::mv(3), Action::mv(0)]).unwrap();
+    assert_eq!(damage_to(&log, foe), 0, "volt absorb");
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::AbilitySuppressed { pos: foe }));
+    assert_eq!(b.active(1).current_ability(), None);
+    let log = b.play_turn(&d, [Action::mv(3), Action::mv(0)]).unwrap();
+    assert!(damage_to(&log, foe) > 0);
+    // Leaving the field restores the ability.
+    b.play_turn(&d, [Action::mv(3), Action::Switch { party: 1 }])
+        .unwrap();
+    b.play_turn(&d, [Action::mv(3), Action::Switch { party: 0 }])
+        .unwrap();
+    assert_eq!(b.active(1).current_ability(), Some(&id("voltabsorb")));
+    let log = b.play_turn(&d, [Action::mv(3), Action::mv(0)]).unwrap();
+    assert_eq!(damage_to(&log, foe), 0);
+}
+
+#[test]
+fn skill_swap_and_overwrite_change_abilities_for_the_battle() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "mime", 40, 1)],
+        vec![make(&d, "dog", 40, 2)],
+        3,
+    );
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::AbilitiesSwapped {
+        pos: p(0, 0),
+        with: p(1, 0)
+    }));
+    assert_eq!(b.active(0).current_ability(), Some(&id("intimidate")));
+    assert_eq!(b.active(1).current_ability(), Some(&id("static")));
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::AbilityChanged {
+        pos: p(1, 0),
+        ability: id("levitate")
+    }));
+    // Already levitating: fails.
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+    // The stored creatures keep their own abilities.
+    let [mine, foes] = b.into_parties();
+    assert_eq!(mine[0].ability, Some(id("static")));
+    assert_eq!(foes[0].ability, Some(id("intimidate")));
 }

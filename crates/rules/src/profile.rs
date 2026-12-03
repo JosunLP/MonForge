@@ -254,6 +254,12 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Abilities can be suppressed or overwritten by moves (Gen 4+);
+    /// swapping exists since Gen 3 ([`Self::has_abilities`]).
+    pub fn has_ability_overwrite(&self) -> bool {
+        self.gen_no() >= 4
+    }
+
     /// Knock Off deals 1.5× damage when the target holds an item (Gen 6).
     pub fn knock_off_boost(&self) -> bool {
         self.gen_no() >= 6
