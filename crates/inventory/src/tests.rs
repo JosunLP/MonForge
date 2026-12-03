@@ -43,6 +43,7 @@ fn dex() -> TestDex {
             priority: 0,
             target: MoveTarget::Opponent,
             makes_contact: true,
+            sound: false,
             effects: vec![],
             field: None,
         },

@@ -39,6 +39,8 @@ pub enum AbilityEffect {
     Escape,
     /// Cannot be forced off the field by roar-like moves (concept §8.4).
     Anchored,
+    /// Immune to sound-based moves (soundproof-like).
+    SoundImmunity,
     /// Adjacent opponents cannot switch or flee. Only opponents with one
     /// of `only_types` (if given) and none of `except_types` are held.
     TrapOpponents {

@@ -54,6 +54,7 @@ fn mv(
             MoveTarget::Opponent
         },
         makes_contact: false,
+        sound: false,
         effects,
         field: None,
     }

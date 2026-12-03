@@ -195,6 +195,9 @@ pub struct MoveDef {
     pub target: MoveTarget,
     #[serde(default)]
     pub makes_contact: bool,
+    /// Sound-based move; blocked by sound immunity (concept §8.4).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sound: bool,
     #[serde(default)]
     pub effects: Vec<MoveEffect>,
     /// Use outside battle (concept §8.10).
@@ -216,4 +219,9 @@ pub enum FieldMove {
 
 const fn default_target() -> MoveTarget {
     MoveTarget::Opponent
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }

@@ -1947,6 +1947,15 @@ impl Battle {
         mv: &MoveDef,
         events: &mut Vec<BattleEvent>,
     ) -> bool {
+        if mv.sound
+            && self
+                .combatant(target)
+                .ability(|a| matches!(a, AbilityEffect::SoundImmunity))
+        {
+            self.announce_ability(target, events);
+            events.push(BattleEvent::NoEffect { target });
+            return true;
+        }
         let found = self
             .combatant(target)
             .ability_effects
@@ -3277,6 +3286,7 @@ fn struggle() -> MoveDef {
         priority: 0,
         target: MoveTarget::Opponent,
         makes_contact: true,
+        sound: false,
         effects: Vec::new(),
         field: None,
     }

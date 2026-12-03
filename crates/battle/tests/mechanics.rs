@@ -52,6 +52,7 @@ fn mv(name: &str, ty: Type, cat: MoveCategory, power: u16, target: MoveTarget) -
         priority: 0,
         target,
         makes_contact: false,
+        sound: false,
         effects: Vec::new(),
         field: None,
     }
@@ -190,6 +191,10 @@ fn dex() -> TestDex {
             ..mv("roar", Type::Normal, Status, 0, Opponent)
         },
         MoveDef {
+            sound: true,
+            ..mv("hum", Type::Normal, Special, 60, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::HighCrit],
             ..mv("slash", Type::Normal, Physical, 70, Opponent)
         },
@@ -282,6 +287,7 @@ fn dex() -> TestDex {
         ),
         ("fleet", vec![AbilityEffect::Escape]),
         ("anchor", vec![AbilityEffect::Anchored]),
+        ("muffled", vec![AbilityEffect::SoundImmunity]),
         (
             "snare",
             vec![AbilityEffect::TrapOpponents {
@@ -571,6 +577,8 @@ fn dex() -> TestDex {
         sp("watcher", vec![Type::Normal], 70, &["glare", "tackle"], ""),
         sp("runner", vec![Type::Normal], 70, &["tackle"], "fleet"),
         sp("limpet", vec![Type::Water], 30, &["tackle"], "anchor"),
+        sp("hummer", vec![Type::Normal], 60, &["hum", "tackle"], ""),
+        sp("earmuff", vec![Type::Normal], 30, &["tackle"], "muffled"),
         sp(
             "stoic",
             vec![Type::Normal],
@@ -2465,6 +2473,26 @@ fn anchored_creatures_cannot_be_forced_out() {
     let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
     assert!(log.contains(&BattleEvent::Anchored { pos: p(1, 0) }));
     assert_eq!(b.outcome, None);
+}
+
+#[test]
+fn sound_immunity_blocks_only_sound_moves() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "hummer", 40, 1)],
+        vec![make(&d, "earmuff", 40, 2)],
+        1,
+    );
+    let hp = b.combatant(p(1, 0)).hp();
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::NoEffect { target: p(1, 0) }));
+    assert_eq!(b.combatant(p(1, 0)).hp(), hp);
+    // Other moves still hit.
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(!log.contains(&BattleEvent::NoEffect { target: p(1, 0) }));
+    assert!(b.combatant(p(1, 0)).hp() < hp);
 }
 
 // ---------------------------------------------------------------------
