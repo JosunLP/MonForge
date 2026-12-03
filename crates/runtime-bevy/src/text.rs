@@ -418,6 +418,7 @@ pub fn describe(
         BattleEvent::Taunted { pos } => w("ui.ev.taunted", pos),
         BattleEvent::TauntEnded { pos } => w("ui.ev.taunt_end", pos),
         BattleEvent::Tormented { pos } => w("ui.ev.tormented", pos),
+        BattleEvent::Imprisoned { pos } => w("ui.ev.imprisoned", pos),
         BattleEvent::MoveBlocked {
             pos,
             move_id,
@@ -428,6 +429,7 @@ pub fn describe(
                 MoveBlock::Disabled => "ui.ev.blocked_disabled",
                 MoveBlock::Taunted => "ui.ev.blocked_taunted",
                 MoveBlock::Tormented => "ui.ev.blocked_tormented",
+                MoveBlock::Imprisoned => "ui.ev.blocked_imprisoned",
             },
             &[("who", &who(pos)), ("move", &move_name(dex, move_id))],
         ),

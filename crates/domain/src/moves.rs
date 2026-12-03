@@ -143,6 +143,9 @@ pub enum MoveEffect {
     Taunt,
     /// The target cannot use the same move twice in a row (Gen 3+).
     Torment,
+    /// While the user stays on the field, opponents cannot use moves the
+    /// user also knows (Gen 3+).
+    Imprison,
     /// Ghost users pay half their HP to curse the target (1/4 HP per
     /// turn); others raise Attack and Defense and lower Speed (Gen 2+).
     Curse,

@@ -529,6 +529,10 @@ impl ContentPack {
                         &m.id,
                         format!("profile {} has no torment (Gen 3+)", profile.edition),
                     ),
+                    MoveEffect::Imprison if !profile.has_imprison() => err(
+                        &m.id,
+                        format!("profile {} has no imprison (Gen 3+)", profile.edition),
+                    ),
                     MoveEffect::Curse if !profile.has_curse() => err(
                         &m.id,
                         format!("profile {} has no curse (Gen 2+)", profile.edition),

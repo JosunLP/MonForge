@@ -352,6 +352,17 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Imprison exists from Gen 3.
+    pub fn has_imprison(&self) -> bool {
+        self.gen_no() >= 3
+    }
+
+    /// Imprison fails in Gen 3–4 when no opponent knows one of the user's
+    /// moves; from Gen 5 it always succeeds.
+    pub fn imprison_needs_shared_move(&self) -> bool {
+        self.gen_no() <= 4
+    }
+
     /// Curse exists from Gen 2.
     pub fn has_curse(&self) -> bool {
         self.gen_no() >= 2

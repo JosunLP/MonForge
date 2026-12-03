@@ -407,7 +407,9 @@ fn volatile_moves_are_rejected_before_their_generation() {
             { "id": "x:curse", "name": "c", "type": "ghost", "category": "status",
               "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "curse" }] },
             { "id": "x:disable", "name": "d", "type": "normal", "category": "status",
-              "power": 0, "pp": 20, "effects": [{ "kind": "disable" }] }]"#,
+              "power": 0, "pp": 20, "effects": [{ "kind": "disable" }] },
+            { "id": "x:imprison", "name": "i", "type": "psychic", "category": "status",
+              "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "imprison" }] }]"#,
     )])
     .unwrap();
     let messages = |e| -> Vec<String> {
@@ -420,7 +422,7 @@ fn volatile_moves_are_rejected_before_their_generation() {
         .collect()
     };
     let rb = messages(monforge_rules::Edition::RedBlue);
-    for expected in ["no taunt", "no torment", "no curse"] {
+    for expected in ["no taunt", "no torment", "no curse", "no imprison"] {
         assert!(
             rb.iter().any(|m| m.contains(expected)),
             "{expected}: {rb:?}"

@@ -163,6 +163,10 @@ fn dex() -> TestDex {
             ..mv("torment", Type::Dark, Status, 0, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::Imprison],
+            ..mv("imprison", Type::Psychic, Status, 0, User)
+        },
+        MoveDef {
             effects: vec![MoveEffect::Curse],
             ..mv("curse", Type::Ghost, Status, 0, User)
         },
@@ -497,6 +501,13 @@ fn dex() -> TestDex {
             "",
         ),
         sp("brick", vec![Type::Normal], 60, &["curse", "tackle"], ""),
+        sp(
+            "sealer",
+            vec![Type::Psychic],
+            80,
+            &["imprison", "tackle"],
+            "",
+        ),
         sp(
             "duelist",
             vec![Type::Normal],
@@ -2719,6 +2730,57 @@ fn critical_captures_follow_the_caught_species() {
         assert!(
             !log.iter()
                 .any(|e| matches!(e, BattleEvent::CaptureAttempt { critical: true, .. }))
+        );
+    }
+}
+
+#[test]
+fn imprison_seals_shared_moves_while_the_user_stays() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "sealer", 40, 1), make(&d, "brick", 40, 3)],
+        vec![make(&d, "brick", 40, 2)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(
+        log.contains(&BattleEvent::Imprisoned { pos: p(0, 0) }),
+        "{log:?}"
+    );
+    // Tackle is shared and sealed; curse is not.
+    assert_eq!(
+        b.validate(&d, p(1, 0), &Action::mv(1)),
+        Err(ActionError::MoveBlocked(1, MoveBlock::Imprisoned))
+    );
+    assert!(b.legal_actions(p(1, 0)).contains(&Action::mv(0)));
+    assert!(!b.legal_actions(p(1, 0)).contains(&Action::mv(1)));
+    // The user is not affected by its own seal; imprisoning twice fails.
+    assert!(b.legal_actions(p(0, 0)).contains(&Action::mv(1)));
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(0, 0) }));
+    // Switching the user out lifts the seal.
+    b.play_turn(&d, [Action::Switch { party: 1 }, Action::mv(0)])
+        .unwrap();
+    assert!(b.legal_actions(p(1, 0)).contains(&Action::mv(1)));
+
+    // Gen 4 needs a shared move, Gen 5+ does not.
+    let gen4 = RuleProfile::new(Edition::Platinum, Compatibility::EditionAccurate);
+    let gen5 = RuleProfile::new(Edition::BlackWhite, Compatibility::EditionAccurate);
+    for (profile, works) in [(gen4, false), (gen5, true)] {
+        let mut b = battle_in(
+            profile,
+            &d,
+            vec![make(&d, "sealer", 40, 1)],
+            vec![make(&d, "duelist", 40, 2)],
+            1,
+        );
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert_eq!(
+            log.contains(&BattleEvent::Imprisoned { pos: p(0, 0) }),
+            works,
+            "{log:?}"
         );
     }
 }

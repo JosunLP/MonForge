@@ -278,6 +278,16 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} can't use {move} after the taunt!",
     ),
     (
+        "ui.ev.imprisoned",
+        "{who} versiegelt die Attacken, die es kennt!",
+        "{who} sealed the moves it knows!",
+    ),
+    (
+        "ui.ev.blocked_imprisoned",
+        "{who} kann das versiegelte {move} nicht einsetzen!",
+        "{who} can't use the sealed {move}!",
+    ),
+    (
         "ui.ev.blocked_tormented",
         "{who} kann {move} nicht zweimal hintereinander einsetzen!",
         "{who} can't use {move} twice in a row!",

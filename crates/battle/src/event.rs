@@ -198,6 +198,10 @@ pub enum BattleEvent {
     Tormented {
         pos: Position,
     },
+    /// Opponents of `pos` cannot use moves `pos` knows.
+    Imprisoned {
+        pos: Position,
+    },
     /// The chosen move of `pos` could not be used.
     MoveBlocked {
         pos: Position,
@@ -346,4 +350,6 @@ pub enum MoveBlock {
     Disabled,
     Taunted,
     Tormented,
+    /// An opponent on the field imprisons the move.
+    Imprisoned,
 }

@@ -227,6 +227,9 @@ pub struct Combatant {
     /// Loses 1/4 of its max HP at the end of every turn.
     #[serde(default)]
     pub cursed: bool,
+    /// Opponents cannot use moves this creature knows.
+    #[serde(default)]
+    pub imprisoning: bool,
     /// Position whose creature is healed by this creature's seed.
     #[serde(default)]
     pub seeded_by: Option<Position>,
@@ -288,6 +291,7 @@ impl Combatant {
             taunt: None,
             tormented: false,
             cursed: false,
+            imprisoning: false,
             item_knocked_off: false,
             original_item: None,
             battle_ability: None,
@@ -408,6 +412,7 @@ impl Combatant {
         self.taunt = None;
         self.tormented = false;
         self.cursed = false;
+        self.imprisoning = false;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
         }
@@ -786,7 +791,7 @@ impl Battle {
             return Vec::new();
         }
         let c = self.combatant(pos);
-        let mut out: Vec<Action> = c.usable_slots().into_iter().map(Action::mv).collect();
+        let mut out: Vec<Action> = self.usable_slots(pos).into_iter().map(Action::mv).collect();
         if out.is_empty() {
             out.push(Action::Struggle);
         }
@@ -799,6 +804,30 @@ impl Battle {
             }
         }
         out
+    }
+
+    /// Why move `slot` of `pos` cannot be used right now: the creature's
+    /// own blocks or an imprisoning opponent that knows the move.
+    pub fn move_block(&self, pos: Position, slot: u8) -> Option<MoveBlock> {
+        let c = self.combatant(pos);
+        if let Some(reason) = c.move_block(slot) {
+            return Some(reason);
+        }
+        let id = &c.creature.moves.get(usize::from(slot))?.id;
+        self.opponents(pos)
+            .into_iter()
+            .map(|o| self.combatant(o))
+            .any(|o| o.imprisoning && o.creature.moves.iter().any(|m| &m.id == id))
+            .then_some(MoveBlock::Imprisoned)
+    }
+
+    /// Move slots `pos` can choose (PP left, not locked or blocked).
+    pub fn usable_slots(&self, pos: Position) -> Vec<u8> {
+        self.combatant(pos)
+            .usable_slots()
+            .into_iter()
+            .filter(|&s| self.move_block(pos, s).is_none())
+            .collect()
     }
 
     fn can_run(&self, side: SideId) -> bool {
@@ -838,7 +867,7 @@ impl Battle {
                 {
                     return Err(ActionError::ChoiceLocked(lock));
                 }
-                if let Some(reason) = c.move_block(*slot) {
+                if let Some(reason) = self.move_block(pos, *slot) {
                     return Err(ActionError::MoveBlocked(*slot, reason));
                 }
                 if let Some(t) = target
@@ -852,7 +881,7 @@ impl Battle {
                 Ok(())
             }
             Action::Struggle => {
-                if !c.usable_slots().is_empty() {
+                if !self.usable_slots(pos).is_empty() {
                     Err(ActionError::StruggleNotAllowed)
                 } else {
                     Ok(())
@@ -1693,7 +1722,7 @@ impl Battle {
         }
         let struggle_move = slot.is_none();
         if let Some(slot) = slot
-            && let Some(reason) = self.combatant(user).move_block(slot)
+            && let Some(reason) = self.move_block(user, slot)
         {
             if let Some(m) = self.combatant(user).creature.moves.get(usize::from(slot)) {
                 events.push(BattleEvent::MoveBlocked {
@@ -2225,6 +2254,25 @@ impl Battle {
                     } else {
                         self.combatant_mut(target).tormented = true;
                         events.push(BattleEvent::Tormented { pos: target });
+                    }
+                }
+                MoveEffect::Imprison => {
+                    let c = self.combatant(user);
+                    let shared = self.opponents(user).into_iter().any(|o| {
+                        self.combatant(o)
+                            .creature
+                            .moves
+                            .iter()
+                            .any(|m| c.creature.moves.iter().any(|own| own.id == m.id))
+                    });
+                    if !self.profile.has_imprison()
+                        || c.imprisoning
+                        || (self.profile.imprison_needs_shared_move() && !shared)
+                    {
+                        events.push(BattleEvent::StatusFailed { pos: user });
+                    } else {
+                        self.combatant_mut(user).imprisoning = true;
+                        events.push(BattleEvent::Imprisoned { pos: user });
                     }
                 }
                 MoveEffect::Curse => {
