@@ -3,3 +3,4 @@
 *.sav.tmp
 /apps/mobile/android/jniLibs/
 /build/
+/dist

@@ -26,7 +26,7 @@ Frühe Entwicklung: Kern (Phase 0–2) und Plattformprototyp (Phase 1).
 | [`monforge-runtime`](crates/runtime-bevy) | Bevy-0.20-Runtime: Overworld mit Dialogen, Kampf-UI, Touch/Maus/Tastatur/Gamepad, prozedurales Audio, Autosave, Lifecycle (Hintergrund/Fortsetzen) |
 | [`monforge-desktop`](apps/desktop) | `monforge-play` für Windows, macOS, Linux |
 | [`monforge-mobile`](apps/mobile) | Einstiegspunkt für Android (`.so`) und iOS (`.a`) |
-| [`monforge-cli`](tools/cli) | `monforge profiles`, `validate`, `new`, `battle` |
+| [`monforge-cli`](tools/cli) | `monforge profiles`, `validate`, `new`, `battle`, `build` |
 
 Das Beispielprojekt ist als spielbarer Vertical Slice angelegt: Zuhause,
 Stadt, Labor und Route mit Startkreatur, wilden Begegnungen, zwei Trainern,
@@ -79,6 +79,16 @@ cargo run -p monforge-cli -- battle examples/starter-adventure --double --a demo
 
 ```bash
 cargo run -p monforge-cli -- new my-game --profile gen6-oras
+```
+
+Build-Pipeline (Konzept §15.1): prüft Konfiguration und Inhalte, packt das
+Projekt mit Prüfsummen, kompiliert den Desktop-Player und schreibt
+`build-report.json`. Schritte, die eine externe Umgebung brauchen
+(Signieren, Xcode, Android-SDK), werden als `external` mit dem nötigen
+Befehl ausgewiesen.
+
+```bash
+cargo run -p monforge-cli -- build examples/starter-adventure --out dist
 ```
 
 Regelprofile: `gen1-rb`, `gen1-y`, `gen2-gs`, `gen2-c`, `gen3-rs`, `gen3-e`,

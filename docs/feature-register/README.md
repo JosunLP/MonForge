@@ -51,7 +51,7 @@ aktuell **kein** Feature den Status `fertig`.
 | CNT-PACK | JSON-Content (Arten, Attacken, Fähigkeiten, Items, Trainer, Karten inkl. Begegnungen, Aliase, Sprachdateien) mit Validierung; Laden aus Verzeichnis oder eingebettetem JSON | §6.3, §14 | teilweise | ja | — | Content-Schemaversion im Manifest (`[content] schema`, aktuell 1, unbekannte Versionen werden abgelehnt); automatische Content-Migration zwischen Schemaversionen offen, sobald es eine Version 2 gibt |
 | CNT-PROJECT | `monforge.toml` mit Profil-/Feature-/Plattformprüfung | §7.4 | teilweise | ja | — | Modulabhängigkeiten über Features hinaus offen |
 | SAVE-CORE | Versionierte Speicherstände, Prüfsumme, atomares Schreiben, Backup, Migrationen (Schema 1 → 2); Autosave nach Ereignissen und regelmäßige Checkpoints alle `checkpoint_steps` Schritte (`monforge.toml [world]`, Standard 64, 0 = aus); laufende Ereignisskripte inkl. offener Auswahl werden mit ihrer Ausführungsposition gespeichert | §13 | teilweise | ja | — | Mehrere Spielstand-Slots, Cloud-Sync, Speicherstand-Vorschau offen |
-| CLI-BASE | `monforge profiles/validate/new/battle` (Teams, `--double`) | §4 | teilweise | manuell | — | Build-Pipeline (§15.1) offen |
+| CLI-BASE | `monforge profiles/validate/new/battle` (Teams, `--double`), `monforge build` (§15.1: Konfiguration, Inhalte, Ressourcenpaket mit `content.lock.json`-Prüfsummen, Desktop-Kompilierung und -Paket mit Startskript, `build-report.json` mit allen zehn Schritten) | §4, §15.1 | teilweise | ja (`tools/cli/tests/build.rs`) | — | Module, Asset-Konvertierung, Signieren und Start-Tests nur als Bericht (`skipped`/`external`); Mobile-Builds betten noch den Beispielinhalt ein, projektspezifische Mobile-Pakete offen |
 
 ### Kampf: Fähigkeiten, Items, Wetter
 

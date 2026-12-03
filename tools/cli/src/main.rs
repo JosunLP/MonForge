@@ -1,6 +1,8 @@
 //! `monforge` — project management, validation and headless simulation
 //! (concept §4, §15.1).
 
+mod build;
+
 use clap::{Parser, Subcommand};
 use monforge_battle::{
     Battle, BattleEvent, BattleFormat, BattleKind, Position,
@@ -36,6 +38,21 @@ enum Command {
         /// Rule profile id, e.g. gen6-xy.
         #[arg(long, default_value = "gen6-xy")]
         profile: String,
+    },
+    /// Run the build pipeline (concept §15.1) and write a build report.
+    Build {
+        #[arg(default_value = ".")]
+        project: PathBuf,
+        #[arg(long, value_enum, default_value = "desktop")]
+        target: build::Target,
+        /// Output directory.
+        #[arg(long, default_value = "dist")]
+        out: PathBuf,
+        #[arg(long)]
+        release: bool,
+        /// Only validate and pack the project, do not compile.
+        #[arg(long)]
+        no_compile: bool,
     },
     /// Run a headless AI-vs-AI battle between two teams.
     Battle {
@@ -75,6 +92,19 @@ fn main() -> ExitCode {
         }
         Command::Validate { project } => validate(&project),
         Command::New { dir, profile } => scaffold(&dir, &profile),
+        Command::Build {
+            project,
+            target,
+            out,
+            release,
+            no_compile,
+        } => build::build(&build::BuildOptions {
+            project,
+            target,
+            out,
+            release,
+            no_compile,
+        }),
         Command::Battle {
             project,
             a,
