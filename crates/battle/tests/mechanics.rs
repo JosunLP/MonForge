@@ -1967,3 +1967,98 @@ fn critical_hits_treat_stat_stages_per_generation() {
         }
     }
 }
+
+// ---------------------------------------------------------------------
+// Triple battles (BTL-DOUBLE)
+// ---------------------------------------------------------------------
+
+fn triple(profile: RuleProfile, d: &TestDex, seed: u64) -> Result<Battle, BattleError> {
+    let team = |s: u64| {
+        vec![
+            make(d, "pup", 30, s),
+            make(d, "seal", 30, s + 1),
+            make(d, "dog", 30, s + 2),
+        ]
+    };
+    Battle::with_format(
+        profile,
+        d,
+        BattleKind::Trainer,
+        BattleFormat::Triple,
+        [("A".into(), team(1)), ("B".into(), team(10))],
+        seed,
+    )
+    .map(|(b, _)| b)
+}
+
+#[test]
+fn triple_battles_exist_from_generation_five() {
+    let d = dex();
+    assert!(matches!(
+        triple(edition(Edition::Platinum), &d, 1),
+        Err(BattleError::UnsupportedFormat)
+    ));
+    let b = triple(edition(Edition::BlackWhite), &d, 1).unwrap();
+    assert_eq!(b.live_slots(0).len(), 3);
+    assert_eq!(b.live_slots(1).len(), 3);
+}
+
+#[test]
+fn outer_creatures_in_triples_only_reach_adjacent_ones() {
+    let d = dex();
+    let mut b = triple(xy(), &d, 1).unwrap();
+    // The left creature reaches the opposing left and centre, not the right.
+    assert_eq!(b.adjacent_opponents(p(0, 0)), vec![p(1, 0), p(1, 1)]);
+    assert_eq!(b.adjacent_opponents(p(0, 1)).len(), 3);
+    let far = Action::Move {
+        slot: 0,
+        target: Some(p(1, 2)),
+    };
+    assert_eq!(
+        b.validate(&d, p(0, 0), &far),
+        Err(ActionError::InvalidTarget(p(1, 2)))
+    );
+    // Surf (all opponents) from the seal in the centre reaches all foes.
+    let surf = Action::Move {
+        slot: 0,
+        target: None,
+    };
+    let mut choices = vec![(p(0, 1), surf)];
+    for pos in [p(0, 0), p(0, 2), p(1, 0), p(1, 1), p(1, 2)] {
+        choices.push((pos, Action::mv(0)));
+    }
+    let log = b.play_turn_with(&d, choices).unwrap();
+    let seal_hits = log
+        .iter()
+        .skip_while(|e| !matches!(e, BattleEvent::MoveUsed { pos, .. } if *pos == p(0, 1)))
+        .skip(1)
+        .take_while(|e| !matches!(e, BattleEvent::MoveUsed { .. }))
+        .filter(|e| matches!(e, BattleEvent::Damaged { target, .. } if target.side == 1))
+        .count();
+    assert_eq!(seal_hits, 3, "the centre reaches all three");
+}
+
+#[test]
+fn triple_ai_battles_terminate_and_are_deterministic() {
+    let d = dex();
+    let run = |seed: u64| {
+        let mut b = triple(xy(), &d, seed).unwrap();
+        let mut log = Vec::new();
+        let mut ai = Rng::from_seed(seed);
+        for _ in 0..300 {
+            if b.is_over() {
+                break;
+            }
+            let mut choices = choose_actions(&b, &d, 0, AiPolicy::Smart, &mut ai);
+            choices.extend(choose_actions(&b, &d, 1, AiPolicy::Greedy, &mut ai));
+            log.extend(b.play_turn_with(&d, choices).unwrap());
+            log.extend(auto_replace(&mut b, 0));
+            log.extend(auto_replace(&mut b, 1));
+        }
+        assert!(b.is_over());
+        log
+    };
+    for seed in 0..4 {
+        assert_eq!(run(seed), run(seed));
+    }
+}

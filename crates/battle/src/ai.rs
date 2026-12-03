@@ -32,7 +32,7 @@ fn damage_score(battle: &Battle, user_types: &[Type], mv: &MoveDef, foe: Positio
 /// Scores every legal move action (with its best target) for a position.
 pub fn score_moves(battle: &Battle, dex: &dyn Dex, pos: Position) -> Vec<Candidate> {
     let me = battle.combatant(pos);
-    let foes: Vec<Position> = battle.live_slots(1 - pos.side);
+    let foes: Vec<Position> = battle.adjacent_opponents(pos);
     battle
         .legal_actions(pos)
         .into_iter()
@@ -56,7 +56,7 @@ pub fn score_moves(battle: &Battle, dex: &dyn Dex, pos: Position) -> Vec<Candida
                     let loss: u32 = battle
                         .live_slots(pos.side)
                         .into_iter()
-                        .filter(|a| *a != pos)
+                        .filter(|a| *a != pos && battle.adjacent(pos, *a))
                         .map(score_vs)
                         .sum();
                     (gain.saturating_sub(loss), None)
@@ -234,7 +234,7 @@ fn spread_target(
     };
     let best = damage_score(battle, &me.types, mv, t);
     battle
-        .live_slots(1 - pos.side)
+        .adjacent_opponents(pos)
         .into_iter()
         .filter(|f| *f != t && !plan.targets.contains(f))
         .map(|f| (damage_score(battle, &me.types, mv, f), f))

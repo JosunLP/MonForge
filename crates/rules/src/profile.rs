@@ -309,6 +309,11 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Triple battles exist from Gen 5 (concept §8.2).
+    pub fn has_triple_battles(&self) -> bool {
+        self.gen_no() >= 5
+    }
+
     pub fn has_triple_and_rotation_battles(&self) -> bool {
         self.gen_no() >= 5
     }

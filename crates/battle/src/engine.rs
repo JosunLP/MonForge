@@ -50,6 +50,9 @@ pub enum BattleFormat {
     #[default]
     Single,
     Double,
+    /// Three creatures per side (Gen 5+); only adjacent creatures can be
+    /// targeted.
+    Triple,
 }
 
 impl BattleFormat {
@@ -57,6 +60,7 @@ impl BattleFormat {
         match self {
             BattleFormat::Single => 1,
             BattleFormat::Double => 2,
+            BattleFormat::Triple => 3,
         }
     }
 }
@@ -510,7 +514,12 @@ impl Battle {
         sides: [(String, Vec<Creature>); 2],
         seed: u64,
     ) -> Result<(Self, Vec<BattleEvent>), BattleError> {
-        if format == BattleFormat::Double && !profile.has_double_battles() {
+        let supported = match format {
+            BattleFormat::Single => true,
+            BattleFormat::Double => profile.has_double_battles(),
+            BattleFormat::Triple => profile.has_triple_battles(),
+        };
+        if !supported {
             return Err(BattleError::UnsupportedFormat);
         }
         let slots = format.slots();
@@ -626,7 +635,32 @@ impl Battle {
     fn ally(&self, pos: Position) -> Option<Position> {
         (0..self.side(pos.side).active.len() as u8)
             .map(|slot| Position::new(pos.side, slot))
-            .find(|p| *p != pos)
+            .find(|p| *p != pos && self.adjacent(pos, *p))
+    }
+
+    /// Column of a position on the field: slot `i` of one side faces
+    /// slot `i` of the other.
+    fn column(&self, pos: Position) -> i8 {
+        pos.slot as i8
+    }
+
+    /// Whether two positions are adjacent (concept §8.2). In singles and
+    /// doubles everything is adjacent; in triples the outer creatures do
+    /// not reach the far outer creature of the other side.
+    pub fn adjacent(&self, a: Position, b: Position) -> bool {
+        if a.side == b.side {
+            (i16::from(a.slot) - i16::from(b.slot)).abs() <= 1
+        } else {
+            (self.column(a) - self.column(b)).abs() <= 1
+        }
+    }
+
+    /// Live opponents a creature can reach with an adjacent move.
+    pub fn adjacent_opponents(&self, pos: Position) -> Vec<Position> {
+        self.live_slots(1 - pos.side)
+            .into_iter()
+            .filter(|p| self.adjacent(pos, *p))
+            .collect()
     }
 
     fn opponents(&self, pos: Position) -> Vec<Position> {
@@ -743,7 +777,8 @@ impl Battle {
                 if let Some(t) = target
                     && (*t == pos
                         || t.side > 1
-                        || usize::from(t.slot) >= self.side(t.side).active.len())
+                        || usize::from(t.slot) >= self.side(t.side).active.len()
+                        || !self.adjacent(pos, *t))
                 {
                     return Err(ActionError::InvalidTarget(*t));
                 }
@@ -1497,19 +1532,22 @@ impl Battle {
             MoveTarget::User => vec![user],
             MoveTarget::Field => Vec::new(),
             MoveTarget::Ally => self.ally(user).filter(alive).into_iter().collect(),
-            MoveTarget::AllOpponents => self.opponents(user),
+            MoveTarget::AllOpponents => self.adjacent_opponents(user),
             MoveTarget::AllOthers => self
                 .live_positions()
                 .into_iter()
-                .filter(|p| *p != user)
+                .filter(|p| *p != user && self.adjacent(user, *p))
                 .collect(),
             MoveTarget::Opponent => {
-                if let Some(t) = chosen.filter(|t| *t != user && alive(t)) {
+                if let Some(t) =
+                    chosen.filter(|t| *t != user && alive(t) && self.adjacent(user, *t))
+                {
                     return vec![t];
                 }
                 // Retarget: prefer the opponent facing the user.
-                let mut opps = self.opponents(user);
-                opps.sort_by_key(|p| (p.slot != user.slot, p.slot));
+                let col = self.column(user);
+                let mut opps = self.adjacent_opponents(user);
+                opps.sort_by_key(|p| ((self.column(*p) - col).abs(), p.slot));
                 opps.into_iter().take(1).collect()
             }
         }

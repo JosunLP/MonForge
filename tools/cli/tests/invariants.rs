@@ -55,21 +55,21 @@ fn check(battle: &Battle, ctx: &str) {
 
 fn play(profile: &RuleProfile, pack: &ContentPack, seed: u64) -> Vec<String> {
     let mut rng = Rng::from_seed(seed);
-    let format = if profile.has_double_battles() && rng.below(2) == 0 {
-        BattleFormat::Double
-    } else {
-        BattleFormat::Single
+    let format = match rng.below(3) {
+        1 if profile.has_double_battles() => BattleFormat::Double,
+        2 if profile.has_triple_battles() => BattleFormat::Triple,
+        _ => BattleFormat::Single,
     };
     let mut a = party(profile, pack, &mut rng);
     let mut b = party(profile, pack, &mut rng);
-    if format == BattleFormat::Double {
-        while a.len() < 2 {
-            a.extend(party(profile, pack, &mut rng));
-        }
-        while b.len() < 2 {
-            b.extend(party(profile, pack, &mut rng));
-        }
+    while a.len() < format.slots() {
+        a.extend(party(profile, pack, &mut rng));
     }
+    while b.len() < format.slots() {
+        b.extend(party(profile, pack, &mut rng));
+    }
+    a.truncate(6);
+    b.truncate(6);
     let (mut battle, events) = Battle::with_format(
         profile.clone(),
         pack,
