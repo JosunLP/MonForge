@@ -1068,7 +1068,15 @@ fn the_register_records_seen_and_caught_species() {
     walk(&mut app, Up, 5);
     walk(&mut app, Right, 2);
     for _ in 0..60 {
-        walk(&mut app, Up, 1);
+        send(&mut app, Command::Step(Up));
+        if let Some(b) = &session(&app).battle {
+            // The battle knows the caught count (critical captures).
+            assert_eq!(
+                usize::from(b.caught_species),
+                session(&app).register.caught_count()
+            );
+        }
+        settle(&mut app);
         walk(&mut app, Down, 1);
         if session(&app).register.seen_count() > 1 {
             break;

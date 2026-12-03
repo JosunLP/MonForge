@@ -551,6 +551,8 @@ impl Session {
             .map(|(id, n)| (id.clone(), *n))
             .collect();
         battle.set_bag(0, bag);
+        self.update_register();
+        battle.caught_species = u16::try_from(self.register.caught_count()).unwrap_or(u16::MAX);
         self.log.clear();
         self.field.clear();
         self.log.push(intro);

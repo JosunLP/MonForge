@@ -4,8 +4,8 @@
 //! factor), the gen 2 algorithm (including its status bonus that only
 //! counts sleep and freeze) and the gen 3–4 shake formula, used for gen
 //! 3–6 profiles with the gen 5+ sleep/freeze multiplier of 2.5.
-//! Open (see feature register `CAP-*`): gen 5 grass/dex modifiers and
-//! critical captures, special ball conditions.
+//! Gen 5+ critical captures depend on the number of species caught.
+//! Open (see feature register `CAP-*`): gen 5 grass modifier.
 
 use crate::{Rng, RuleProfile, isqrt};
 use monforge_domain::NonVolatileStatus;
@@ -19,6 +19,8 @@ pub struct CaptureInput {
     /// Ball multiplier in 4096ths (4096 = 1×).
     pub ball_modifier: u32,
     pub status: Option<NonVolatileStatus>,
+    /// Species the player has caught (gen 5+ critical captures).
+    pub caught_species: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +28,9 @@ pub struct CaptureResult {
     pub caught: bool,
     /// Number of shakes shown before breaking free (0–3), or 3 when caught.
     pub shakes: u8,
+    /// A critical capture (gen 5+): one shake check decides.
+    #[serde(default)]
+    pub critical: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -100,6 +105,7 @@ fn capture_gen1(i: &CaptureInput, rng: &mut Rng) -> CaptureResult {
     if caught {
         return CaptureResult {
             caught: true,
+            critical: false,
             shakes: 3,
         };
     }
@@ -118,6 +124,7 @@ fn capture_gen1(i: &CaptureInput, rng: &mut Rng) -> CaptureResult {
     };
     CaptureResult {
         caught: false,
+        critical: false,
         shakes,
     }
 }
@@ -153,6 +160,7 @@ fn capture_gen2(i: &CaptureInput, rng: &mut Rng) -> CaptureResult {
     let caught = rng.below(256) <= a;
     CaptureResult {
         caught,
+        critical: false,
         shakes: if caught { 3 } else { shakes_from(a) },
     }
 }
@@ -164,6 +172,26 @@ pub fn shake_threshold(a: u32) -> u32 {
     }
     let inner = 16_711_680 / u64::from(a.max(1));
     (1_048_560 / isqrt(isqrt(inner)).max(1)) as u32
+}
+
+/// Chance of a critical capture out of 256 (gen 5+): the modified catch
+/// rate `a` times a factor for the species caught so far (more than 600:
+/// 2.5, 450: 2, 300: 1.5, 150: 1, 30: 0.5, otherwise 0), divided by 6.
+/// Earlier generations have no critical captures.
+pub fn critical_capture_chance(profile: &RuleProfile, a: u32, caught_species: u16) -> u32 {
+    if profile.gen_no() < 5 {
+        return 0;
+    }
+    // Factor in halves.
+    let halves = match caught_species {
+        601.. => 5,
+        451..=600 => 4,
+        301..=450 => 3,
+        151..=300 => 2,
+        31..=150 => 1,
+        _ => 0,
+    };
+    a.min(255) * halves / 12
 }
 
 pub fn attempt_capture(
@@ -184,20 +212,32 @@ pub fn attempt_capture(
     if a >= 255 {
         return Ok(CaptureResult {
             caught: true,
+            critical: false,
             shakes: 3,
         });
     }
     let b = shake_threshold(a);
+    let critical = critical_capture_chance(profile, a, input.caught_species);
+    if critical > 0 && rng.below(256) < critical {
+        let caught = u32::from(rng.next_u16()) < b;
+        return Ok(CaptureResult {
+            caught,
+            shakes: u8::from(caught),
+            critical: true,
+        });
+    }
     for shakes in 0..4u8 {
         if u32::from(rng.next_u16()) >= b {
             return Ok(CaptureResult {
                 caught: false,
+                critical: false,
                 shakes: shakes.min(3),
             });
         }
     }
     Ok(CaptureResult {
         caught: true,
+        critical: false,
         shakes: 3,
     })
 }
@@ -215,11 +255,13 @@ mod tests {
             catch_rate: 45,
             ball_modifier: 4096,
             status: None,
+            caught_species: 0,
         };
         assert_eq!(modified_rate(&i), 15);
         let low = CaptureInput {
             current_hp: 1,
             status: Some(NonVolatileStatus::Sleep),
+            caught_species: 0,
             ..i
         };
         assert!(modified_rate(&low) > 80);
@@ -234,6 +276,7 @@ mod tests {
             catch_rate: 255,
             ball_modifier: 4096 * 2,
             status: None,
+            caught_species: 0,
         };
         let r = attempt_capture(&xy, &i, &mut Rng::from_seed(0)).unwrap();
         assert!(r.caught);
@@ -249,6 +292,7 @@ mod tests {
             catch_rate: 45,
             ball_modifier: 4096,
             status: None,
+            caught_species: 0,
         };
         let mut rng = Rng::from_seed(99);
         let caught = (0..20_000)
@@ -265,6 +309,7 @@ mod tests {
             catch_rate: rate,
             ball_modifier: ball,
             status: None,
+            caught_species: 0,
         }
     }
 
@@ -290,6 +335,7 @@ mod tests {
         // factor: 25/256 + 46/256 * 86/256 ≈ 15.8 %.
         let asleep = CaptureInput {
             status: Some(NonVolatileStatus::Sleep),
+            caught_species: 0,
             ..full
         };
         let s = rate_of(&rb, &asleep, 20_000);
@@ -314,12 +360,14 @@ mod tests {
         // Paralysis gives nothing (original bug), sleep +10 → 26/256.
         let para = CaptureInput {
             status: Some(NonVolatileStatus::Paralysis),
+            caught_species: 0,
             ..full
         };
         let p = rate_of(&gs, &para, 20_000);
         assert!((1050..1450).contains(&p), "{p}");
         let sleep = CaptureInput {
             status: Some(NonVolatileStatus::Sleep),
+            caught_species: 0,
             ..full
         };
         let s = rate_of(&gs, &sleep, 20_000);
@@ -327,9 +375,57 @@ mod tests {
     }
 
     #[test]
+    fn critical_captures_need_gen5_and_caught_species() {
+        let gen4 = RuleProfile::new(Edition::Platinum, Compatibility::Modernized);
+        let gen5 = RuleProfile::new(Edition::BlackWhite, Compatibility::Modernized);
+        assert_eq!(critical_capture_chance(&gen4, 120, 700), 0);
+        assert_eq!(critical_capture_chance(&gen5, 120, 30), 0);
+        // 120 × 0.5 / 6 = 10, 120 × 1 / 6 = 20, 120 × 2.5 / 6 = 50.
+        assert_eq!(critical_capture_chance(&gen5, 120, 31), 10);
+        assert_eq!(critical_capture_chance(&gen5, 120, 151), 20);
+        assert_eq!(critical_capture_chance(&gen5, 120, 601), 50);
+        // Capped at a = 255: 255 × 2 / 6 = 85.
+        assert_eq!(critical_capture_chance(&gen5, 300, 500), 85);
+    }
+
+    #[test]
+    fn critical_captures_show_one_shake() {
+        let gen5 = RuleProfile::new(Edition::BlackWhite, Compatibility::Modernized);
+        let mut i = input(100, 50, 120, 4096);
+        i.caught_species = 649;
+        let mut rng = Rng::from_seed(5);
+        let results: Vec<CaptureResult> = (0..4000)
+            .map(|_| attempt_capture(&gen5, &i, &mut rng).unwrap())
+            .collect();
+        let critical: Vec<_> = results.iter().filter(|r| r.critical).collect();
+        // Chance a = 100: 100 × 2.5 / 6 = 41 of 256 ≈ 16 %.
+        let a = modified_rate_gen5(&i);
+        assert_eq!(critical_capture_chance(&gen5, a, 649), a * 5 / 12);
+        let expected = 4000 * (a * 5 / 12) / 256;
+        let n = critical.len() as u32;
+        assert!(
+            n * 10 > expected * 8 && n * 10 < expected * 12,
+            "{n} vs {expected}"
+        );
+        assert!(critical.iter().all(|r| r.shakes == u8::from(r.caught)));
+        // One shake check catches far more often than four.
+        let crit_rate = critical.iter().filter(|r| r.caught).count() * 100 / critical.len();
+        let normal: Vec<_> = results.iter().filter(|r| !r.critical).collect();
+        let normal_rate = normal.iter().filter(|r| r.caught).count() * 100 / normal.len();
+        assert!(crit_rate > normal_rate + 10, "{crit_rate} vs {normal_rate}");
+        // Without caught species the random stream is unchanged.
+        i.caught_species = 0;
+        let (mut r1, mut r2) = (Rng::from_seed(9), Rng::from_seed(9));
+        let with = attempt_capture(&gen5, &i, &mut r1).unwrap();
+        i.caught_species = 30;
+        assert_eq!(attempt_capture(&gen5, &i, &mut r2).unwrap(), with);
+    }
+
+    #[test]
     fn gen5_sleep_multiplier_is_two_and_a_half() {
         let i = CaptureInput {
             status: Some(NonVolatileStatus::Sleep),
+            caught_species: 0,
             ..input(100, 100, 45, 4096)
         };
         // a = 15 before status; gen 3–4: 30, gen 5+: 37.

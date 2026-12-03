@@ -1209,7 +1209,8 @@ fn master_ball_catches_wild_creature() {
     assert!(log.contains(&BattleEvent::CaptureAttempt {
         target: p(1, 0),
         shakes: 3,
-        caught: true
+        caught: true,
+        critical: false
     }));
 }
 
@@ -2639,5 +2640,85 @@ fn curse_depends_on_the_users_type() {
             delta,
             stage: delta
         }));
+    }
+}
+
+#[test]
+fn critical_captures_follow_the_caught_species() {
+    let d = dex();
+    let attempts = |caught_species: u16| -> Vec<(u8, bool, bool)> {
+        (0..80)
+            .filter_map(|seed| {
+                let (mut battle, _) = Battle::new(
+                    xy(),
+                    &d,
+                    BattleKind::Wild,
+                    [
+                        ("A".into(), vec![make(&d, "pup", 50, 1)]),
+                        ("wild".into(), vec![make(&d, "dog", 10, seed)]),
+                    ],
+                    seed,
+                )
+                .unwrap();
+                battle.caught_species = caught_species;
+                battle.set_bag(0, vec![(id("ball"), 1)]);
+                let throw = Action::UseItem {
+                    item: id("ball"),
+                    party: None,
+                };
+                let log = battle.play_turn(&d, [throw, Action::mv(0)]).unwrap();
+                log.iter().find_map(|e| match e {
+                    BattleEvent::CaptureAttempt {
+                        shakes,
+                        caught,
+                        critical,
+                        ..
+                    } => Some((*shakes, *caught, *critical)),
+                    _ => None,
+                })
+            })
+            .collect()
+    };
+    let none = attempts(0);
+    assert_eq!(none.len(), 80);
+    assert!(
+        none.iter().all(|a| !a.2),
+        "no critical captures without species"
+    );
+    let many = attempts(700);
+    let critical: Vec<_> = many.iter().filter(|a| a.2).collect();
+    assert!(!critical.is_empty(), "700 species allow critical captures");
+    assert!(
+        critical
+            .iter()
+            .all(|(shakes, caught, _)| *shakes == u8::from(*caught))
+    );
+    // Gen 4 has no critical captures.
+    let (mut battle, _) = Battle::new(
+        RuleProfile::new(Edition::Platinum, Compatibility::EditionAccurate),
+        &d,
+        BattleKind::Wild,
+        [
+            ("A".into(), vec![make(&d, "pup", 50, 1)]),
+            ("wild".into(), vec![make(&d, "dog", 10, 3)]),
+        ],
+        3,
+    )
+    .unwrap();
+    battle.caught_species = 700;
+    for _ in 0..20 {
+        if battle.outcome.is_some() {
+            break;
+        }
+        battle.set_bag(0, vec![(id("ball"), 1)]);
+        let throw = Action::UseItem {
+            item: id("ball"),
+            party: None,
+        };
+        let log = battle.play_turn(&d, [throw, Action::mv(0)]).unwrap();
+        assert!(
+            !log.iter()
+                .any(|e| matches!(e, BattleEvent::CaptureAttempt { critical: true, .. }))
+        );
     }
 }

@@ -542,6 +542,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "Ein Teammitglied ist wieder kampfbereit!",
         "A team member was revived!",
     ),
+    (
+        "ui.ev.critical_capture",
+        "Kritischer Fang!",
+        "Critical capture!",
+    ),
     ("ui.ev.caught", "Gefangen!", "Gotcha!"),
     (
         "ui.ev.broke_free",

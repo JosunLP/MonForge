@@ -303,6 +303,9 @@ pub enum BattleEvent {
         target: Position,
         shakes: u8,
         caught: bool,
+        /// A critical capture (gen 5+).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        critical: bool,
     },
     Fainted {
         pos: Position,

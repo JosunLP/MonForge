@@ -524,11 +524,21 @@ pub fn describe(
         }
         BattleEvent::PpRestored { .. } => t(dex, "ui.ev.pp_restored"),
         BattleEvent::Revived { .. } => t(dex, "ui.ev.revived"),
-        BattleEvent::CaptureAttempt { caught, shakes, .. } => {
-            if *caught {
+        BattleEvent::CaptureAttempt {
+            caught,
+            shakes,
+            critical,
+            ..
+        } => {
+            let line = if *caught {
                 t(dex, "ui.ev.caught")
             } else {
                 tf(dex, "ui.ev.broke_free", &[("shakes", shakes)])
+            };
+            if *critical {
+                format!("{} {line}", t(dex, "ui.ev.critical_capture"))
+            } else {
+                line
             }
         }
         BattleEvent::Fainted { pos, .. } => w("ui.ev.fainted", pos),

@@ -541,6 +541,10 @@ pub struct Battle {
     /// Current weather and remaining turns (`None` = until replaced).
     #[serde(default)]
     pub weather: Option<(Weather, Option<u8>)>,
+    /// Species the player has caught; raises the chance of critical
+    /// captures from gen 5 on. Set by the caller after creation.
+    #[serde(default)]
+    pub caught_species: u16,
     rng: Rng,
     escape_attempts: u32,
     /// Positions that already acted this turn.
@@ -631,6 +635,7 @@ impl Battle {
             turn: 0,
             outcome: None,
             weather: None,
+            caught_species: 0,
             rng: Rng::from_seed(seed),
             escape_attempts: 0,
             acted: Vec::new(),
@@ -1451,6 +1456,7 @@ impl Battle {
             None => Ok(monforge_rules::capture::CaptureResult {
                 caught: true,
                 shakes: 3,
+                critical: false,
             }),
             Some(ball_modifier) => {
                 let input = CaptureInput {
@@ -1459,6 +1465,7 @@ impl Battle {
                     catch_rate,
                     ball_modifier,
                     status: c.creature.status,
+                    caught_species: self.caught_species,
                 };
                 attempt_capture(&self.profile, &input, &mut self.rng)
             }
@@ -1468,6 +1475,7 @@ impl Battle {
             target,
             shakes: result.shakes,
             caught: result.caught,
+            critical: result.critical,
         });
         if result.caught {
             let party = self.side(target.side).active[usize::from(target.slot)] as u8;
