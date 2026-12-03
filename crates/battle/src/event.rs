@@ -230,6 +230,10 @@ pub enum BattleEvent {
     ForcedOut {
         pos: Position,
     },
+    /// The creature's ability kept it from being forced off the field.
+    Anchored {
+        pos: Position,
+    },
     /// The creature's ability stopped working.
     AbilitySuppressed {
         pos: Position,

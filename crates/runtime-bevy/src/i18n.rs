@@ -340,6 +340,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} was blown away!",
     ),
     (
+        "ui.ev.anchored",
+        "{who} hat sich festgesaugt und bleibt im Kampf!",
+        "{who} anchored itself and stays in battle!",
+    ),
+    (
         "ui.result.lost",
         "Dein Team wurde besiegt...",
         "Your team was defeated...",

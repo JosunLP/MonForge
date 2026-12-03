@@ -3226,6 +3226,15 @@ impl Battle {
         is_status_move: bool,
         events: &mut Vec<BattleEvent>,
     ) {
+        if self
+            .combatant(target)
+            .ability(|a| matches!(a, AbilityEffect::Anchored))
+        {
+            if is_status_move {
+                events.push(BattleEvent::Anchored { pos: target });
+            }
+            return;
+        }
         let single = self.side(target.side).active.len() == 1;
         if self.kind == BattleKind::Wild {
             if single {

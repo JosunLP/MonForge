@@ -281,6 +281,7 @@ fn dex() -> TestDex {
             }],
         ),
         ("fleet", vec![AbilityEffect::Escape]),
+        ("anchor", vec![AbilityEffect::Anchored]),
         (
             "snare",
             vec![AbilityEffect::TrapOpponents {
@@ -569,6 +570,7 @@ fn dex() -> TestDex {
         sp("trapper", vec![Type::Normal], 70, &["tackle"], "snare"),
         sp("watcher", vec![Type::Normal], 70, &["glare", "tackle"], ""),
         sp("runner", vec![Type::Normal], 70, &["tackle"], "fleet"),
+        sp("limpet", vec![Type::Water], 30, &["tackle"], "anchor"),
         sp(
             "stoic",
             vec![Type::Normal],
@@ -2430,6 +2432,39 @@ fn roar_ends_wild_battles_in_every_generation() {
         assert!(log.contains(&BattleEvent::ForcedOut { pos: p(1, 0) }));
         assert_eq!(b.outcome, Some(Outcome::Fled { side: 1 }), "{ed:?}");
     }
+}
+
+#[test]
+fn anchored_creatures_cannot_be_forced_out() {
+    let d = dex();
+    // Trainer battle: roar fails although a reserve is ready.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "howler", 40, 1)],
+        vec![make(&d, "limpet", 40, 2), make(&d, "seal", 40, 3)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::Anchored { pos: p(1, 0) }));
+    assert!(!log.contains(&BattleEvent::ForcedOut { pos: p(1, 0) }));
+    assert_eq!(b.side(1).active, vec![0]);
+    // Wild battle: the battle goes on.
+    let (mut b, _) = Battle::with_format(
+        xy(),
+        &d,
+        BattleKind::Wild,
+        BattleFormat::Single,
+        [
+            ("A".into(), vec![make(&d, "howler", 40, 1)]),
+            ("B".into(), vec![make(&d, "limpet", 40, 2)]),
+        ],
+        1,
+    )
+    .unwrap();
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::Anchored { pos: p(1, 0) }));
+    assert_eq!(b.outcome, None);
 }
 
 // ---------------------------------------------------------------------

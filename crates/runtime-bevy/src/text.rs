@@ -418,6 +418,7 @@ pub fn describe(
         BattleEvent::TrapDamage { pos, .. } => w("ui.ev.trap_damage", pos),
         BattleEvent::TrapEnded { pos } => w("ui.ev.trap_end", pos),
         BattleEvent::ForcedOut { pos } => w("ui.ev.forced_out", pos),
+        BattleEvent::Anchored { pos } => w("ui.ev.anchored", pos),
         BattleEvent::Disabled { pos, move_id } => tf(
             dex,
             "ui.ev.disabled",
