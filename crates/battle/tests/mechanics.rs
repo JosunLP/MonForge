@@ -276,6 +276,14 @@ fn dex() -> TestDex {
                 status: NonVolatileStatus::Poison,
             }],
         ),
+        ("fleet", vec![AbilityEffect::Escape]),
+        (
+            "snare",
+            vec![AbilityEffect::TrapOpponents {
+                only_types: vec![],
+                except_types: vec![Type::Water],
+            }],
+        ),
         (
             "steady",
             [
@@ -406,6 +414,12 @@ fn dex() -> TestDex {
             vec![],
         ),
         item(
+            "smokeball",
+            ItemCategory::Held,
+            None,
+            vec![HeldEffect::Escape],
+        ),
+        item(
             "leftovers",
             ItemCategory::Held,
             None,
@@ -523,6 +537,8 @@ fn dex() -> TestDex {
             &["confuseray", "charm", "jab", "taunt"],
             "",
         ),
+        sp("trapper", vec![Type::Normal], 70, &["tackle"], "snare"),
+        sp("runner", vec![Type::Normal], 70, &["tackle"], "fleet"),
         sp(
             "stoic",
             vec![Type::Normal],
@@ -2898,4 +2914,69 @@ fn ball_bonuses_depend_on_setting_and_caught_species() {
     assert!(catches_in("duskball", "dog", 10, 0, &[], &[]) < 20);
     assert_eq!(catches_in("repeatball", "dog", 10, 0, &[], &["dog"]), 20);
     assert!(catches_in("repeatball", "dog", 10, 0, &[], &["seal"]) < 20);
+}
+
+#[test]
+fn trapping_abilities_and_escape_effects() {
+    let d = dex();
+    let wild = |profile: RuleProfile, player: Creature, foe: &str| {
+        Battle::new(
+            profile,
+            &d,
+            BattleKind::Wild,
+            [
+                ("A".into(), vec![player, make(&d, "dog", 20, 9)]),
+                ("wild".into(), vec![make(&d, foe, 90, 2)]),
+            ],
+            3,
+        )
+        .unwrap()
+        .0
+    };
+    let gen3 = RuleProfile::new(Edition::Emerald, Compatibility::EditionAccurate);
+    let leaves = |b: &Battle| {
+        let legal = b.legal_actions(p(0, 0));
+        (
+            legal.contains(&Action::Run),
+            legal.contains(&Action::Switch { party: 1 }),
+        )
+    };
+
+    // A trapping ability holds the player's creature in place.
+    let b = wild(xy(), make(&d, "pup", 20, 1), "trapper");
+    assert_eq!(leaves(&b), (false, false));
+    assert_eq!(
+        b.validate(&d, p(0, 0), &Action::Run),
+        Err(ActionError::Trapped(p(0, 0)))
+    );
+    // Excluded types and (Gen 6) ghosts are free.
+    assert_eq!(
+        leaves(&wild(xy(), make(&d, "seal", 20, 1), "trapper")),
+        (true, true)
+    );
+    assert_eq!(
+        leaves(&wild(xy(), make(&d, "jinx", 20, 1), "trapper")),
+        (true, true)
+    );
+    assert_eq!(
+        leaves(&wild(gen3.clone(), make(&d, "jinx", 20, 1), "trapper")),
+        (false, false)
+    );
+
+    // Escape effects flee for sure; from Gen 4 also while trapped, but
+    // switching stays blocked.
+    let smoke = || holding(make(&d, "pup", 5, 1), "smokeball");
+    let mut b = wild(xy(), smoke(), "trapper");
+    assert_eq!(leaves(&b), (true, false));
+    b.play_turn(&d, [Action::Run, Action::mv(0)]).unwrap();
+    assert_eq!(b.outcome, Some(Outcome::Fled { side: 0 }));
+    assert_eq!(
+        leaves(&wild(gen3.clone(), smoke(), "trapper")),
+        (false, false)
+    );
+    for (player, profile) in [(smoke(), gen3), (make(&d, "runner", 5, 1), xy())] {
+        let mut b = wild(profile, player, "dog");
+        b.play_turn(&d, [Action::Run, Action::mv(0)]).unwrap();
+        assert_eq!(b.outcome, Some(Outcome::Fled { side: 0 }));
+    }
 }

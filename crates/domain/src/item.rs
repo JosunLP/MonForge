@@ -134,6 +134,8 @@ pub enum HeldEffect {
     FocusSash,
     /// Raises the critical-hit stage by one.
     ScopeLens,
+    /// The holder always escapes from wild battles (smoke-ball-like).
+    Escape,
     /// Breeding: passes the holder's nature on (concept §8.9).
     BreedNature,
     /// Breeding: passes the holder's IV/DV of `stat` on.

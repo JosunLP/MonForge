@@ -35,6 +35,16 @@ pub enum AbilityEffect {
     },
     /// Critical hits cannot occur against this creature.
     CritImmunity,
+    /// Always escapes from wild battles (run-away-like).
+    Escape,
+    /// Adjacent opponents cannot switch or flee. Only opponents with one
+    /// of `only_types` (if given) and none of `except_types` are held.
+    TrapOpponents {
+        #[serde(default)]
+        only_types: Vec<Type>,
+        #[serde(default)]
+        except_types: Vec<Type>,
+    },
     /// Same-type attack bonus is 2× instead of 1.5×.
     Adaptability,
     /// Moves with base power ≤ `max_power` get 1.5× power.

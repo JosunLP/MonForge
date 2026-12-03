@@ -352,6 +352,16 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// From Gen 4, escape items and abilities also work while trapped.
+    pub fn escape_ignores_traps(&self) -> bool {
+        self.gen_no() >= 4
+    }
+
+    /// From Gen 6, ghost types cannot be trapped.
+    pub fn ghosts_escape_traps(&self) -> bool {
+        self.gen_no() >= 6
+    }
+
     /// Imprison exists from Gen 3.
     pub fn has_imprison(&self) -> bool {
         self.gen_no() >= 3

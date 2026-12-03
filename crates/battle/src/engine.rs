@@ -807,20 +807,59 @@ impl Battle {
         {
             return Vec::new();
         }
-        let c = self.combatant(pos);
         let mut out: Vec<Action> = self.usable_slots(pos).into_iter().map(Action::mv).collect();
         if out.is_empty() {
             out.push(Action::Struggle);
         }
-        if c.trapped.is_none() {
+        if !self.is_trapped(pos) {
             for i in self.side(pos.side).reserves() {
                 out.push(Action::Switch { party: i as u8 });
             }
-            if self.can_run(pos.side) {
-                out.push(Action::Run);
-            }
+        }
+        if self.can_run(pos.side) && self.may_flee(pos) {
+            out.push(Action::Run);
         }
         out
+    }
+
+    /// `pos` cannot switch out: held by a trapping move or an opponent's
+    /// trapping ability (ghosts escape from Gen 6).
+    pub fn is_trapped(&self, pos: Position) -> bool {
+        let c = self.combatant(pos);
+        if self.profile.ghosts_escape_traps() && c.types.contains(&Type::Ghost) {
+            return false;
+        }
+        c.trapped.is_some()
+            || self
+                .opponents(pos)
+                .into_iter()
+                .filter(|&o| self.adjacent(o, pos))
+                .any(|o| {
+                    self.combatant(o).ability(|a| match a {
+                        AbilityEffect::TrapOpponents {
+                            only_types,
+                            except_types,
+                        } => {
+                            (only_types.is_empty()
+                                || c.types.iter().any(|t| only_types.contains(t)))
+                                && !c.types.iter().any(|t| except_types.contains(t))
+                        }
+                        _ => false,
+                    })
+                })
+    }
+
+    /// `pos` has an escape ability or held item.
+    fn has_escape(&self, pos: Position) -> bool {
+        let c = self.combatant(pos);
+        c.ability(|a| matches!(a, AbilityEffect::Escape))
+            || c.held(|h| matches!(h, HeldEffect::Escape))
+    }
+
+    /// `pos` may try to flee: not trapped, or an escape effect works
+    /// despite the trap (Gen 4+).
+    fn may_flee(&self, pos: Position) -> bool {
+        !self.is_trapped(pos) || (self.has_escape(pos) && self.profile.escape_ignores_traps())
     }
 
     /// Why move `slot` of `pos` cannot be used right now: the creature's
@@ -904,7 +943,8 @@ impl Battle {
                     Ok(())
                 }
             }
-            Action::Switch { .. } | Action::Run if self.combatant(pos).trapped.is_some() => {
+            Action::Switch { .. } if self.is_trapped(pos) => Err(ActionError::Trapped(pos)),
+            Action::Run if self.can_run(pos.side) && !self.may_flee(pos) => {
                 Err(ActionError::Trapped(pos))
             }
             Action::Switch { party } => self.validate_switch(pos.side, *party),
@@ -1354,6 +1394,7 @@ impl Battle {
             .unwrap_or(0)
             .max(1);
         let escaped = match escape(&self.profile, own, foe, self.escape_attempts) {
+            _ if self.has_escape(pos) => true,
             Escape::Certain => true,
             Escape::Chance(f) => self.rng.below(256) < f,
         };
