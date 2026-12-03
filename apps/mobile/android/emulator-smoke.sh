@@ -57,19 +57,30 @@ read -r x y < <(awk -v W="$W" -v H="$H" 'BEGIN {
     s = H / 640; if (W / 1000 < s) s = W / 1000; if (s < 0.6) s = 0.6; if (s > 2.5) s = 2.5;
     col = (W / s - 32 - 10) / 2;
     printf "%d %d\n", (16 + col / 2) * s, H - (16 + 3 * 64 + 2 * 10 - 32) * s }')
-adb shell input tap "$x" "$y"
-sleep 15
-adb exec-out screencap -p > "$OUT/2-adventure.png"
-
-# Lifecycle: background (saves on WillSuspend), then resume.
-adb shell input keyevent KEYCODE_HOME
-for _ in $(seq 1 15); do
-    sleep 2
-    adb shell run-as "$PKG" find files -type f > "$OUT/files.txt" || true
-    grep -q 'slot1.sav' "$OUT/files.txt" && break
+# Lifecycle: background (saves on WillSuspend), then resume. On a busy
+# runner the first tap can land before the menu is ready; then the app is
+# brought back and the tap repeated.
+saved=no
+for attempt in 1 2 3; do
+    adb shell input tap "$x" "$y"
+    sleep 15
+    adb exec-out screencap -p > "$OUT/2-adventure-$attempt.png"
+    adb shell input keyevent KEYCODE_HOME
+    for _ in $(seq 1 15); do
+        sleep 2
+        adb shell run-as "$PKG" find files -type f > "$OUT/files.txt" || true
+        if grep -q 'slot1.sav' "$OUT/files.txt"; then
+            saved=yes
+            break
+        fi
+    done
+    [ "$saved" = yes ] && break
+    echo "attempt $attempt: no save written, tapping again" >&2
+    adb shell am start -n "$PKG/android.app.NativeActivity"
+    sleep 10
 done
 cat "$OUT/files.txt"
-grep -q 'slot1.sav' "$OUT/files.txt"
+[ "$saved" = yes ] || { echo "no save was written" >&2; exit 1; }
 adb shell am start -n "$PKG/android.app.NativeActivity"
 sleep 10
 adb exec-out screencap -p > "$OUT/3-resumed.png"
