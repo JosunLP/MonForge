@@ -282,6 +282,21 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} is in love with {other} and cannot attack!",
     ),
     (
+        "ui.ev.knocked_off",
+        "{who} hat {item} verloren!",
+        "{who} lost its {item}!",
+    ),
+    (
+        "ui.ev.stole_item",
+        "{who} hat {other} {item} abgenommen!",
+        "{who} stole {item} from {other}!",
+    ),
+    (
+        "ui.ev.swapped_items",
+        "{who} tauscht die Items mit {other}.",
+        "{who} swapped items with {other}.",
+    ),
+    (
         "ui.ev.screen_up",
         "{screen} schützt {side}.",
         "{screen} protects {side}.",

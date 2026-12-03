@@ -116,6 +116,18 @@ fn dex() -> TestDex {
             ..mv("spikes", Type::Ground, Status, 0, Field)
         },
         MoveDef {
+            effects: vec![MoveEffect::KnockOff],
+            ..mv("knockoff", Type::Dark, Physical, 60, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::StealItem],
+            ..mv("thief", Type::Dark, Physical, 40, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::SwapItems],
+            ..mv("trick", Type::Psychic, Status, 0, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::SetHazard {
                 hazard: Hazard::StealthRock,
             }],
@@ -325,6 +337,13 @@ fn dex() -> TestDex {
             "",
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
+        sp(
+            "rogue",
+            vec![Type::Normal],
+            60,
+            &["knockoff", "thief", "trick", "tackle"],
+            "",
+        ),
         sp(
             "builder",
             vec![Type::Normal],
@@ -1649,4 +1668,136 @@ fn smart_ai_battles_are_deterministic_and_terminate() {
     for seed in 0..5 {
         assert_eq!(run(seed), run(seed));
     }
+}
+
+// ---------------------------------------------------------------------
+// Item removal, theft and swap (BTL-HELD)
+// ---------------------------------------------------------------------
+
+fn tough(d: &TestDex, item: Option<&str>) -> Creature {
+    let mut c = make(d, "wall", 50, 2);
+    c.held_item = item.map(id);
+    c
+}
+
+#[test]
+fn knock_off_disables_the_item_and_gets_stronger_in_generation_six() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "rogue", 20, 1)],
+        vec![tough(&d, Some("leftovers"))],
+        3,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::ItemKnockedOff {
+        pos: p(1, 0),
+        item: id("leftovers")
+    }));
+    assert!(
+        !log.iter()
+            .any(|e| matches!(e, BattleEvent::HeldItemActivated { .. }))
+    );
+    assert!(b.active(1).active_item().is_none());
+    // A second knock off finds nothing.
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(
+        !log.iter()
+            .any(|e| matches!(e, BattleEvent::ItemKnockedOff { .. }))
+    );
+    // The item comes back after the battle.
+    let [_, foes] = b.into_parties();
+    assert_eq!(foes[0].held_item, Some(id("leftovers")));
+
+    // Gen 6: 1.5× against a holder; Gen 5: same damage.
+    let first_hit = |profile: RuleProfile, item: Option<&str>| {
+        let mut b = battle_in(
+            profile,
+            &d,
+            vec![make(&d, "rogue", 20, 1)],
+            vec![tough(&d, item)],
+            3,
+        );
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        damage_to(&log, p(1, 0))
+    };
+    let (with, without) = (first_hit(xy(), Some("leftovers")), first_hit(xy(), None));
+    assert!(with * 10 >= without * 13, "{with} vs {without}");
+    let bw = edition(Edition::BlackWhite);
+    assert_eq!(
+        first_hit(bw.clone(), Some("leftovers")),
+        first_hit(bw, None)
+    );
+}
+
+#[test]
+fn thief_takes_the_item_which_returns_after_trainer_battles_only() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "rogue", 20, 1)],
+        vec![tough(&d, Some("leftovers"))],
+        3,
+    );
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::ItemStolen {
+        pos: p(0, 0),
+        from: p(1, 0),
+        item: id("leftovers")
+    }));
+    assert_eq!(b.active(0).creature.held_item, Some(id("leftovers")));
+    // The thief now benefits from it.
+    assert!(!b.active(0).held_effects.is_empty());
+    let [mine, foes] = b.into_parties();
+    assert_eq!(mine[0].held_item, None);
+    assert_eq!(foes[0].held_item, Some(id("leftovers")));
+
+    // Wild battle: the thief keeps it.
+    let (mut b, _) = Battle::with_format(
+        xy(),
+        &d,
+        BattleKind::Wild,
+        BattleFormat::Single,
+        [
+            ("A".into(), vec![make(&d, "rogue", 20, 1)]),
+            ("B".into(), vec![tough(&d, Some("leftovers"))]),
+        ],
+        3,
+    )
+    .unwrap();
+    b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    let [mine, foes] = b.into_parties();
+    assert_eq!(mine[0].held_item, Some(id("leftovers")));
+    assert_eq!(foes[0].held_item, None);
+}
+
+#[test]
+fn trick_swaps_items_and_fails_without_any() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![holding(make(&d, "rogue", 20, 1), "band")],
+        vec![tough(&d, Some("leftovers"))],
+        3,
+    );
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::ItemsSwapped {
+        pos: p(0, 0),
+        with: p(1, 0)
+    }));
+    assert_eq!(b.active(0).creature.held_item, Some(id("leftovers")));
+    assert_eq!(b.active(1).creature.held_item, Some(id("band")));
+
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "rogue", 20, 1)],
+        vec![tough(&d, None)],
+        3,
+    );
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
 }

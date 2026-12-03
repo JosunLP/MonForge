@@ -188,6 +188,23 @@ pub struct Combatant {
     /// The creature this one is infatuated with.
     #[serde(default)]
     pub attracted_to: Option<Position>,
+    /// The held item was knocked off: it has no effect for the rest of
+    /// the battle but stays with the creature afterwards.
+    #[serde(default)]
+    pub item_knocked_off: bool,
+    /// Held item before the first steal or swap, restored after trainer
+    /// battles (concept §8.12).
+    #[serde(default)]
+    pub original_item: Option<Option<ContentId>>,
+}
+
+fn held_effects(profile: &RuleProfile, dex: &dyn Dex, item: Option<&ContentId>) -> Vec<HeldEffect> {
+    match item {
+        Some(id) if profile.has_held_items() => {
+            dex.item(id).map(|i| i.held.clone()).unwrap_or_default()
+        }
+        _ => Vec::new(),
+    }
 }
 
 impl Combatant {
@@ -208,12 +225,7 @@ impl Combatant {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        let held_effects = match &creature.held_item {
-            Some(id) if profile.has_held_items() => {
-                dex.item(id).map(|i| i.held.clone()).unwrap_or_default()
-            }
-            _ => Vec::new(),
-        };
+        let held_effects = held_effects(profile, dex, creature.held_item.as_ref());
         let mut creature = creature;
         creature.current_hp = creature.current_hp.min(stats.hp);
         Ok(Self {
@@ -234,8 +246,28 @@ impl Combatant {
             base_speed: def.base_stats.speed,
             confusion_turns: 0,
             attracted_to: None,
+            item_knocked_off: false,
+            original_item: None,
             creature,
         })
+    }
+
+    /// The held item that currently works in battle.
+    pub fn active_item(&self) -> Option<&ContentId> {
+        self.creature
+            .held_item
+            .as_ref()
+            .filter(|_| !self.item_knocked_off)
+    }
+
+    /// Gives the creature a new held item during battle.
+    fn set_item(&mut self, profile: &RuleProfile, dex: &dyn Dex, item: Option<ContentId>) {
+        if self.original_item.is_none() {
+            self.original_item = Some(self.creature.held_item.clone());
+        }
+        self.held_effects = held_effects(profile, dex, item.as_ref());
+        self.choice_lock = None;
+        self.creature.held_item = item;
     }
 
     pub fn hp(&self) -> u16 {
@@ -591,9 +623,23 @@ impl Battle {
     }
 
     /// Returns the parties with their updated HP, PP, status and experience.
+    /// The parties after the battle. Knocked-off items stay with their
+    /// holders; stolen or swapped items return to their owners after
+    /// trainer battles and stay where they are after wild battles.
     pub fn into_parties(self) -> [Vec<Creature>; 2] {
-        self.sides
-            .map(|s| s.party.into_iter().map(|c| c.creature).collect())
+        let restore = self.kind == BattleKind::Trainer;
+        self.sides.map(|s| {
+            s.party
+                .into_iter()
+                .map(|c| {
+                    let mut creature = c.creature;
+                    if restore && let Some(item) = c.original_item {
+                        creature.held_item = item;
+                    }
+                    creature
+                })
+                .collect()
+        })
     }
 
     /// All currently legal actions for a field position (without item
@@ -1521,7 +1567,7 @@ impl Battle {
                 self.pinch_items(target, events);
             }
             hit_any = true;
-            self.target_effects(user, target, &mv, events);
+            self.target_effects(dex, user, target, &mv, events);
         }
         if hit_any || targets.is_empty() {
             self.user_effects(user, &mv, total, events);
@@ -1670,11 +1716,17 @@ impl Battle {
                 self.combatant(user)
                     .held(|h| matches!(h, HeldEffect::ScopeLens)),
             );
-        let power = if typeless {
+        let mut power = if typeless {
             mv.power
         } else {
             self.modified_power(user, mv)
         };
+        if self.profile.knock_off_boost()
+            && mv.effects.contains(&MoveEffect::KnockOff)
+            && self.combatant(target).active_item().is_some()
+        {
+            power = power.saturating_mul(3) / 2;
+        }
         let weather = if typeless {
             WeatherModifier::None
         } else {
@@ -1840,6 +1892,7 @@ impl Battle {
     /// Effects that apply to each hit target.
     fn target_effects(
         &mut self,
+        dex: &dyn Dex,
         user: Position,
         target: Position,
         mv: &MoveDef,
@@ -1875,6 +1928,52 @@ impl Battle {
                 MoveEffect::Attract => {
                     if target == user || !self.attract(target, user, events) {
                         events.push(BattleEvent::StatusFailed { pos: target });
+                    }
+                }
+                MoveEffect::KnockOff if target != user => {
+                    if let Some(item) = self.combatant(target).active_item().cloned() {
+                        let c = self.combatant_mut(target);
+                        c.item_knocked_off = true;
+                        c.held_effects.clear();
+                        c.choice_lock = None;
+                        events.push(BattleEvent::ItemKnockedOff { pos: target, item });
+                    }
+                }
+                MoveEffect::StealItem if target != user => {
+                    let item = self.combatant(target).active_item().cloned();
+                    match item {
+                        Some(item) if self.combatant(user).creature.held_item.is_none() => {
+                            let profile = self.profile.clone();
+                            self.combatant_mut(target).set_item(&profile, dex, None);
+                            self.combatant_mut(user)
+                                .set_item(&profile, dex, Some(item.clone()));
+                            events.push(BattleEvent::ItemStolen {
+                                pos: user,
+                                from: target,
+                                item,
+                            });
+                        }
+                        _ if is_status_move => {
+                            events.push(BattleEvent::StatusFailed { pos: target })
+                        }
+                        _ => {}
+                    }
+                }
+                MoveEffect::SwapItems if target != user => {
+                    let mine = self.combatant(user).active_item().cloned();
+                    let theirs = self.combatant(target).active_item().cloned();
+                    let knocked = self.combatant(user).item_knocked_off
+                        || self.combatant(target).item_knocked_off;
+                    if knocked || (mine.is_none() && theirs.is_none()) {
+                        events.push(BattleEvent::StatusFailed { pos: target });
+                    } else {
+                        let profile = self.profile.clone();
+                        self.combatant_mut(user).set_item(&profile, dex, theirs);
+                        self.combatant_mut(target).set_item(&profile, dex, mine);
+                        events.push(BattleEvent::ItemsSwapped {
+                            pos: user,
+                            with: target,
+                        });
                     }
                 }
                 MoveEffect::Flinch { chance } => {

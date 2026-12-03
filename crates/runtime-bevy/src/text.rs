@@ -386,6 +386,25 @@ pub fn describe(
             &[("who", &who(pos)), ("other", &who(by))],
         ),
         BattleEvent::AttractionEnded { pos } => w("ui.ev.love_end", pos),
+        BattleEvent::ItemKnockedOff { pos, item } => tf(
+            dex,
+            "ui.ev.knocked_off",
+            &[("who", &who(pos)), ("item", &item_name(dex, item))],
+        ),
+        BattleEvent::ItemStolen { pos, from, item } => tf(
+            dex,
+            "ui.ev.stole_item",
+            &[
+                ("who", &who(pos)),
+                ("other", &who(from)),
+                ("item", &item_name(dex, item)),
+            ],
+        ),
+        BattleEvent::ItemsSwapped { pos, with } => tf(
+            dex,
+            "ui.ev.swapped_items",
+            &[("who", &who(pos)), ("other", &who(with))],
+        ),
         BattleEvent::ScreenUp { side, screen } => tf(
             dex,
             "ui.ev.screen_up",

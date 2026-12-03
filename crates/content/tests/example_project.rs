@@ -98,7 +98,9 @@ fn broken_abilities_and_items_are_reported() {
     let pack = ContentPack::from_documents(&[
         ("moves.json", r#"[{ "id": "x:rocks", "name": "r", "type": "rock", "category": "status",
               "pp": 20, "target": "field",
-              "effects": [{ "kind": "set_hazard", "hazard": "stealth_rock" }] }]"#),
+              "effects": [{ "kind": "set_hazard", "hazard": "stealth_rock" }] },
+            { "id": "x:trick", "name": "t", "type": "psychic", "category": "status",
+              "pp": 10, "effects": [{ "kind": "swap_items" }] }]"#),
         ("abilities.json", r#"[{ "id": "x:empty", "name": "a" },
             { "id": "x:rain", "name": "b", "effects": [{ "kind": "entry_weather", "weather": "hail" }] }]"#),
         ("items.json", r#"[{ "id": "x:orb", "name": "c", "category": "held",
@@ -123,6 +125,7 @@ fn broken_abilities_and_items_are_reported() {
     assert!(has("unknown ability `x:missing`"), "{msgs:?}");
     assert!(has("has no abilities"), "{msgs:?}");
     assert!(has("has no hazard StealthRock"), "{msgs:?}");
+    assert!(has("cannot remove or swap items"), "{msgs:?}");
 }
 
 #[test]

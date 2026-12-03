@@ -152,6 +152,22 @@ pub enum BattleEvent {
         side: u8,
         screen: Screen,
     },
+    /// The target's held item was knocked off.
+    ItemKnockedOff {
+        pos: Position,
+        item: ContentId,
+    },
+    /// `pos` took `item` from `from`.
+    ItemStolen {
+        pos: Position,
+        from: Position,
+        item: ContentId,
+    },
+    /// `pos` and `with` swapped their held items.
+    ItemsSwapped {
+        pos: Position,
+        with: Position,
+    },
     /// An entry hazard was laid on a side (`layers` after this move).
     HazardSet {
         side: u8,

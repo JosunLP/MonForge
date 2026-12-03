@@ -469,6 +469,16 @@ impl ContentPack {
                         &m.id,
                         format!("profile {} has no attraction", profile.edition),
                     ),
+                    MoveEffect::KnockOff | MoveEffect::SwapItems if !profile.has_item_removal() => {
+                        err(
+                            &m.id,
+                            format!("profile {} cannot remove or swap items", profile.edition),
+                        )
+                    }
+                    MoveEffect::StealItem if !profile.has_held_items() => err(
+                        &m.id,
+                        format!("profile {} has no held items", profile.edition),
+                    ),
                     MoveEffect::SetHazard { hazard } if profile.hazard_layers(*hazard) == 0 => err(
                         &m.id,
                         format!("profile {} has no hazard {hazard:?}", profile.edition),

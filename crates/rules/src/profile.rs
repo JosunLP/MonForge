@@ -248,6 +248,17 @@ impl RuleProfile {
         self.gen_no() >= 2
     }
 
+    /// Moves that knock off or swap held items exist (Gen 3+); stealing
+    /// needs only held items (Gen 2+).
+    pub fn has_item_removal(&self) -> bool {
+        self.gen_no() >= 3
+    }
+
+    /// Knock Off deals 1.5× damage when the target holds an item (Gen 6).
+    pub fn knock_off_boost(&self) -> bool {
+        self.gen_no() >= 6
+    }
+
     pub fn has_breeding(&self) -> bool {
         self.gen_no() >= 2
     }

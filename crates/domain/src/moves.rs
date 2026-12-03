@@ -107,6 +107,13 @@ pub enum MoveEffect {
     SetHazard {
         hazard: Hazard,
     },
+    /// Knocks off the target's held item for the rest of the battle
+    /// (Gen 3+; Gen 6+ with 1.5× power when there is an item).
+    KnockOff,
+    /// Takes the target's held item if the user holds none (Gen 2+).
+    StealItem,
+    /// Swaps the held items of user and target (Gen 3+).
+    SwapItems,
     /// Sets the field weather for five turns.
     SetWeather {
         weather: Weather,
