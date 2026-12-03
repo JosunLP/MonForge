@@ -309,6 +309,21 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Turns a partial trap lasts (`min`, `max`), `None` in Gen 1 whose
+    /// trapping moves work differently (not supported).
+    pub fn trap_turns(&self) -> Option<(u32, u32)> {
+        match self.gen_no() {
+            1 => None,
+            2..=4 => Some((2, 5)),
+            _ => Some((4, 5)),
+        }
+    }
+
+    /// Denominator of the trap damage per turn (1/16, Gen 6: 1/8).
+    pub fn trap_denominator(&self) -> u32 {
+        if self.gen_no() >= 6 { 8 } else { 16 }
+    }
+
     /// Forcing a switch works in trainer battles (Gen 2+); in Gen 1 it
     /// only ends wild battles.
     pub fn force_switch_in_trainer_battles(&self) -> bool {

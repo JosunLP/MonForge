@@ -335,3 +335,21 @@ fn broken_aliases_are_reported() {
         Err(monforge_content::PackError::Duplicate(_))
     ));
 }
+
+#[test]
+fn generation_one_trapping_is_rejected() {
+    let pack = ContentPack::from_documents(&[(
+        "moves.json",
+        r#"[{ "id": "x:wrap", "name": "w", "type": "normal", "category": "physical",
+              "power": 15, "pp": 20, "effects": [{ "kind": "trap" }] }]"#,
+    )])
+    .unwrap();
+    let rb = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::RedBlue,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    assert!(pack.validate(&rb).iter().any(|d| {
+        d.message
+            .contains("partial trapping of Gen 1 is not supported")
+    }));
+}

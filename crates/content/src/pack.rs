@@ -514,6 +514,13 @@ impl ContentPack {
                             format!("profile {} cannot remove or swap items", profile.edition),
                         )
                     }
+                    MoveEffect::Trap if profile.trap_turns().is_none() => err(
+                        &m.id,
+                        format!(
+                            "profile {}: partial trapping of Gen 1 is not supported",
+                            profile.edition
+                        ),
+                    ),
                     MoveEffect::SwapAbilities if !profile.has_abilities() => err(
                         &m.id,
                         format!("profile {} has no abilities", profile.edition),

@@ -114,6 +114,13 @@ pub enum MoveEffect {
     StealItem,
     /// Swaps the held items of user and target (Gen 3+).
     SwapItems,
+    /// Seeds the target: it loses HP at the end of every turn and the
+    /// creature at the user's position heals by that amount. Grass types
+    /// are immune.
+    LeechSeed,
+    /// Traps the target for several turns, hurting it at the end of each
+    /// turn; it cannot switch or flee (Gen 2+).
+    Trap,
     /// Forces the target out: ends single wild battles, switches in a
     /// random reserve in trainer battles (Gen 2+; fails there in Gen 1).
     ForceSwitch,

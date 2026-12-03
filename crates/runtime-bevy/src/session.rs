@@ -681,7 +681,7 @@ impl Session {
         menu.push(entry(
             text::t(&data.pack, "ui.menu.team"),
             Entry::Team,
-            battle.side(0).has_reserves(),
+            legal.iter().any(|a| matches!(a, Action::Switch { .. })),
         ));
         if legal.contains(&Action::Run) {
             menu.push(entry(text::t(&data.pack, "ui.menu.run"), Entry::Run, true));
@@ -1025,6 +1025,8 @@ impl Session {
             | BattleEvent::Recoil { pos, hp, .. }
             | BattleEvent::HurtItself { pos, hp, .. }
             | BattleEvent::HazardDamage { pos, hp, .. }
+            | BattleEvent::SeedDrain { pos, hp, .. }
+            | BattleEvent::TrapDamage { pos, hp, .. }
             | BattleEvent::ResidualDamage { pos, hp, .. }
             | BattleEvent::WeatherDamage { pos, hp, .. } => set_hp(&mut self.field, pos, *hp),
             BattleEvent::StatusApplied { pos, status } => {

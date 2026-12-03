@@ -152,6 +152,31 @@ pub enum BattleEvent {
         side: u8,
         screen: Screen,
     },
+    /// The creature was seeded.
+    Seeded {
+        pos: Position,
+    },
+    /// The seed drained HP from `pos`; `to` is healed separately.
+    SeedDrain {
+        pos: Position,
+        amount: u16,
+        hp: u16,
+    },
+    /// `pos` is trapped by `by`.
+    Trapped {
+        pos: Position,
+        by: Position,
+    },
+    /// The trap hurt `pos` at the end of the turn.
+    TrapDamage {
+        pos: Position,
+        amount: u16,
+        hp: u16,
+    },
+    /// The trap released `pos`.
+    TrapEnded {
+        pos: Position,
+    },
     /// The creature was forced off the field.
     ForcedOut {
         pos: Position,

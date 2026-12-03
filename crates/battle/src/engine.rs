@@ -140,6 +140,8 @@ pub enum ActionError {
     InvalidSwitch(u8),
     #[error("fleeing is not possible here")]
     CannotRun,
+    #[error("{0:?} is trapped and cannot leave")]
+    Trapped(Position),
     #[error("item `{0}` is not in the bag")]
     NoSuchItem(ContentId),
     #[error("item `{0}` cannot be used in battle")]
@@ -208,6 +210,12 @@ pub struct Combatant {
     /// Effects of the own ability while `battle_ability` is set.
     #[serde(default)]
     pub own_ability_effects: Option<Vec<AbilityEffect>>,
+    /// Position whose creature is healed by this creature's seed.
+    #[serde(default)]
+    pub seeded_by: Option<Position>,
+    /// Trapped by the creature at a position for the given turns.
+    #[serde(default)]
+    pub trapped: Option<(Position, u8)>,
 }
 
 fn held_effects(profile: &RuleProfile, dex: &dyn Dex, item: Option<&ContentId>) -> Vec<HeldEffect> {
@@ -262,6 +270,8 @@ impl Combatant {
             original_item: None,
             battle_ability: None,
             own_ability_effects: None,
+            seeded_by: None,
+            trapped: None,
             creature,
         })
     }
@@ -345,6 +355,8 @@ impl Combatant {
             self.ability_effects = own;
         }
         self.battle_ability = None;
+        self.seeded_by = None;
+        self.trapped = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
         }
@@ -729,11 +741,13 @@ impl Battle {
         if out.is_empty() {
             out.push(Action::Struggle);
         }
-        for i in self.side(pos.side).reserves() {
-            out.push(Action::Switch { party: i as u8 });
-        }
-        if self.can_run(pos.side) {
-            out.push(Action::Run);
+        if c.trapped.is_none() {
+            for i in self.side(pos.side).reserves() {
+                out.push(Action::Switch { party: i as u8 });
+            }
+            if self.can_run(pos.side) {
+                out.push(Action::Run);
+            }
         }
         out
     }
@@ -791,6 +805,9 @@ impl Battle {
                 } else {
                     Ok(())
                 }
+            }
+            Action::Switch { .. } | Action::Run if self.combatant(pos).trapped.is_some() => {
+                Err(ActionError::Trapped(pos))
             }
             Action::Switch { party } => self.validate_switch(pos.side, *party),
             Action::UseItem { item, party } => self.validate_item(dex, pos, item, *party),
@@ -1085,6 +1102,18 @@ impl Battle {
 
     fn switch_in(&mut self, pos: Position, party: usize, events: &mut Vec<BattleEvent>) {
         self.combatant_mut(pos).reset_volatile();
+        // Traps end when the trapping creature leaves.
+        for other in self.positions() {
+            if other != pos
+                && self
+                    .combatant(other)
+                    .trapped
+                    .is_some_and(|(by, _)| by == pos)
+            {
+                self.combatant_mut(other).trapped = None;
+                events.push(BattleEvent::TrapEnded { pos: other });
+            }
+        }
         // Whoever was in love with the leaving creature gets over it.
         for other in self.positions() {
             if other != pos && self.combatant(other).attracted_to == Some(pos) {
@@ -2013,6 +2042,27 @@ impl Battle {
                         events.push(BattleEvent::StatusFailed { pos: target });
                     }
                 }
+                MoveEffect::LeechSeed if target != user => {
+                    let c = self.combatant(target);
+                    if c.seeded_by.is_some() || c.types.contains(&Type::Grass) {
+                        events.push(BattleEvent::StatusFailed { pos: target });
+                    } else {
+                        self.combatant_mut(target).seeded_by = Some(user);
+                        events.push(BattleEvent::Seeded { pos: target });
+                    }
+                }
+                MoveEffect::Trap if target != user => {
+                    if let Some((min, max)) = self.profile.trap_turns()
+                        && self.combatant(target).trapped.is_none()
+                    {
+                        let turns = self.rng.range_inclusive(min, max) as u8;
+                        self.combatant_mut(target).trapped = Some((user, turns));
+                        events.push(BattleEvent::Trapped {
+                            pos: target,
+                            by: user,
+                        });
+                    }
+                }
                 MoveEffect::ForceSwitch if target != user => {
                     self.force_switch(dex, target, is_status_move, events);
                     return;
@@ -2474,8 +2524,59 @@ impl Battle {
                     });
                 }
             }
+            self.seed_and_trap(pos, events);
             self.pinch_items(pos, events);
             self.check_faint(dex, pos, events);
+        }
+    }
+
+    /// End-of-turn leech seed and partial trap damage.
+    fn seed_and_trap(&mut self, pos: Position, events: &mut Vec<BattleEvent>) {
+        if self.combatant(pos).is_fainted() {
+            return;
+        }
+        if let Some(to) = self.combatant(pos).seeded_by {
+            let den = self.profile.residual_denominator();
+            let c = self.combatant_mut(pos);
+            let dealt = c.damage((u32::from(c.max_hp()) / den).max(1));
+            let hp = c.hp();
+            events.push(BattleEvent::SeedDrain {
+                pos,
+                amount: dealt,
+                hp,
+            });
+            let receiver_alive = usize::from(to.slot) < self.side(to.side).active.len()
+                && !self.combatant(to).is_fainted();
+            if receiver_alive && self.combatant(to).hp() < self.combatant(to).max_hp() {
+                let r = self.combatant_mut(to);
+                let healed = r.heal(u32::from(dealt));
+                let hp = r.hp();
+                events.push(BattleEvent::Healed {
+                    pos: to,
+                    amount: healed,
+                    hp,
+                });
+            }
+        }
+        if self.combatant(pos).is_fainted() {
+            return;
+        }
+        if let Some((by, turns)) = self.combatant(pos).trapped {
+            let den = self.profile.trap_denominator();
+            let c = self.combatant_mut(pos);
+            let dealt = c.damage((u32::from(c.max_hp()) / den).max(1));
+            let hp = c.hp();
+            events.push(BattleEvent::TrapDamage {
+                pos,
+                amount: dealt,
+                hp,
+            });
+            if turns <= 1 {
+                c.trapped = None;
+                events.push(BattleEvent::TrapEnded { pos });
+            } else {
+                c.trapped = Some((by, turns - 1));
+            }
         }
     }
 

@@ -152,6 +152,31 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "The opponent fled.",
     ),
     (
+        "ui.ev.seeded",
+        "{who} wurde bepflanzt!",
+        "{who} was seeded!",
+    ),
+    (
+        "ui.ev.seed_drain",
+        "Der Samen entzieht {who} Energie.",
+        "{who}'s health is sapped by the seed.",
+    ),
+    (
+        "ui.ev.trapped",
+        "{who} wird von {other} festgehalten!",
+        "{who} is trapped by {other}!",
+    ),
+    (
+        "ui.ev.trap_damage",
+        "{who} leidet unter der Umklammerung.",
+        "{who} is hurt by the trap.",
+    ),
+    (
+        "ui.ev.trap_end",
+        "{who} ist wieder frei.",
+        "{who} broke free.",
+    ),
+    (
         "ui.ev.forced_out",
         "{who} wurde vom Feld gedrängt!",
         "{who} was blown away!",

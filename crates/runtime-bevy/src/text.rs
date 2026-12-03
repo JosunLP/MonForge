@@ -389,6 +389,15 @@ pub fn describe(
             &[("who", &who(pos)), ("other", &who(by))],
         ),
         BattleEvent::AttractionEnded { pos } => w("ui.ev.love_end", pos),
+        BattleEvent::Seeded { pos } => w("ui.ev.seeded", pos),
+        BattleEvent::SeedDrain { pos, .. } => w("ui.ev.seed_drain", pos),
+        BattleEvent::Trapped { pos, by } => tf(
+            dex,
+            "ui.ev.trapped",
+            &[("who", &who(pos)), ("other", &who(by))],
+        ),
+        BattleEvent::TrapDamage { pos, .. } => w("ui.ev.trap_damage", pos),
+        BattleEvent::TrapEnded { pos } => w("ui.ev.trap_end", pos),
         BattleEvent::ForcedOut { pos } => w("ui.ev.forced_out", pos),
         BattleEvent::AbilitySuppressed { pos } => w("ui.ev.ability_suppressed", pos),
         BattleEvent::AbilitiesSwapped { pos, with } => tf(

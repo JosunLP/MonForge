@@ -116,6 +116,15 @@ fn dex() -> TestDex {
             ..mv("spikes", Type::Ground, Status, 0, Field)
         },
         MoveDef {
+            effects: vec![MoveEffect::LeechSeed],
+            ..mv("seed", Type::Grass, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Trap],
+            accuracy: Some(100),
+            ..mv("wrap", Type::Normal, Physical, 15, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::ForceSwitch],
             priority: -6,
             ..mv("roar", Type::Normal, Status, 0, Opponent)
@@ -370,6 +379,13 @@ fn dex() -> TestDex {
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
         sp("howler", vec![Type::Normal], 90, &["roar", "tackle"], ""),
+        sp(
+            "vine",
+            vec![Type::Grass],
+            90,
+            &["seed", "wrap", "strike"],
+            "",
+        ),
         sp(
             "duelist",
             vec![Type::Normal],
@@ -2129,5 +2145,105 @@ fn roar_ends_wild_battles_in_every_generation() {
         let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
         assert!(log.contains(&BattleEvent::ForcedOut { pos: p(1, 0) }));
         assert_eq!(b.outcome, Some(Outcome::Fled { side: 1 }), "{ed:?}");
+    }
+}
+
+// ---------------------------------------------------------------------
+// Leech seed and partial trapping (BTL-STATUS)
+// ---------------------------------------------------------------------
+
+#[test]
+fn leech_seed_drains_per_generation_and_spares_grass_types() {
+    let d = dex();
+    for (ed, den) in [(Edition::RedBlue, 16), (Edition::XY, 8)] {
+        let mut b = battle_in(
+            edition(ed),
+            &d,
+            vec![make(&d, "vine", 40, 1)],
+            vec![make(&d, "wall", 40, 2), make(&d, "pup", 40, 3)],
+            1,
+        );
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::Seeded { pos: p(1, 0) }));
+        let max = b.active(1).max_hp();
+        assert!(log.iter().any(|e| matches!(
+            e,
+            BattleEvent::SeedDrain { pos, amount, .. } if *pos == p(1, 0) && *amount == max / den
+        )), "{ed:?}: {log:?}");
+        // Seeding again fails; leaving the field removes the seed.
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+        b.play_turn(&d, [Action::mv(2), Action::Switch { party: 1 }])
+            .unwrap();
+        assert_eq!(b.active(1).seeded_by, None);
+    }
+    // Grass types are immune.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "vine", 40, 1)],
+        vec![make(&d, "vine", 40, 2)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(2)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+}
+
+#[test]
+fn trapped_creatures_cannot_leave_until_the_trap_ends() {
+    let d = dex();
+    for (ed, (min, max), den) in [
+        (Edition::GoldSilver, (2, 5), 16),
+        (Edition::BlackWhite, (4, 5), 16),
+        (Edition::XY, (4, 5), 8),
+    ] {
+        for seed in 0..6 {
+            let mut b = battle_in(
+                edition(ed),
+                &d,
+                vec![make(&d, "vine", 50, 1)],
+                vec![make(&d, "wall", 50, 2), make(&d, "pup", 50, 3)],
+                seed,
+            );
+            let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+            assert!(log.contains(&BattleEvent::Trapped {
+                pos: p(1, 0),
+                by: p(0, 0)
+            }));
+            assert_eq!(
+                b.validate(&d, p(1, 0), &Action::Switch { party: 1 }),
+                Err(ActionError::Trapped(p(1, 0)))
+            );
+            assert!(
+                !b.legal_actions(p(1, 0))
+                    .iter()
+                    .any(|a| matches!(a, Action::Switch { .. }))
+            );
+            let hp_max = b.active(1).max_hp();
+            let mut all = log;
+            for _ in 0..6 {
+                if b.active(1).trapped.is_none() {
+                    break;
+                }
+                all.extend(b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap());
+            }
+            let hits: Vec<u16> = all
+                .iter()
+                .filter_map(|e| match e {
+                    BattleEvent::TrapDamage { amount, .. } => Some(*amount),
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                (min..=max).contains(&(hits.len() as u32)),
+                "{ed:?}: {hits:?}"
+            );
+            assert!(hits.iter().all(|h| *h == hp_max / den));
+            assert!(all.contains(&BattleEvent::TrapEnded { pos: p(1, 0) }));
+            assert!(
+                b.validate(&d, p(1, 0), &Action::Switch { party: 1 })
+                    .is_ok()
+            );
+        }
     }
 }
