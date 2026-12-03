@@ -1207,3 +1207,33 @@ fn walking_builds_friendship_and_the_step_count_is_saved() {
     assert_eq!(session(&again).friendship_steps, 0);
     assert_eq!(session(&again).party[0].friendship, before + 1);
 }
+
+#[test]
+fn a_worn_off_repel_offers_another_from_generation_five() {
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("repel_again");
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        s.bag.insert(id("demo:repel"), 2);
+        s.repel_steps = 1;
+    }
+    send(&mut app, Command::Step(Down));
+    let s = session(&app);
+    assert_eq!(s.repel_steps, 0);
+    assert!(!s.can_walk(), "the question blocks walking");
+    assert!(s.prompt.contains("Noch einmal"), "{}", s.prompt);
+    choose(&mut app, |e| *e == Entry::Item(id("demo:repel")));
+    let s = session(&app);
+    assert_eq!(s.repel_steps, 100);
+    assert_eq!(s.bag[&id("demo:repel")], 1);
+    assert!(s.can_walk());
+
+    // Declining leaves the repel unused.
+    app.world_mut().resource_mut::<Session>().repel_steps = 1;
+    send(&mut app, Command::Step(Up));
+    send(&mut app, Command::Back);
+    let s = session(&app);
+    assert!(s.can_walk());
+    assert_eq!((s.repel_steps, s.bag[&id("demo:repel")]), (0, 1));
+}

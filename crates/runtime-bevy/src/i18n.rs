@@ -837,6 +837,13 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "The repel wore off.",
     ),
     (
+        "ui.field.repel_again",
+        "Noch einmal {item} benutzen? (noch {count})",
+        "Use another {item}? ({count} left)",
+    ),
+    ("ui.yes", "Ja", "Yes"),
+    ("ui.no", "Nein", "No"),
+    (
         "ui.field.no_water",
         "Hier ist kein Wasser zum Angeln.",
         "There is no water to fish in here.",

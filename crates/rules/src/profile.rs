@@ -362,6 +362,11 @@ impl RuleProfile {
         self.gen_no() >= 6
     }
 
+    /// From Gen 5, the game offers another repel when one wears off.
+    pub fn repel_prompt(&self) -> bool {
+        self.gen_no() >= 5
+    }
+
     /// Imprison exists from Gen 3.
     pub fn has_imprison(&self) -> bool {
         self.gen_no() >= 3

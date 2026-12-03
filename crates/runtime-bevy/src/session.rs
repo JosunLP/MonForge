@@ -188,6 +188,8 @@ pub enum FieldMenu {
     TossPick,
     /// Choosing how many of an item to throw away.
     Toss(ContentId),
+    /// The repel wore off: use another of this item? (Gen 5+)
+    RepelAgain(ContentId),
     /// The creature register, optionally showing one species (index in
     /// content order).
     Register(Option<u16>),
@@ -320,6 +322,8 @@ pub struct Session {
     pub register: CreatureRegister,
     /// Steps towards the next friendship point (concept §8.8).
     pub friendship_steps: u32,
+    /// The repel item used last (offered again when it wears off).
+    pub(crate) last_repel: Option<ContentId>,
     /// How the next wild battle was encountered (ball bonuses).
     pub(crate) encounter: Option<EncounterMethod>,
 }
@@ -367,6 +371,7 @@ impl Session {
             language_wanted: None,
             register: CreatureRegister::default(),
             encounter: None,
+            last_repel: None,
             friendship_steps: 0,
         };
         s.adventure_available = data.start.is_some();

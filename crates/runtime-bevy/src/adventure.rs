@@ -425,6 +425,21 @@ impl Session {
                 self.set_menu(prompt, menu);
                 return;
             }
+            FieldMenu::RepelAgain(item) => {
+                let count = self.bag.get(&item).copied().unwrap_or(0);
+                self.set_menu(
+                    text::tf(
+                        &data.pack,
+                        "ui.field.repel_again",
+                        &[("item", &item_name(data, &item)), ("count", &count)],
+                    ),
+                    vec![
+                        entry(text::t(&data.pack, "ui.yes"), Entry::Item(item), true),
+                        entry(text::t(&data.pack, "ui.no"), Entry::Back, true),
+                    ],
+                );
+                return;
+            }
             FieldMenu::TossPick => {
                 let mut menu: Vec<MenuEntry> = self
                     .bag
@@ -776,11 +791,13 @@ impl Session {
                 // Regular checkpoint (concept §13).
                 self.save_on_idle = true;
             }
-            if self.repel_steps > 0 {
-                self.repel_steps -= 1;
-                if self.repel_steps == 0 {
-                    self.log.push(text::t(&data.pack, "ui.field.repel_end"));
-                }
+        }
+        let mut repel_ended = false;
+        if !matches!(outcome, StepOutcome::Blocked) && self.repel_steps > 0 {
+            self.repel_steps -= 1;
+            if self.repel_steps == 0 {
+                self.log.push(text::t(&data.pack, "ui.field.repel_end"));
+                repel_ended = true;
             }
         }
         match outcome {
@@ -797,6 +814,29 @@ impl Session {
                 self.start_wild(data, &species, level, method);
             }
             StepOutcome::Spotted { npc, .. } => self.start_npc_script(data, &npc),
+        }
+        if repel_ended && data.profile.repel_prompt() && self.can_walk() {
+            self.offer_repel(data);
+        }
+    }
+
+    /// Offers another repel of the kind used last (or any repel in the
+    /// bag) when one wears off (Gen 5+).
+    fn offer_repel(&mut self, data: &GameData) {
+        let is_repel = |id: &ContentId| {
+            data.pack
+                .item(id)
+                .is_some_and(|d| matches!(d.use_effect, Some(UseEffect::Repel { .. })))
+        };
+        let owned = |id: &ContentId| self.bag.get(id).copied().unwrap_or(0) > 0;
+        let item = self
+            .last_repel
+            .clone()
+            .filter(|i| owned(i) && is_repel(i))
+            .or_else(|| self.bag.keys().find(|i| owned(i) && is_repel(i)).cloned());
+        if let Some(item) = item {
+            self.field_menu = FieldMenu::RepelAgain(item);
+            self.overworld_menu(data);
         }
     }
 
@@ -876,6 +916,7 @@ impl Session {
             Some(UseEffect::Repel { steps }) => {
                 monforge_inventory::remove(&mut self.bag, item, 1);
                 self.repel_steps = steps;
+                self.last_repel = Some(item.clone());
                 self.log.push(text::tf(
                     &data.pack,
                     "ui.field.repel",
