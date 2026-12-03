@@ -29,7 +29,9 @@ pub use evolution::{
 };
 pub use field::{Hazard, Screen, Weather};
 pub use id::{ContentId, ContentIdError};
-pub use item::{BallBonus, BattleSetting, HeldEffect, ItemCategory, ItemDef, Rod, UseEffect};
+pub use item::{
+    BallBonus, BattleSetting, CatchEffect, HeldEffect, ItemCategory, ItemDef, Rod, UseEffect,
+};
 pub use moves::{
     FieldMove, MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance,
 };

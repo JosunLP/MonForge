@@ -939,7 +939,6 @@ impl Session {
                 self.captures += 1;
                 let mut caught = foes[usize::from(p)].clone();
                 caught.origin.original_trainer = text::t(&data.pack, "ui.player");
-                caught.origin.ball = Some(ContentId::new("demo:snare_orb").expect("valid id"));
                 let name = text::creature_name(&data.pack, &caught);
                 if party.len() + self.eggs.len() < monforge_inventory::MAX_PARTY {
                     party.push(caught);

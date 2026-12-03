@@ -43,6 +43,9 @@ pub enum UseEffect {
         /// applicable bonus wins (concept §8.6).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         bonus: Vec<BallBonus>,
+        /// Effects on the creature once it is caught (concept §8.6).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        after_catch: Vec<CatchEffect>,
     },
     /// Triggers a `use_item` evolution of the target (outside battle only).
     Evolve,
@@ -79,6 +82,16 @@ pub enum BallBonus {
     },
     /// The target's species is already caught (repeat-ball-like).
     Caught { modifier: u32 },
+}
+
+/// What a ball does to the creature it caught.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CatchEffect {
+    /// Restores HP and PP and cures the status (heal-ball-like).
+    Heal,
+    /// Sets the friendship to `value` (friend-ball-like, Gen 2+).
+    Friendship { value: u8 },
 }
 
 /// Where and when a battle takes place, as far as rules care (concept

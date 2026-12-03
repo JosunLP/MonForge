@@ -336,6 +336,7 @@ fn dex() -> TestDex {
             Some(UseEffect::Ball {
                 modifier: Some(4096),
                 bonus: vec![],
+                after_catch: vec![],
             }),
             vec![],
         ),
@@ -348,6 +349,7 @@ fn dex() -> TestDex {
                     settings: vec![BattleSetting::Night, BattleSetting::Cave],
                     modifier: 14336,
                 }],
+                after_catch: vec![],
             }),
             vec![],
         ),
@@ -357,6 +359,7 @@ fn dex() -> TestDex {
             Some(UseEffect::Ball {
                 modifier: Some(4096),
                 bonus: vec![BallBonus::Caught { modifier: 12288 }],
+                after_catch: vec![],
             }),
             vec![],
         ),
@@ -366,6 +369,7 @@ fn dex() -> TestDex {
             Some(UseEffect::Ball {
                 modifier: Some(4096),
                 bonus: vec![BallBonus::FirstTurn { modifier: 20480 }],
+                after_catch: vec![],
             }),
             vec![],
         ),
@@ -378,6 +382,7 @@ fn dex() -> TestDex {
                     types: vec![Type::Water],
                     modifier: 12288,
                 }],
+                after_catch: vec![],
             }),
             vec![],
         ),
@@ -390,6 +395,7 @@ fn dex() -> TestDex {
                     per_turn: 4096,
                     max: 16384,
                 }],
+                after_catch: vec![],
             }),
             vec![],
         ),
@@ -402,6 +408,17 @@ fn dex() -> TestDex {
                     level: 41,
                     per_level: 410,
                 }],
+                after_catch: vec![],
+            }),
+            vec![],
+        ),
+        item(
+            "careball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: None,
+                bonus: vec![],
+                after_catch: vec![CatchEffect::Heal, CatchEffect::Friendship { value: 200 }],
             }),
             vec![],
         ),
@@ -411,6 +428,7 @@ fn dex() -> TestDex {
             Some(UseEffect::Ball {
                 modifier: None,
                 bonus: vec![],
+                after_catch: vec![],
             }),
             vec![],
         ),
@@ -3001,5 +3019,48 @@ fn fainting_costs_the_player_friendship_from_generation_two() {
         assert_eq!(fallen.creature.friendship, expected);
         // The opponent's creatures keep theirs.
         assert_eq!(b.side(1).party[0].creature.friendship, 70);
+    }
+}
+
+#[test]
+fn caught_creatures_remember_their_ball_and_receive_its_care() {
+    let d = dex();
+    for (ball, healed) in [("careball", true), ("masterball", false)] {
+        let (mut battle, _) = Battle::new(
+            xy(),
+            &d,
+            BattleKind::Wild,
+            [
+                ("A".into(), vec![make(&d, "pup", 50, 1)]),
+                ("wild".into(), vec![make(&d, "dog", 30, 2)]),
+            ],
+            2,
+        )
+        .unwrap();
+        {
+            let foe = &mut battle.sides[1].party[0];
+            foe.creature.current_hp = 1;
+            foe.creature.status = Some(NonVolatileStatus::Poison);
+            foe.creature.moves[0].pp = 0;
+        }
+        battle.set_bag(0, vec![(id(ball), 1)]);
+        let throw = Action::UseItem {
+            item: id(ball),
+            party: None,
+        };
+        battle.play_turn(&d, [throw, Action::Struggle]).unwrap();
+        assert!(matches!(battle.outcome, Some(Outcome::Caught { .. })));
+        let max = battle.active(1).max_hp();
+        let [_, foes] = battle.into_parties();
+        let c = &foes[0];
+        assert_eq!(c.origin.ball, Some(id(ball)));
+        if healed {
+            assert_eq!((c.current_hp, c.status), (max, None));
+            assert_eq!(c.moves[0].pp, c.moves[0].max_pp);
+            assert_eq!(c.friendship, 200);
+        } else {
+            assert_eq!((c.current_hp, c.friendship), (1, 70));
+            assert_eq!(c.status, Some(NonVolatileStatus::Poison));
+        }
     }
 }

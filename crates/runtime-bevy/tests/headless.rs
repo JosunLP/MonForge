@@ -159,6 +159,17 @@ fn bag_items_are_spent_and_persisted() {
         .find(|(id, _)| id.name() == "snare_orb")
         .map_or(0, |(_, n)| *n);
     assert_eq!(orbs_after, orbs_before - 1);
+    // A caught creature remembers the ball it was caught with.
+    let s = session(&app);
+    if s.captures > 0 {
+        let caught = s
+            .party
+            .iter()
+            .chain(s.storage.boxes.iter().flatten())
+            .find(|c| c.origin.ball.is_some())
+            .expect("the caught creature");
+        assert_eq!(caught.origin.ball.as_ref().unwrap().name(), "snare_orb");
+    }
     let loaded = monforge_persistence::load(&save).unwrap();
     assert_eq!(
         loaded

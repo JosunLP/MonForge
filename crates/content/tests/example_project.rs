@@ -364,6 +364,9 @@ fn broken_ball_bonuses_are_reported() {
                 { "kind": "turns", "per_turn": 0, "max": 16384 },
                 { "kind": "setting", "settings": [], "modifier": 8192 },
                 { "kind": "caught", "modifier": 12288 } ] } },
+            { "id": "x:cozy", "name": "c", "category": "ball", "usable_in_battle": true,
+              "use_effect": { "kind": "ball", "modifier": 4096,
+                "after_catch": [{ "kind": "heal" }] } },
             { "id": "x:master", "name": "m", "category": "ball", "usable_in_battle": true,
               "use_effect": { "kind": "ball", "bonus": [
                 { "kind": "first_turn", "modifier": 8192 } ] } }]"#,
@@ -396,6 +399,11 @@ fn broken_ball_bonuses_are_reported() {
         pack.validate(&rb)
             .iter()
             .any(|d| d.message.contains("ball bonuses are not supported"))
+    );
+    assert!(
+        pack.validate(&rb).iter().any(
+            |d| d.location == "x:cozy" && d.message.contains("catch effects are not supported")
+        )
     );
     let gs = monforge_rules::RuleProfile::new(
         monforge_rules::Edition::GoldSilver,

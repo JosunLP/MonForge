@@ -1,8 +1,8 @@
 use crate::{BattleEvent, MoveBlock};
 use monforge_domain::{
-    AbilityEffect, BallBonus, BattleSetting, BattleStat, ContentId, Creature, Dex, Hazard,
-    HeldEffect, MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen,
-    StatBlock, Type, UseEffect, Volatile, Weather,
+    AbilityEffect, BallBonus, BattleSetting, BattleStat, CatchEffect, ContentId, Creature, Dex,
+    Hazard, HeldEffect, MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus,
+    Screen, StatBlock, Type, UseEffect, Volatile, Weather,
 };
 use monforge_rules::{
     CritStages, Effectiveness, Rng, RuleProfile,
@@ -1429,9 +1429,13 @@ impl Battle {
         let side = pos.side as usize;
         let member = party.map(usize::from);
         match effect {
-            UseEffect::Ball { modifier, bonus } => {
+            UseEffect::Ball {
+                modifier,
+                bonus,
+                after_catch,
+            } => {
                 let modifier = modifier.map(|m| self.ball_modifier(pos, m, &bonus));
-                self.throw_ball(dex, pos, modifier, events);
+                self.throw_ball(dex, pos, item, modifier, &after_catch, events);
             }
             // Rejected by validation.
             UseEffect::Evolve
@@ -1539,7 +1543,9 @@ impl Battle {
         &mut self,
         dex: &dyn Dex,
         pos: Position,
+        ball: &ContentId,
         modifier: Option<u32>,
+        after_catch: &[CatchEffect],
         events: &mut Vec<BattleEvent>,
     ) {
         let Some(target) = self.opponents(pos).first().copied() else {
@@ -1575,6 +1581,21 @@ impl Battle {
             critical: result.critical,
         });
         if result.caught {
+            // The creature remembers its ball; the ball may treat it.
+            let c = self.combatant_mut(target);
+            c.creature.origin.ball = Some(ball.clone());
+            for effect in after_catch {
+                match effect {
+                    CatchEffect::Heal => {
+                        c.creature.current_hp = c.max_hp();
+                        c.creature.status = None;
+                        for m in &mut c.creature.moves {
+                            m.pp = m.max_pp;
+                        }
+                    }
+                    CatchEffect::Friendship { value } => c.creature.friendship = *value,
+                }
+            }
             let party = self.side(target.side).active[usize::from(target.slot)] as u8;
             self.finish(
                 Outcome::Caught {

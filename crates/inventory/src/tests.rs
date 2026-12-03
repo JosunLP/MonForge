@@ -107,6 +107,7 @@ fn dex() -> TestDex {
             Some(UseEffect::Ball {
                 modifier: Some(4096),
                 bonus: vec![],
+                after_catch: vec![],
             }),
         ),
         ItemDef {

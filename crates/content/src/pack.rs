@@ -669,7 +669,20 @@ impl ContentPack {
                 Some(UseEffect::HealHp { amount: Some(0) }) => {
                     err(&i.id, "heal amount must be above 0".into())
                 }
-                Some(UseEffect::Ball { modifier, bonus }) => {
+                Some(UseEffect::Ball {
+                    modifier,
+                    bonus,
+                    after_catch,
+                }) => {
+                    if !after_catch.is_empty() && profile.gen_no() < 2 {
+                        err(
+                            &i.id,
+                            format!(
+                                "catch effects are not supported by profile {} (Gen 2+)",
+                                profile.edition
+                            ),
+                        );
+                    }
                     if *modifier == Some(0) {
                         err(&i.id, "ball modifier must be above 0".into());
                     }
