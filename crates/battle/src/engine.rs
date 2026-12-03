@@ -1,8 +1,8 @@
 use crate::{BattleEvent, MoveBlock};
 use monforge_domain::{
-    AbilityEffect, BallBonus, BattleStat, ContentId, Creature, Dex, Hazard, HeldEffect,
-    MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen, StatBlock,
-    Type, UseEffect, Volatile, Weather,
+    AbilityEffect, BallBonus, BattleSetting, BattleStat, ContentId, Creature, Dex, Hazard,
+    HeldEffect, MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen,
+    StatBlock, Type, UseEffect, Volatile, Weather,
 };
 use monforge_rules::{
     CritStages, Effectiveness, Rng, RuleProfile,
@@ -557,6 +557,14 @@ pub struct Battle {
     /// captures from gen 5 on. Set by the caller after creation.
     #[serde(default)]
     pub caught_species: u16,
+    /// Where and when the battle takes place (ball bonuses). Set by the
+    /// caller after creation.
+    #[serde(default)]
+    pub settings: Vec<BattleSetting>,
+    /// Species of the opponents the player has already caught (ball
+    /// bonuses). Set by the caller after creation.
+    #[serde(default)]
+    pub caught_before: Vec<ContentId>,
     rng: Rng,
     escape_attempts: u32,
     /// Positions that already acted this turn.
@@ -648,6 +656,8 @@ impl Battle {
             outcome: None,
             weather: None,
             caught_species: 0,
+            settings: Vec::new(),
+            caught_before: Vec::new(),
             rng: Rng::from_seed(seed),
             escape_attempts: 0,
             acted: Vec::new(),
@@ -1470,6 +1480,14 @@ impl Battle {
                             .max(4096)
                     })
                 }
+                BallBonus::Setting { settings, modifier } => settings
+                    .iter()
+                    .any(|s| self.settings.contains(s))
+                    .then_some(*modifier),
+                BallBonus::Caught { modifier } => self
+                    .caught_before
+                    .contains(&c.creature.species)
+                    .then_some(*modifier),
             })
             .fold(base, u32::max)
     }

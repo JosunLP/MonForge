@@ -3,6 +3,7 @@
 //! then save and continue in a fresh process.
 
 use bevy::prelude::*;
+use monforge_domain::BattleSetting;
 use monforge_runtime::session::{Command, Entry, Screen, Session};
 use monforge_runtime::{LogicPlugin, RuntimeConfig};
 use monforge_world::{Direction, Direction::*, Point};
@@ -839,6 +840,14 @@ fn repels_surfing_and_fishing_work_in_the_field() {
         s.screen == Screen::Battle || last.contains("beißt"),
         "{last}"
     );
+    // A hooked creature is fought on the water (ball bonuses).
+    if let Some(b) = &s.battle {
+        assert!(
+            b.settings.contains(&BattleSetting::Water),
+            "{:?}",
+            b.settings
+        );
+    }
 }
 
 #[test]
@@ -1075,6 +1084,9 @@ fn the_register_records_seen_and_caught_species() {
                 usize::from(b.caught_species),
                 session(&app).register.caught_count()
             );
+            // Grass encounter: no cave or water bonus applies.
+            assert!(!b.settings.contains(&BattleSetting::Water));
+            assert!(!b.settings.contains(&BattleSetting::Cave));
         }
         settle(&mut app);
         walk(&mut app, Down, 1);

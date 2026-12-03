@@ -716,7 +716,22 @@ impl ContentPack {
                                     None
                                 }
                             }
-                            BallBonus::FirstTurn { .. } => None,
+                            BallBonus::Setting { settings, modifier } => {
+                                if settings.is_empty() {
+                                    Some("setting bonus needs at least one setting")
+                                } else if *modifier == 0 {
+                                    Some("bonus modifier must be above 0")
+                                } else {
+                                    None
+                                }
+                            }
+                            BallBonus::Caught { modifier: 0 } => {
+                                Some("bonus modifier must be above 0")
+                            }
+                            BallBonus::Caught { .. } if profile.gen_no() < 3 => {
+                                Some("caught-species bonus needs Gen 3+")
+                            }
+                            BallBonus::FirstTurn { .. } | BallBonus::Caught { .. } => None,
                         };
                         if let Some(p) = problem {
                             err(&i.id, p.into());

@@ -15,14 +15,15 @@ use monforge_battle::{
 };
 use monforge_breeding::{Daycare, Egg};
 use monforge_domain::{
-    ContentId, Creature, CreatureRegister, Dex, EvolutionTrigger, MoveTarget, NonVolatileStatus,
-    TimeOfDay, Type, UseEffect,
+    BattleSetting, ContentId, Creature, CreatureRegister, Dex, EvolutionTrigger, MoveTarget,
+    NonVolatileStatus, TimeOfDay, Type, UseEffect,
 };
 use monforge_inventory::Storage;
 use monforge_persistence::{PlayerState, SaveGame};
 use monforge_rules::{Rng, evolution, evolution::EvolutionContext, factory::generate};
 use monforge_world::{
-    BattleOrigin, Direction, GameClock, MapSource, Point, ScriptRunner, TrainerDef, WorldState,
+    BattleOrigin, Direction, EncounterMethod, GameClock, MapSource, Point, ScriptRunner,
+    TrainerDef, WorldState,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
@@ -307,6 +308,8 @@ pub struct Session {
     pub(crate) language_wanted: Option<String>,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
+    /// How the next wild battle was encountered (ball bonuses).
+    pub(crate) encounter: Option<EncounterMethod>,
 }
 
 impl Session {
@@ -351,6 +354,7 @@ impl Session {
             slot: 1,
             language_wanted: None,
             register: CreatureRegister::default(),
+            encounter: None,
         };
         s.adventure_available = data.start.is_some();
         s.title_menu(data, false);
@@ -553,6 +557,13 @@ impl Session {
         battle.set_bag(0, bag);
         self.update_register();
         battle.caught_species = u16::try_from(self.register.caught_count()).unwrap_or(u16::MAX);
+        battle.settings = self.battle_settings(data);
+        battle.caught_before = battle.sides[1]
+            .party
+            .iter()
+            .map(|c| c.creature.species.clone())
+            .filter(|s| self.register.has_caught(s))
+            .collect();
         self.log.clear();
         self.field.clear();
         self.log.push(intro);
@@ -1013,6 +1024,21 @@ impl Session {
             }
         }
         self.update_register();
+    }
+
+    /// Where and when a battle takes place: night from the clock (Gen 2+),
+    /// cave and water from the encounter method.
+    fn battle_settings(&mut self, data: &GameData) -> Vec<BattleSetting> {
+        let mut out = Vec::new();
+        if data.profile.gen_no() >= 2 && self.clock.time_of_day() == TimeOfDay::Night {
+            out.push(BattleSetting::Night);
+        }
+        match self.encounter.take() {
+            Some(EncounterMethod::Cave) => out.push(BattleSetting::Cave),
+            Some(EncounterMethod::Grass) | None => {}
+            Some(_) => out.push(BattleSetting::Water),
+        }
+        out
     }
 
     /// Records owned creatures as caught and the opponents on the field

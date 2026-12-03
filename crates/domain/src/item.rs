@@ -70,6 +70,26 @@ pub enum BallBonus {
     /// `per_level × (level − target level)` while the target is below
     /// `level`, at least 1× (nest-ball-like).
     LowLevel { level: u8, per_level: u32 },
+    /// The battle takes place in one of `settings` (dusk/dive-ball-like).
+    Setting {
+        settings: Vec<BattleSetting>,
+        modifier: u32,
+    },
+    /// The target's species is already caught (repeat-ball-like).
+    Caught { modifier: u32 },
+}
+
+/// Where and when a battle takes place, as far as rules care (concept
+/// §8.6). The caller of the battle sets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BattleSetting {
+    /// Night time.
+    Night,
+    /// A cave encounter.
+    Cave,
+    /// On or under water: surfing or fishing.
+    Water,
 }
 
 /// Fishing rod quality; each has its own encounter table.

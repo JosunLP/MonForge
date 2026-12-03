@@ -331,6 +331,27 @@ fn dex() -> TestDex {
             vec![],
         ),
         item(
+            "duskball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+                bonus: vec![BallBonus::Setting {
+                    settings: vec![BattleSetting::Night, BattleSetting::Cave],
+                    modifier: 14336,
+                }],
+            }),
+            vec![],
+        ),
+        item(
+            "repeatball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+                bonus: vec![BallBonus::Caught { modifier: 12288 }],
+            }),
+            vec![],
+        ),
+        item(
             "quickball",
             ItemCategory::Ball,
             Some(UseEffect::Ball {
@@ -1309,6 +1330,17 @@ fn regular_balls_eventually_catch_and_are_rejected_in_trainer_battles() {
 /// Throws `ball` at a wild `species` after `warmup` turns of a status
 /// move (no damage) and counts the catches over 20 seeds.
 fn catches(ball: &str, species: &str, level: u8, warmup: u32) -> u32 {
+    catches_in(ball, species, level, warmup, &[], &[])
+}
+
+fn catches_in(
+    ball: &str,
+    species: &str,
+    level: u8,
+    warmup: u32,
+    settings: &[BattleSetting],
+    caught_before: &[&str],
+) -> u32 {
     let d = dex();
     let mut caught = 0;
     for seed in 0..20 {
@@ -1329,6 +1361,8 @@ fn catches(ball: &str, species: &str, level: u8, warmup: u32) -> u32 {
                 .unwrap();
             assert!(battle.outcome.is_none(), "warm-up ended the battle");
         }
+        battle.settings = settings.to_vec();
+        battle.caught_before = caught_before.iter().map(|s| id(s)).collect();
         battle.set_bag(0, vec![(id(ball), 1)]);
         let throw = Action::UseItem {
             item: id(ball),
@@ -2849,4 +2883,19 @@ fn abilities_can_prevent_temporary_conditions() {
         ];
         assert_eq!(got, [!protected; 4], "{foe:?} {protected}: {log:?}");
     }
+}
+
+#[test]
+fn ball_bonuses_depend_on_setting_and_caught_species() {
+    use BattleSetting::*;
+    // Catch rate 255 at full HP: 1× catches about half the time, 3× always.
+    assert_eq!(catches_in("duskball", "dog", 10, 0, &[Night], &[]), 20);
+    assert_eq!(
+        catches_in("duskball", "dog", 10, 0, &[Cave, Water], &[]),
+        20
+    );
+    assert!(catches_in("duskball", "dog", 10, 0, &[Water], &[]) < 20);
+    assert!(catches_in("duskball", "dog", 10, 0, &[], &[]) < 20);
+    assert_eq!(catches_in("repeatball", "dog", 10, 0, &[], &["dog"]), 20);
+    assert!(catches_in("repeatball", "dog", 10, 0, &[], &["seal"]) < 20);
 }

@@ -735,7 +735,11 @@ impl Session {
                 self.overworld_menu(data);
             }
             StepOutcome::WildEncounter { species, level } => {
-                self.start_wild(data, &species, level);
+                let method = self.world.as_ref().and_then(|w| {
+                    let map = data.pack.map(&w.map)?;
+                    EncounterMethod::for_step(map.tile(w.pos), w.surfing)
+                });
+                self.start_wild(data, &species, level, method);
             }
             StepOutcome::Spotted { npc, .. } => self.start_npc_script(data, &npc),
         }
@@ -752,10 +756,17 @@ impl Session {
     }
 
     /// Starts a battle against a wild creature.
-    fn start_wild(&mut self, data: &GameData, species: &ContentId, level: u8) {
+    fn start_wild(
+        &mut self,
+        data: &GameData,
+        species: &ContentId,
+        level: u8,
+        method: Option<EncounterMethod>,
+    ) {
         if !self.party.iter().any(|c| !c.is_fainted()) {
             return;
         }
+        self.encounter = method;
         match generate(&data.profile, &data.pack, species, level, &mut self.rng) {
             Ok(wild) => {
                 let intro = text::tf(
@@ -830,7 +841,7 @@ impl Session {
                 match world.fish(&data.pack, method, rules, &mut self.rng) {
                     Some((species, level)) => {
                         self.log.push(text::t(&data.pack, "ui.field.bite"));
-                        self.start_wild(data, &species, level);
+                        self.start_wild(data, &species, level, Some(method));
                     }
                     None => {
                         self.log.push(text::t(&data.pack, "ui.field.no_bite"));

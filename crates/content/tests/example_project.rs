@@ -361,7 +361,9 @@ fn broken_ball_bonuses_are_reported() {
         r#"[{ "id": "x:orb", "name": "o", "category": "ball", "usable_in_battle": true,
               "use_effect": { "kind": "ball", "modifier": 4096, "bonus": [
                 { "kind": "target_type", "types": [], "modifier": 8192 },
-                { "kind": "turns", "per_turn": 0, "max": 16384 } ] } },
+                { "kind": "turns", "per_turn": 0, "max": 16384 },
+                { "kind": "setting", "settings": [], "modifier": 8192 },
+                { "kind": "caught", "modifier": 12288 } ] } },
             { "id": "x:master", "name": "m", "category": "ball", "usable_in_battle": true,
               "use_effect": { "kind": "ball", "bonus": [
                 { "kind": "first_turn", "modifier": 8192 } ] } }]"#,
@@ -379,6 +381,7 @@ fn broken_ball_bonuses_are_reported() {
         "type bonus needs at least one type",
         "turn bonus needs per_turn > 0",
         "a ball that always catches cannot have bonuses",
+        "setting bonus needs at least one setting",
     ] {
         assert!(
             messages.iter().any(|m| m.contains(expected)),
@@ -393,6 +396,15 @@ fn broken_ball_bonuses_are_reported() {
         pack.validate(&rb)
             .iter()
             .any(|d| d.message.contains("ball bonuses are not supported"))
+    );
+    let gs = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::GoldSilver,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    assert!(
+        pack.validate(&gs)
+            .iter()
+            .any(|d| d.message.contains("caught-species bonus needs Gen 3+"))
     );
 }
 

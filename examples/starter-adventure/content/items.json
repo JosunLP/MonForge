@@ -8,6 +8,8 @@
   {"id": "demo:snare_orb_plus", "name": "item.snare_orb_plus", "category": "ball", "price": 600, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 6144}},
   {"id": "demo:tide_orb", "name": "item.tide_orb", "category": "ball", "price": 1000, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096, "bonus": [{"kind": "target_type", "types": ["water"], "modifier": 12288}]}},
   {"id": "demo:swift_orb", "name": "item.swift_orb", "category": "ball", "price": 1000, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096, "bonus": [{"kind": "first_turn", "modifier": 16384}]}},
+  {"id": "demo:dusk_orb", "name": "item.dusk_orb", "category": "ball", "price": 1000, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096, "bonus": [{"kind": "setting", "settings": ["night", "cave"], "modifier": 14336}]}},
+  {"id": "demo:echo_orb", "name": "item.echo_orb", "category": "ball", "price": 1000, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096, "bonus": [{"kind": "caught", "modifier": 12288}]}},
   {"id": "demo:moss_wrap", "name": "item.moss_wrap", "category": "held", "price": 2000, "held": [{"kind": "leftovers", "denominator": 16}]},
   {"id": "demo:ember_charm", "name": "item.ember_charm", "category": "held", "price": 1000, "held": [{"kind": "type_boost", "type": "fire", "percent": 20}]},
   {"id": "demo:grit_band", "name": "item.grit_band", "category": "held", "price": 4000, "held": [{"kind": "choice", "stat": "attack"}]},
