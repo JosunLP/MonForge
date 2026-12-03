@@ -11,7 +11,8 @@ mod world_check;
 
 pub use pack::{Alias, CONTENT_FILES, ContentPack, PackError, TEXT_KEY_PREFIX, strings_language};
 pub use project::{
-    Feature, LocalizationSection, Platform, ProjectConfig, ProjectError, WorldSection,
+    CONTENT_SCHEMA_VERSION, Feature, LocalizationSection, Platform, ProjectConfig, ProjectError,
+    WorldSection,
 };
 
 /// A single validation finding with a human-readable location.

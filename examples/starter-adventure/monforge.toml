@@ -27,6 +27,7 @@ touch_controls = true
 
 [content]
 dir = "content"
+schema = 1
 
 [world]
 start_map = "demo:home"

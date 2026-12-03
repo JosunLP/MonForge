@@ -131,6 +131,18 @@ pub struct ContentSection {
     /// Content directory relative to the project root.
     #[serde(default = "default_content_dir")]
     pub dir: String,
+    /// Content schema version the project was written for (concept §14).
+    /// Projects without it are treated as version 1.
+    #[serde(default = "default_schema")]
+    pub schema: u32,
+}
+
+/// Newest content schema this SDK understands. Raise it together with a
+/// documented migration whenever the JSON format changes incompatibly.
+pub const CONTENT_SCHEMA_VERSION: u32 = 1;
+
+const fn default_schema() -> u32 {
+    1
 }
 
 fn default_content_dir() -> String {
@@ -141,6 +153,7 @@ impl Default for ContentSection {
     fn default() -> Self {
         Self {
             dir: default_content_dir(),
+            schema: default_schema(),
         }
     }
 }
@@ -252,6 +265,16 @@ impl ProjectConfig {
                 message: msg,
             })
         };
+
+        if self.content.schema == 0 || self.content.schema > CONTENT_SCHEMA_VERSION {
+            err(
+                "content",
+                format!(
+                    "content schema {} is not supported (this SDK reads 1..={CONTENT_SCHEMA_VERSION})",
+                    self.content.schema
+                ),
+            );
+        }
 
         if let Some(l) = &self.localization {
             if l.languages.is_empty() {
@@ -425,6 +448,22 @@ touch_controls = true
             msgs.iter()
                 .any(|m| m.contains("unknown feature `warp_drive`"))
         );
+    }
+
+    #[test]
+    fn content_schema_versions_are_checked() {
+        let cfg = ProjectConfig::parse(EXAMPLE).unwrap();
+        assert_eq!(cfg.content.schema, 1);
+        for bad in [0, CONTENT_SCHEMA_VERSION + 1] {
+            let text = format!("{EXAMPLE}\n[content]\nschema = {bad}\n");
+            let cfg = ProjectConfig::parse(&text).unwrap();
+            assert!(
+                cfg.validate()
+                    .iter()
+                    .any(|d| d.message.contains("content schema")),
+                "{bad}"
+            );
+        }
     }
 
     #[test]
