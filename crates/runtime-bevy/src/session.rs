@@ -1216,8 +1216,13 @@ fn target_candidates(battle: &Battle, data: &GameData, pos: Position, slot: u8) 
     if mv.target != MoveTarget::Opponent {
         return Vec::new();
     }
-    let mut out = battle.live_slots(1);
-    out.extend(battle.live_slots(0).into_iter().filter(|p| *p != pos));
+    let mut out = battle.adjacent_opponents(pos);
+    out.extend(
+        battle
+            .live_slots(0)
+            .into_iter()
+            .filter(|p| *p != pos && battle.adjacent(pos, *p)),
+    );
     out
 }
 

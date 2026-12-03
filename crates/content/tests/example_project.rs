@@ -32,7 +32,7 @@ fn broken_maps_and_trainers_are_reported() {
         ),
         (
             "trainers.json",
-            r#"[{ "id": "x:t", "name": "T", "double": true, "ai": "smart", "items": ["x:air"],
+            r#"[{ "id": "x:t", "name": "T", "double": true, "triple": true, "ai": "smart", "items": ["x:air"],
                   "party": [{ "species": "x:nope", "level": 0 }] }]"#,
         ),
         (
@@ -84,6 +84,9 @@ fn broken_maps_and_trainers_are_reported() {
         "more than one connection to the Up side",
         "cannot connect to itself",
         "trainer bag references unknown item `x:air`",
+        "either a double or a triple battle",
+        "at least three party members",
+        "has no triple battles",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");
     }

@@ -167,7 +167,8 @@ fn setup(mut commands: Commands, data: Res<GameData>) {
             },
             children![
                 slot_card(Position::new(side, 0)),
-                slot_card(Position::new(side, 1))
+                slot_card(Position::new(side, 1)),
+                slot_card(Position::new(side, 2))
             ],
         )
     };

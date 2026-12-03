@@ -1015,7 +1015,9 @@ impl Session {
             }
             foes.push(c);
         }
-        let format = if def.double {
+        let format = if def.triple {
+            BattleFormat::Triple
+        } else if def.double {
             BattleFormat::Double
         } else {
             BattleFormat::Single

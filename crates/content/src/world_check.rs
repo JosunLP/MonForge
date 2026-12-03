@@ -23,6 +23,15 @@ pub(crate) fn validate(pack: &ContentPack, profile: &RuleProfile, out: &mut Vec<
         if t.double && !profile.has_double_battles() {
             err(format!("profile {} has no double battles", profile.edition));
         }
+        if t.triple && t.double {
+            err("a trainer fights either a double or a triple battle".into());
+        }
+        if t.triple && t.party.len() < 3 {
+            err("a triple battle needs at least three party members".into());
+        }
+        if t.triple && !profile.has_triple_battles() {
+            err(format!("profile {} has no triple battles", profile.edition));
+        }
         for m in &t.party {
             if !pack.species.contains_key(&m.species) {
                 err(format!("party references unknown species `{}`", m.species));

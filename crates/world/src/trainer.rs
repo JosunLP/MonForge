@@ -28,6 +28,9 @@ pub struct TrainerDef {
     /// Fights as a double battle when the party allows it.
     #[serde(default)]
     pub double: bool,
+    /// Fights as a triple battle (Gen 5+) when the party allows it.
+    #[serde(default)]
+    pub triple: bool,
     /// Battle AI of the trainer (concept §8.5).
     #[serde(default)]
     pub ai: AiPolicy,
