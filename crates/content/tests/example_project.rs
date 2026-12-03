@@ -431,3 +431,29 @@ fn volatile_moves_are_rejected_before_their_generation() {
     assert!(!gs.iter().any(|m| m.contains("no curse")));
     assert!(messages(monforge_rules::Edition::RubySapphire).is_empty());
 }
+
+#[test]
+fn broken_random_and_wait_steps_are_reported() {
+    let pack = ContentPack::from_documents(&[(
+        "maps.json",
+        r#"[{ "id": "x:room", "name": "r", "tiles": ["..", ".."], "npcs": [
+              { "id": "a", "at": { "x": 0, "y": 0 }, "script": [
+                { "op": "random_var", "var": "v", "min": 5, "max": 1 },
+                { "op": "wait", "millis": 0 } ] } ] }]"#,
+    )])
+    .unwrap();
+    let messages: Vec<String> = pack
+        .validate(&monforge_rules::RuleProfile::new(
+            monforge_rules::Edition::XY,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    for expected in ["random_var needs min ≤ max", "wait needs 1 to 60000"] {
+        assert!(
+            messages.iter().any(|m| m.contains(expected)),
+            "{expected}: {messages:?}"
+        );
+    }
+}

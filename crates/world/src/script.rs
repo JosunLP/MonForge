@@ -112,6 +112,19 @@ pub enum Step {
         npc: Option<String>,
         direction: Direction,
     },
+    /// Sets a variable to a random value in `min..=max`, drawn from the
+    /// game's deterministic random generator.
+    RandomVar {
+        var: String,
+        min: i64,
+        max: i64,
+    },
+    /// Pauses the script for `millis` milliseconds of real time; the
+    /// player cannot act meanwhile. A save made while waiting resumes
+    /// after the pause.
+    Wait {
+        millis: u32,
+    },
 }
 
 /// Comparison of an `if_var` step.
@@ -180,6 +193,10 @@ pub enum Op {
     MoveNpc(String, Vec<Direction>),
     MovePlayer(Vec<Direction>),
     Face(Option<String>, Direction),
+    /// Set the variable to a random value in `min..=max`.
+    RandomVar(String, i64, i64),
+    /// Pause for the given milliseconds.
+    Wait(u32),
 }
 
 /// Answers the runner's questions about game state.
@@ -273,6 +290,8 @@ impl ScriptRunner {
                 Step::MoveNpc { npc, path } => Op::MoveNpc(npc, path),
                 Step::MovePlayer { path } => Op::MovePlayer(path),
                 Step::Face { npc, direction } => Op::Face(npc, direction),
+                Step::RandomVar { var, min, max } => Op::RandomVar(var, min, max),
+                Step::Wait { millis } => Op::Wait(millis),
                 Step::Choice { text, options } => {
                     let labels = options.iter().map(|o| o.label.clone()).collect();
                     self.pending = Some((text.clone(), options));

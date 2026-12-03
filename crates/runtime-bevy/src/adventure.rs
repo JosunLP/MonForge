@@ -576,7 +576,8 @@ impl Session {
 
     /// The player may walk: no dialog, script or battle is active.
     pub fn can_walk(&self) -> bool {
-        self.screen == Screen::Overworld
+        self.script_wait_ms == 0
+            && self.screen == Screen::Overworld
             && self.field_menu == FieldMenu::Main
             && self.dialog.is_none()
             && self.script.is_none()
@@ -780,7 +781,7 @@ impl Session {
     }
 
     pub(crate) fn interact(&mut self, data: &GameData) {
-        if self.screen != Screen::Overworld || !self.is_idle() {
+        if self.screen != Screen::Overworld || !self.is_idle() || self.script_wait_ms > 0 {
             return;
         }
         if self.dialog.take().is_some() {
@@ -953,6 +954,14 @@ impl Session {
                     }
                     self.world_version += 1;
                 }
+                Op::RandomVar(var, min, max) => {
+                    let value = random_in(&mut self.rng, min, max);
+                    self.vars.insert(var, value);
+                }
+                Op::Wait(ms) => {
+                    self.script_wait_ms = ms;
+                    break;
+                }
                 Op::Face(npc, dir) => {
                     let flags = self.flags.clone();
                     let check = |f: &str| flags.contains(f);
@@ -1083,6 +1092,9 @@ impl Session {
     }
 
     pub(crate) fn choose_in_overworld(&mut self, data: &GameData, entry: Entry, save: &SavePath) {
+        if self.script_wait_ms > 0 {
+            return;
+        }
         match entry {
             Entry::Next | Entry::Talk => self.interact(data),
             Entry::SaveNow => {
@@ -1467,4 +1479,20 @@ impl Session {
             Err(_) => text::tf(&data.pack, "ui.box.all_full", &[("name", &name)]),
         }
     }
+}
+
+/// A value in `min..=max` from the deterministic generator.
+fn random_in(rng: &mut monforge_rules::Rng, min: i64, max: i64) -> i64 {
+    if max <= min {
+        return min;
+    }
+    let span = max.abs_diff(min).saturating_add(1);
+    let draw = match u32::try_from(span) {
+        Ok(span) => u64::from(rng.below(span)),
+        Err(_) => {
+            let wide = (u64::from(rng.below(u32::MAX)) << 32) | u64::from(rng.below(u32::MAX));
+            wide % span
+        }
+    };
+    min.wrapping_add_unsigned(draw)
 }

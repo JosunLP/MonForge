@@ -119,7 +119,11 @@ impl Plugin for LogicPlugin {
                 )
                     .chain(),
             )
-            .add_systems(Update, session::tick_clock.before(session::handle_commands));
+            .add_systems(Update, session::tick_clock.before(session::handle_commands))
+            .add_systems(
+                Update,
+                session::tick_script_wait.before(session::handle_commands),
+            );
         if self.load_save {
             app.add_systems(Startup, session::load_save);
         }

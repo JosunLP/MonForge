@@ -269,13 +269,22 @@ fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<
         {
             Some("flag names must not be empty".into())
         }
-        Step::SetVar { var, .. } | Step::AddVar { var, .. } | Step::IfVar { var, .. }
+        Step::SetVar { var, .. }
+        | Step::AddVar { var, .. }
+        | Step::IfVar { var, .. }
+        | Step::RandomVar { var, .. }
             if var.trim().is_empty() =>
         {
             Some("variable names must not be empty".into())
         }
         Step::Choice { options, .. } if options.is_empty() || options.len() > 6 => {
             Some("a choice needs one to six options".into())
+        }
+        Step::RandomVar { min, max, .. } if min > max => {
+            Some(format!("random_var needs min ≤ max (got {min} > {max})"))
+        }
+        Step::Wait { millis } if *millis == 0 || *millis > 60_000 => {
+            Some("wait needs 1 to 60000 milliseconds".into())
         }
         Step::MoveNpc { path, .. } | Step::MovePlayer { path } if path.is_empty() => {
             Some("a movement needs at least one direction".into())

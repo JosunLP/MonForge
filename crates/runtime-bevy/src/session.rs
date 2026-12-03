@@ -283,6 +283,8 @@ pub struct Session {
     pub language: Option<String>,
     /// The player asked for the next language.
     pub(crate) language_requested: bool,
+    /// A script `wait` in progress (milliseconds left).
+    pub script_wait_ms: u32,
     /// The active save slot (1-based, concept §13).
     pub slot: u8,
     /// A loaded save asks for this content language.
@@ -327,6 +329,7 @@ impl Session {
             lost: false,
             language: None,
             language_requested: false,
+            script_wait_ms: 0,
             slot: 1,
             language_wanted: None,
         };
@@ -1561,6 +1564,31 @@ pub(crate) fn tick_clock(
             .clock
             .advance(whole as u64, rate);
     }
+}
+
+/// Counts down a script `wait` and continues the script afterwards.
+/// Without playback delay (tests, headless) waits end immediately.
+pub(crate) fn tick_script_wait(
+    mut session: ResMut<Session>,
+    data: Res<GameData>,
+    playback: Res<Playback>,
+    time: Res<Time<Real>>,
+) {
+    if session.script_wait_ms == 0 {
+        return;
+    }
+    let left = if playback.interval_ms == 0 {
+        0
+    } else {
+        let elapsed = u32::try_from(time.delta().as_millis()).unwrap_or(u32::MAX);
+        session.script_wait_ms.saturating_sub(elapsed)
+    };
+    if left > 0 {
+        session.bypass_change_detection().script_wait_ms = left;
+        return;
+    }
+    session.script_wait_ms = 0;
+    session.run_script(&data);
 }
 
 /// Owned inputs of an [`EvolutionContext`] (see [`EvolutionInputs::context`]).

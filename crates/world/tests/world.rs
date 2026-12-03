@@ -573,3 +573,20 @@ fn bikes_only_work_outdoors_and_not_while_surfing() {
     let mut inside = WorldState::new(id("hut"), Point::new(0, 0));
     assert_eq!(inside.toggle_bike(&maps), None);
 }
+
+#[test]
+fn random_and_wait_steps_become_operations() {
+    let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
+        { "op": "wait", "millis": 250 },
+        { "op": "random_var", "var": "roll", "min": -2, "max": 2 }
+    ]))
+    .unwrap();
+    let mut runner = ScriptRunner::new(None, steps);
+    let vars = Vars(Default::default());
+    assert_eq!(runner.next(&vars), Some(Op::Wait(250)));
+    assert_eq!(
+        runner.next(&vars),
+        Some(Op::RandomVar("roll".into(), -2, 2))
+    );
+    assert_eq!(runner.next(&vars), None);
+}

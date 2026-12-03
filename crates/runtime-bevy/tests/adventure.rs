@@ -994,3 +994,33 @@ fn save_slots_keep_separate_adventures() {
     assert_eq!(session(&resumed).slot, 1);
     assert_eq!(session(&resumed).party.len(), 1);
 }
+
+#[test]
+fn scripts_can_wait_and_draw_random_numbers() {
+    let mut app = with_starter("fortune");
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let w = s.world.as_mut().unwrap();
+        w.map = monforge_domain::ContentId::new("demo:hearthvale").unwrap();
+        w.pos = Point::new(15, 12);
+        w.facing = Right;
+    }
+    send(&mut app, Command::Interact);
+    let mut lines = Vec::new();
+    for _ in 0..10 {
+        // Headless playback ends the wait in the next update.
+        if let Some(line) = session(&app).dialog.clone() {
+            lines.push(line);
+            send(&mut app, Command::Interact);
+        } else {
+            app.update();
+        }
+        if session(&app).script.is_none() && session(&app).dialog.is_none() {
+            break;
+        }
+    }
+    let fortune = session(&app).vars["fortune"];
+    assert!((1..=3).contains(&fortune), "{fortune}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(session(&app).can_walk());
+}
