@@ -8,6 +8,7 @@ use monforge_rules::{
     CritStages, Effectiveness, Rng, RuleProfile,
     capture::{CaptureInput, attempt_capture},
     damage::{DamageInput, WeatherModifier, calc_damage},
+    escape::{Escape, escape},
     evolution::{creature_stats, friendship_on_level_up},
     experience::{exp_for_level, exp_yield},
     stats::{accuracy_stage, apply_stage},
@@ -1225,9 +1226,9 @@ impl Battle {
             .max()
             .unwrap_or(0)
             .max(1);
-        let escaped = own >= foe || {
-            let f = (own * 128 / foe + 30 * self.escape_attempts) % 256;
-            self.rng.below(256) < f
+        let escaped = match escape(&self.profile, own, foe, self.escape_attempts) {
+            Escape::Certain => true,
+            Escape::Chance(f) => self.rng.below(256) < f,
         };
         if escaped {
             self.finish(Outcome::Fled { side: pos.side }, events);

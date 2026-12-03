@@ -8,6 +8,7 @@
 
 pub mod capture;
 pub mod damage;
+pub mod escape;
 pub mod evolution;
 pub mod experience;
 pub mod factory;
