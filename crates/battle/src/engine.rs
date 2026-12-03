@@ -5,7 +5,7 @@ use monforge_domain::{
     Weather,
 };
 use monforge_rules::{
-    Effectiveness, Rng, RuleProfile,
+    CritStages, Effectiveness, Rng, RuleProfile,
     capture::{CaptureInput, attempt_capture},
     damage::{DamageInput, WeatherModifier, calc_damage},
     evolution::{creature_stats, friendship_on_level_up},
@@ -1785,10 +1785,21 @@ impl Battle {
                 _ => c.stats.sp_defense,
             };
             let (mut a_stage, mut d_stage) = (u.stage(a_kind), t.stage(d_kind));
-            // Critical hits ignore unfavourable stages.
+            // Which stages and screens a critical hit ignores depends on
+            // the generation (concept §8.3).
+            let mut crit_bypass = critical;
             if critical {
-                a_stage = a_stage.max(0);
-                d_stage = d_stage.min(0);
+                match self.profile.crit_stages() {
+                    CritStages::All => (a_stage, d_stage) = (0, 0),
+                    CritStages::AllUnlessAttackerAhead if a_stage <= d_stage => {
+                        (a_stage, d_stage) = (0, 0);
+                    }
+                    CritStages::AllUnlessAttackerAhead => crit_bypass = false,
+                    CritStages::Unfavourable => {
+                        a_stage = a_stage.max(0);
+                        d_stage = d_stage.min(0);
+                    }
+                }
             }
             let mut attack = apply_stage(u32::from(stat(u, a_kind)), a_stage);
             if u.choice_stat() == Some(a_kind) {
@@ -1801,7 +1812,7 @@ impl Battle {
             } else {
                 Screen::LightScreen
             };
-            let screened = !critical && self.side(target.side).has_screen(screen);
+            let screened = !crit_bypass && self.side(target.side).has_screen(screen);
             if screened && self.profile.screens_double_defense() {
                 defense *= 2;
             }
@@ -1832,7 +1843,10 @@ impl Battle {
                 adaptability: u.ability(|a| matches!(a, AbilityEffect::Adaptability)),
                 effectiveness: eff,
                 critical,
-                burned_physical: physical && u.creature.status == Some(NonVolatileStatus::Burn),
+                // Gen 1 critical hits also ignore the burn penalty.
+                burned_physical: physical
+                    && u.creature.status == Some(NonVolatileStatus::Burn)
+                    && !(critical && self.profile.crit_stages() == CritStages::All),
                 spread,
                 weather,
                 roll: 0,

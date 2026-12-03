@@ -116,6 +116,19 @@ fn dex() -> TestDex {
             ..mv("spikes", Type::Ground, Status, 0, Field)
         },
         MoveDef {
+            effects: vec![MoveEffect::HighCrit],
+            ..mv("slash", Type::Normal, Physical, 70, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::StatChange(StatChange {
+                stat: BattleStat::Attack,
+                stages: 2,
+                to_user: true,
+                chance: 100,
+            })],
+            ..mv("sharpen", Type::Normal, Status, 0, User)
+        },
+        MoveDef {
             effects: vec![MoveEffect::SuppressAbility],
             ..mv("gastro", Type::Poison, Status, 0, Opponent)
         },
@@ -351,6 +364,13 @@ fn dex() -> TestDex {
             "",
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
+        sp(
+            "duelist",
+            vec![Type::Normal],
+            100,
+            &["sharpen", "slash", "strike"],
+            "",
+        ),
         sp(
             "mime",
             vec![Type::Normal],
@@ -1884,4 +1904,66 @@ fn skill_swap_and_overwrite_change_abilities_for_the_battle() {
     let [mine, foes] = b.into_parties();
     assert_eq!(mine[0].ability, Some(id("static")));
     assert_eq!(foes[0].ability, Some(id("intimidate")));
+}
+
+// ---------------------------------------------------------------------
+// Critical hits and stat stages per generation (RULE-DMG)
+// ---------------------------------------------------------------------
+
+/// Average critical damage of a slash after the attacker raised its
+/// attack (`boosted`) or not, over many seeds.
+fn crit_average(profile: &RuleProfile, boosted: bool) -> (u32, u32) {
+    let d = dex();
+    let (mut sum, mut n) = (0, 0);
+    for seed in 0..120 {
+        let mut b = battle_in(
+            profile.clone(),
+            &d,
+            vec![make(&d, "duelist", 50, 1)],
+            vec![make(&d, "wall", 50, 2)],
+            seed,
+        );
+        let first = if boosted { 0 } else { 2 };
+        b.play_turn(&d, [Action::mv(first), Action::mv(0)]).unwrap();
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+        for e in &log {
+            if let BattleEvent::Damaged {
+                target,
+                amount,
+                critical: true,
+                ..
+            } = e
+                && *target == p(1, 0)
+            {
+                sum += u32::from(*amount);
+                n += 1;
+            }
+        }
+    }
+    assert!(n > 5, "too few critical hits ({n})");
+    (sum / n, n)
+}
+
+#[test]
+fn critical_hits_treat_stat_stages_per_generation() {
+    // Gen 1 ignores the raised attack; Gen 2 keeps it because the
+    // attacker is ahead; Gen 3+ keeps favourable stages.
+    for (ed, ignored) in [
+        (Edition::RedBlue, true),
+        (Edition::GoldSilver, false),
+        (Edition::Emerald, false),
+        (Edition::XY, false),
+    ] {
+        let profile = edition(ed);
+        let (plain, _) = crit_average(&profile, false);
+        let (boosted, _) = crit_average(&profile, true);
+        if ignored {
+            assert!(
+                boosted * 10 <= plain * 12 && boosted * 10 >= plain * 8,
+                "{ed:?}: {boosted} vs {plain}"
+            );
+        } else {
+            assert!(boosted * 10 >= plain * 15, "{ed:?}: {boosted} vs {plain}");
+        }
+    }
 }

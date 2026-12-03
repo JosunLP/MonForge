@@ -16,7 +16,7 @@ pub mod rng;
 pub mod stats;
 pub mod typechart;
 
-pub use profile::{Compatibility, Edition, Generation, RuleProfile};
+pub use profile::{Compatibility, CritStages, Edition, Generation, RuleProfile};
 pub use rng::Rng;
 pub use typechart::Effectiveness;
 

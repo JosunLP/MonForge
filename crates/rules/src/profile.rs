@@ -113,6 +113,18 @@ impl FromStr for Edition {
     }
 }
 
+/// Stat stages a critical hit ignores, per generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CritStages {
+    /// Gen 1: every stage, screens and the burn penalty are ignored.
+    All,
+    /// Gen 2: stages and screens are ignored only when the attacker's
+    /// stage is not higher than the defender's.
+    AllUnlessAttackerAhead,
+    /// Gen 3+: lowered attack, raised defense and screens are ignored.
+    Unfavourable,
+}
+
 /// Compatibility modes (concept §7.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -312,6 +324,15 @@ impl RuleProfile {
     /// Critical-hit damage multiplier as `(num, den)`.
     pub fn crit_multiplier(&self) -> (u32, u32) {
         if self.gen_no() >= 6 { (3, 2) } else { (2, 1) }
+    }
+
+    /// Which stat stages a critical hit ignores (concept §8.3).
+    pub fn crit_stages(&self) -> CritStages {
+        match self.gen_no() {
+            1 => CritStages::All,
+            2 => CritStages::AllUnlessAttackerAhead,
+            _ => CritStages::Unfavourable,
+        }
     }
 
     /// Critical-hit chance for a crit stage (gen 2+) as `(num, den)`.
