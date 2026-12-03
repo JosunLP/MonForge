@@ -117,6 +117,69 @@ impl Session {
         };
         match self.field_menu.clone() {
             FieldMenu::Main => {}
+            FieldMenu::Register(shown) => {
+                let species: Vec<&ContentId> = data.pack.species.keys().collect();
+                let mut menu: Vec<MenuEntry> = species
+                    .iter()
+                    .enumerate()
+                    .map(|(i, id)| {
+                        let number = i + 1;
+                        let (key, name) = if self.register.has_caught(id) {
+                            (
+                                "ui.register.caught_line",
+                                text::species_name(&data.pack, id),
+                            )
+                        } else if self.register.has_seen(id) {
+                            ("ui.register.seen_line", text::species_name(&data.pack, id))
+                        } else {
+                            ("ui.register.unknown_line", String::new())
+                        };
+                        entry(
+                            text::tf(&data.pack, key, &[("number", &number), ("name", &name)]),
+                            Entry::RegisterSpecies(i as u16),
+                            self.register.has_seen(id),
+                        )
+                    })
+                    .collect();
+                menu.push(back());
+                let prompt = match shown.and_then(|i| species.get(usize::from(i))) {
+                    Some(id) => {
+                        let def = data.pack.species(id);
+                        let types: Vec<String> = def
+                            .map(|d| {
+                                d.types
+                                    .iter()
+                                    .map(|t| text::type_name(&data.pack, *t))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let key = if self.register.has_caught(id) {
+                            "ui.register.detail_caught"
+                        } else {
+                            "ui.register.detail_seen"
+                        };
+                        text::tf(
+                            &data.pack,
+                            key,
+                            &[
+                                ("name", &text::species_name(&data.pack, id)),
+                                ("types", &types.join("/")),
+                            ],
+                        )
+                    }
+                    None => text::tf(
+                        &data.pack,
+                        "ui.register.title",
+                        &[
+                            ("seen", &self.register.seen_count()),
+                            ("caught", &self.register.caught_count()),
+                            ("total", &species.len()),
+                        ],
+                    ),
+                };
+                self.set_menu(prompt, menu);
+                return;
+            }
             FieldMenu::Team => {
                 let mut menu: Vec<MenuEntry> = self
                     .party
@@ -582,6 +645,11 @@ impl Session {
                     !self.party.is_empty(),
                 ),
                 entry(text::t(&data.pack, "ui.menu.bag"), Entry::Bag, true),
+                entry(
+                    text::t(&data.pack, "ui.menu.register"),
+                    Entry::Register,
+                    true,
+                ),
                 entry(text::t(&data.pack, "ui.world.save"), Entry::SaveNow, true),
                 entry(
                     text::t(&data.pack, "ui.world.to_title"),
@@ -608,6 +676,7 @@ impl Session {
                 shop, sell: true, ..
             } => FieldMenu::Sell(shop),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
+            FieldMenu::Register(Some(_)) => FieldMenu::Register(None),
             // A choice must be answered.
             m @ FieldMenu::Choice(..) => m,
             FieldMenu::Shop(_) | FieldMenu::Daycare => {
@@ -1168,6 +1237,8 @@ impl Session {
             }
             Entry::Team => self.open(data, FieldMenu::Team),
             Entry::Bag => self.open(data, FieldMenu::Bag),
+            Entry::Register => self.open(data, FieldMenu::Register(None)),
+            Entry::RegisterSpecies(i) => self.open(data, FieldMenu::Register(Some(i))),
             Entry::Storage => self.open(data, FieldMenu::Storage),
             Entry::Member(i) => self.open(data, FieldMenu::Member(usize::from(i))),
             Entry::Back => self.field_back(data),

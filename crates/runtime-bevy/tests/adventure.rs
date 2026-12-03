@@ -1050,3 +1050,76 @@ fn scripts_can_wait_and_draw_random_numbers() {
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(session(&app).can_walk());
 }
+
+#[test]
+fn the_register_records_seen_and_caught_species() {
+    let mut app = with_starter("register");
+    let starter = session(&app).party[0].species.clone();
+    assert!(session(&app).register.has_caught(&starter));
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        s.party[0].level = 40;
+        s.party[0].current_hp = 999;
+    }
+    // A wild encounter in the grass south of the lab.
+    walk(&mut app, Down, 4);
+    walk(&mut app, Left, 5);
+    walk(&mut app, Up, 5);
+    walk(&mut app, Right, 2);
+    for _ in 0..60 {
+        walk(&mut app, Up, 1);
+        walk(&mut app, Down, 1);
+        if session(&app).register.seen_count() > 1 {
+            break;
+        }
+    }
+    let seen = session(&app).register.seen_count();
+    assert!(seen > 1, "no wild creature seen");
+
+    // The register menu lists every species and shows the counts.
+    choose(&mut app, |e| *e == Entry::Register);
+    let s = session(&app);
+    assert!(
+        s.prompt.contains(&format!("gesehen: {seen}")),
+        "{}",
+        s.prompt
+    );
+    let total = s.menu.len() - 1;
+    assert!(total >= seen);
+    let shown = s.menu.iter().filter(|e| e.enabled).count() - 1;
+    assert_eq!(shown, seen, "seen species can be opened");
+    assert!(s.menu.iter().any(|e| e.label.contains("???")));
+    choose(&mut app, |e| matches!(e, Entry::RegisterSpecies(_)));
+    assert!(
+        session(&app).prompt.contains("Typ"),
+        "{}",
+        session(&app).prompt
+    );
+    send(&mut app, Command::Back);
+    assert!(session(&app).prompt.contains("Kreaturenregister"));
+    send(&mut app, Command::Back);
+    assert!(session(&app).can_walk());
+
+    // The register is saved; an older save without it is filled from
+    // the creatures the player owns.
+    let save = save_path_of(&app);
+    send(&mut app, Command::Save);
+    let again = app_with(&save);
+    assert_eq!(session(&again).register, session(&app).register);
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        s.register = Default::default();
+    }
+    send(&mut app, Command::Save);
+    let again = app_with(&save);
+    assert!(session(&again).register.has_caught(&starter));
+    assert_eq!(session(&again).register.seen_count(), 1);
+}
+
+fn app_with(save: &Path) -> App {
+    let mut app = app(save, true);
+    choose(&mut app, |e| *e == Entry::ContinueAdventure);
+    app
+}

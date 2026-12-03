@@ -17,7 +17,7 @@
 
 use monforge_battle::Battle;
 use monforge_breeding::{Daycare, Egg};
-use monforge_domain::{ContentId, Creature};
+use monforge_domain::{ContentId, Creature, CreatureRegister};
 use monforge_rules::{Rng, RuleProfile};
 use monforge_world::{BattleOrigin, Direction, GameClock, ScriptRunner};
 use serde::{Deserialize, Serialize};
@@ -86,6 +86,10 @@ pub struct SaveGame {
     /// The content language the player chose.
     #[serde(default)]
     pub language: Option<String>,
+    /// Species seen and caught (older saves start empty; the runtime
+    /// records owned creatures on load).
+    #[serde(default)]
+    pub register: CreatureRegister,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -434,6 +438,7 @@ mod tests {
             daycare: Daycare::default(),
             eggs: Vec::new(),
             language: None,
+            register: Default::default(),
         }
     }
 
@@ -470,6 +475,8 @@ mod tests {
         let id = |s: &str| ContentId::new(s).unwrap();
         let mut save = sample();
         save.inventory.insert(id("demo:tonic"), 2);
+        save.register.catch(&id("demo:old_pup"));
+        save.register.see(&id("demo:pup"));
         save.flags.insert(TrainerDefFlag::flag("demo:old_hiker"));
         save.battle_origin = Some(BattleOrigin::Trainer {
             trainer: id("demo:old_hiker"),
@@ -477,12 +484,16 @@ mod tests {
         let aliases = BTreeMap::from([
             (id("demo:potion"), id("demo:tonic")),
             (id("demo:old_hiker"), id("demo:hiker")),
+            (id("demo:old_pup"), id("demo:pup")),
         ]);
         let out = apply_aliases(save, &aliases).unwrap();
         assert_eq!(out.inventory, BTreeMap::from([(id("demo:tonic"), 5)]));
         assert!(out.flags.contains(&TrainerDefFlag::flag("demo:hiker")));
         assert!(!out.flags.contains(&TrainerDefFlag::flag("demo:old_hiker")));
         assert!(out.flags.contains("starter_received"));
+        // Register entries follow renamed species and merge.
+        assert_eq!(out.register.seen, BTreeSet::from([id("demo:pup")]));
+        assert_eq!(out.register.caught, BTreeSet::from([id("demo:pup")]));
         assert_eq!(
             out.battle_origin,
             Some(BattleOrigin::Trainer {

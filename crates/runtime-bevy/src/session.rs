@@ -15,8 +15,8 @@ use monforge_battle::{
 };
 use monforge_breeding::{Daycare, Egg};
 use monforge_domain::{
-    ContentId, Creature, Dex, EvolutionTrigger, MoveTarget, NonVolatileStatus, TimeOfDay, Type,
-    UseEffect,
+    ContentId, Creature, CreatureRegister, Dex, EvolutionTrigger, MoveTarget, NonVolatileStatus,
+    TimeOfDay, Type, UseEffect,
 };
 use monforge_inventory::Storage;
 use monforge_persistence::{PlayerState, SaveGame};
@@ -128,6 +128,10 @@ pub enum Entry {
     Slots,
     /// Save-slot menu: loads this slot (1-based) or starts it empty.
     Slot(u8),
+    /// Overworld: opens the creature register.
+    Register,
+    /// Creature register: shows species `n` (index in content order).
+    RegisterSpecies(u16),
     /// Daycare: choose a party member to leave there.
     DaycareLeaveMenu,
     /// Daycare: leaves this party member.
@@ -173,6 +177,9 @@ pub enum FieldMenu {
     /// Entering a nickname for party member `n`: text so far and the open
     /// letter group.
     Nickname(usize, String, Option<u8>),
+    /// The creature register, optionally showing one species (index in
+    /// content order).
+    Register(Option<u16>),
 }
 
 /// Battle sub-menus.
@@ -298,6 +305,8 @@ pub struct Session {
     pub slot: u8,
     /// A loaded save asks for this content language.
     pub(crate) language_wanted: Option<String>,
+    /// Species seen and caught (concept §8.6).
+    pub register: CreatureRegister,
 }
 
 impl Session {
@@ -341,6 +350,7 @@ impl Session {
             script_wait_ms: 0,
             slot: 1,
             language_wanted: None,
+            register: CreatureRegister::default(),
         };
         s.adventure_available = data.start.is_some();
         s.title_menu(data, false);
@@ -1000,6 +1010,27 @@ impl Session {
                 }
             }
         }
+        self.update_register();
+    }
+
+    /// Records owned creatures as caught and the opponents on the field
+    /// as seen.
+    pub(crate) fn update_register(&mut self) {
+        let owned = self
+            .party
+            .iter()
+            .chain(self.storage.boxes.iter().flatten())
+            .chain(self.daycare.boarders.iter().map(|b| &b.creature));
+        for c in owned {
+            self.register.catch(&c.species);
+        }
+        if let Some(b) = &self.battle {
+            for &i in &b.sides[1].active {
+                if let Some(c) = b.sides[1].party.get(i) {
+                    self.register.see(&c.creature.species);
+                }
+            }
+        }
     }
 
     /// Presents the next queued event. Returns it for audio/effects.
@@ -1143,6 +1174,7 @@ impl Session {
             battle_origin: self.battle.as_ref().and(self.origin.clone()),
             daycare: self.daycare.clone(),
             eggs: self.eggs.clone(),
+            register: self.register.clone(),
         }
     }
 
@@ -1258,6 +1290,7 @@ impl Session {
         self.clock = save.player.clock;
         self.daycare = save.daycare;
         self.eggs = save.eggs;
+        self.register = save.register;
         self.flags = save.flags;
         self.wins = save.variables.get("wins").copied().unwrap_or(0) as u32;
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;
@@ -1282,6 +1315,8 @@ impl Session {
         });
         self.repel_steps = save.player.repel_steps;
         self.world_version += 1;
+        // Older saves have no register: record what the player owns.
+        self.update_register();
         let running = self.battle.is_some();
         self.title_menu(data, running);
         running

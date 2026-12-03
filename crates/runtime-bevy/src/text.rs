@@ -5,7 +5,8 @@
 use crate::session::SlotView;
 use monforge_battle::{BattleEvent, MoveBlock, Outcome, Position};
 use monforge_domain::{
-    BattleStat, ContentId, Creature, Dex, Hazard, ItemCategory, NonVolatileStatus, Screen, Weather,
+    BattleStat, ContentId, Creature, Dex, Hazard, ItemCategory, NonVolatileStatus, Screen, Type,
+    Weather,
 };
 use monforge_inventory::{HoldError, PartyError, ShopError, UseError, UseOutcome};
 use std::collections::HashMap;
@@ -70,6 +71,15 @@ pub fn language_name(code: &str) -> &str {
 pub fn species_name(dex: &dyn Dex, id: &ContentId) -> String {
     dex.species(id)
         .map_or_else(|| id.name().to_string(), |s| tr(dex, &s.name))
+}
+
+/// Localised name of a type (`ui.type.<type>`).
+pub fn type_name(dex: &dyn Dex, ty: Type) -> String {
+    let key = serde_json::to_value(ty)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default();
+    t(dex, &format!("ui.type.{key}"))
 }
 
 pub fn creature_name(dex: &dyn Dex, c: &Creature) -> String {

@@ -16,6 +16,7 @@ mod field;
 mod id;
 mod item;
 mod moves;
+mod register;
 mod species;
 mod stats;
 mod types;
@@ -32,6 +33,7 @@ pub use item::{BallBonus, HeldEffect, ItemCategory, ItemDef, Rod, UseEffect};
 pub use moves::{
     FieldMove, MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance,
 };
+pub use register::CreatureRegister;
 pub use species::{EggGroup, GrowthRate, SpeciesDef};
 pub use stats::{BattleStat, Nature, Stat, StatBlock};
 pub use types::Type;
