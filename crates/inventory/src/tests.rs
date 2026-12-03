@@ -383,3 +383,33 @@ fn buying_and_selling() {
         Err(ShopError::BagFull)
     );
 }
+
+#[test]
+fn items_can_be_thrown_away_except_key_items() {
+    let d = dex();
+    let mut bag = Bag::new();
+    add(&mut bag, &id("potion"), 3);
+    add(&mut bag, &id("key"), 1);
+    assert!(tossable(&d, &id("potion")));
+    assert!(!tossable(&d, &id("key")));
+    assert_eq!(toss(&mut bag, &d, &id("potion"), 2), Ok(()));
+    assert_eq!(bag[&id("potion")], 1);
+    assert_eq!(
+        toss(&mut bag, &d, &id("potion"), 2),
+        Err(TossError::NotInBag)
+    );
+    assert_eq!(
+        toss(&mut bag, &d, &id("potion"), 0),
+        Err(TossError::ZeroAmount)
+    );
+    assert_eq!(
+        toss(&mut bag, &d, &id("key"), 1),
+        Err(TossError::KeyItem(id("key")))
+    );
+    assert_eq!(
+        toss(&mut bag, &d, &id("nothing"), 1),
+        Err(TossError::UnknownItem(id("nothing")))
+    );
+    assert_eq!(toss(&mut bag, &d, &id("potion"), 1), Ok(()));
+    assert!(!bag.contains_key(&id("potion")), "empty stacks disappear");
+}

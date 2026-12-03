@@ -129,6 +129,12 @@ pub enum Entry {
     Slots,
     /// Save-slot menu: loads this slot (1-based) or starts it empty.
     Slot(u8),
+    /// Bag: choose an item to throw away.
+    TossMenu,
+    /// Bag: asks how many of the item to throw away.
+    TossPick(ContentId),
+    /// Bag: throws this many of the chosen item away.
+    Toss(u16),
     /// Overworld: opens the creature register.
     Register,
     /// Creature register: shows species `n` (index in content order).
@@ -178,6 +184,10 @@ pub enum FieldMenu {
     /// Entering a nickname for party member `n`: text so far and the open
     /// letter group.
     Nickname(usize, String, Option<u8>),
+    /// Choosing an item to throw away.
+    TossPick,
+    /// Choosing how many of an item to throw away.
+    Toss(ContentId),
     /// The creature register, optionally showing one species (index in
     /// content order).
     Register(Option<u16>),

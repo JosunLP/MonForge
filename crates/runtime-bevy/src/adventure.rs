@@ -408,6 +408,13 @@ impl Session {
                         ));
                     }
                 }
+                menu.push(entry(
+                    text::t(&data.pack, "ui.toss.menu"),
+                    Entry::TossMenu,
+                    self.bag
+                        .keys()
+                        .any(|i| monforge_inventory::tossable(&data.pack, i)),
+                ));
                 menu.push(back());
                 let prompt = if self.bag.is_empty() {
                     text::t(&data.pack, "ui.world.bag_empty")
@@ -415,6 +422,50 @@ impl Session {
                     text::tf(&data.pack, "ui.world.bag", &[("money", &self.money)])
                 };
                 self.set_menu(prompt, menu);
+                return;
+            }
+            FieldMenu::TossPick => {
+                let mut menu: Vec<MenuEntry> = self
+                    .bag
+                    .iter()
+                    .filter(|(i, _)| monforge_inventory::tossable(&data.pack, i))
+                    .map(|(i, n)| {
+                        entry(
+                            format!("{} x{n}", item_name(data, i)),
+                            Entry::TossPick(i.clone()),
+                            true,
+                        )
+                    })
+                    .collect();
+                menu.push(back());
+                self.set_menu(text::t(&data.pack, "ui.toss.prompt"), menu);
+                return;
+            }
+            FieldMenu::Toss(item) => {
+                let max = self.bag.get(&item).copied().unwrap_or(0);
+                let mut amounts: Vec<u16> = [1, 5, 10].into_iter().filter(|n| *n <= max).collect();
+                if max > 1 && !amounts.contains(&max) {
+                    amounts.push(max);
+                }
+                let mut menu: Vec<MenuEntry> = amounts
+                    .into_iter()
+                    .map(|n| {
+                        entry(
+                            text::tf(&data.pack, "ui.toss.amount", &[("count", &n)]),
+                            Entry::Toss(n),
+                            true,
+                        )
+                    })
+                    .collect();
+                menu.push(back());
+                self.set_menu(
+                    text::tf(
+                        &data.pack,
+                        "ui.toss.how_many",
+                        &[("item", &item_name(data, &item)), ("count", &max)],
+                    ),
+                    menu,
+                );
                 return;
             }
             FieldMenu::Shop(items) => {
@@ -677,6 +728,8 @@ impl Session {
             } => FieldMenu::Sell(shop),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
             FieldMenu::Register(Some(_)) => FieldMenu::Register(None),
+            FieldMenu::TossPick => FieldMenu::Bag,
+            FieldMenu::Toss(_) => FieldMenu::TossPick,
             // A choice must be answered.
             m @ FieldMenu::Choice(..) => m,
             FieldMenu::Shop(_) | FieldMenu::Daycare => {
@@ -1249,6 +1302,33 @@ impl Session {
             Entry::Team => self.open(data, FieldMenu::Team),
             Entry::Bag => self.open(data, FieldMenu::Bag),
             Entry::Register => self.open(data, FieldMenu::Register(None)),
+            Entry::TossMenu => self.open(data, FieldMenu::TossPick),
+            Entry::TossPick(item) => self.open(data, FieldMenu::Toss(item)),
+            Entry::Toss(n) => {
+                let FieldMenu::Toss(item) = self.field_menu.clone() else {
+                    return;
+                };
+                match monforge_inventory::toss(&mut self.bag, &data.pack, &item, n) {
+                    Ok(()) => {
+                        self.log.push(text::tf(
+                            &data.pack,
+                            "ui.toss.done",
+                            &[("count", &n), ("item", &item_name(data, &item))],
+                        ));
+                        self.save_on_idle = true;
+                        let left = self.bag.contains_key(&item);
+                        self.open(
+                            data,
+                            if left {
+                                FieldMenu::Toss(item)
+                            } else {
+                                FieldMenu::TossPick
+                            },
+                        );
+                    }
+                    Err(e) => self.log.push(e.to_string()),
+                }
+            }
             Entry::RegisterSpecies(i) => self.open(data, FieldMenu::Register(Some(i))),
             Entry::Storage => self.open(data, FieldMenu::Storage),
             Entry::Member(i) => self.open(data, FieldMenu::Member(usize::from(i))),

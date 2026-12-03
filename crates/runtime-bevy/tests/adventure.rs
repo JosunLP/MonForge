@@ -3,7 +3,7 @@
 //! then save and continue in a fresh process.
 
 use bevy::prelude::*;
-use monforge_domain::BattleSetting;
+use monforge_domain::{BattleSetting, ContentId};
 use monforge_runtime::session::{Command, Entry, Screen, Session};
 use monforge_runtime::{LogicPlugin, RuntimeConfig};
 use monforge_world::{Direction, Direction::*, Point};
@@ -1142,4 +1142,47 @@ fn app_with(save: &Path) -> App {
     let mut app = app(save, true);
     choose(&mut app, |e| *e == Entry::ContinueAdventure);
     app
+}
+
+#[test]
+fn items_can_be_thrown_away_but_key_items_stay() {
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("toss");
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        s.bag.clear();
+        s.bag.insert(id("demo:tonic"), 7);
+        s.bag.insert(id("demo:moon_moss"), 1);
+    }
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(&mut app, |e| *e == Entry::TossMenu);
+    let picks: Vec<Entry> = session(&app)
+        .menu
+        .iter()
+        .map(|e| e.entry.clone())
+        .filter(|e| matches!(e, Entry::TossPick(_)))
+        .collect();
+    assert_eq!(
+        picks,
+        vec![Entry::TossPick(id("demo:tonic"))],
+        "key items stay"
+    );
+    choose(&mut app, |e| *e == Entry::TossPick(id("demo:tonic")));
+    choose(&mut app, |e| *e == Entry::Toss(5));
+    assert_eq!(session(&app).bag[&id("demo:tonic")], 2);
+    assert!(session(&app).log.last().unwrap().contains("weggeworfen"));
+    // The rest at once; the item list returns.
+    choose(&mut app, |e| *e == Entry::Toss(2));
+    assert!(!session(&app).bag.contains_key(&id("demo:tonic")));
+    assert!(
+        !session(&app)
+            .menu
+            .iter()
+            .any(|e| matches!(e.entry, Entry::TossPick(_)))
+    );
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    assert!(session(&app).can_walk());
 }

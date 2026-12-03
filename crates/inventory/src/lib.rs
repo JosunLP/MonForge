@@ -419,6 +419,42 @@ pub enum ShopError {
     ZeroAmount,
 }
 
+/// Why an item cannot be thrown away.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum TossError {
+    #[error("unknown item `{0}`")]
+    UnknownItem(ContentId),
+    #[error("key item `{0}` cannot be thrown away")]
+    KeyItem(ContentId),
+    #[error("not enough items")]
+    NotInBag,
+    #[error("the amount must be at least one")]
+    ZeroAmount,
+}
+
+/// Whether an item can be thrown away: everything but key items.
+pub fn tossable(dex: &dyn Dex, item: &ContentId) -> bool {
+    dex.item(item)
+        .is_some_and(|d| d.category != ItemCategory::Key)
+}
+
+/// Throws `n` items away (concept §8.12).
+pub fn toss(bag: &mut Bag, dex: &dyn Dex, item: &ContentId, n: u16) -> Result<(), TossError> {
+    let Some(def) = dex.item(item) else {
+        return Err(TossError::UnknownItem(item.clone()));
+    };
+    if def.category == ItemCategory::Key {
+        return Err(TossError::KeyItem(item.clone()));
+    }
+    if n == 0 {
+        return Err(TossError::ZeroAmount);
+    }
+    if !remove(bag, item, n) {
+        return Err(TossError::NotInBag);
+    }
+    Ok(())
+}
+
 /// Whether an item can be bought or sold at all: key items and items
 /// without a price cannot.
 pub fn tradable(dex: &dyn Dex, item: &ContentId) -> bool {

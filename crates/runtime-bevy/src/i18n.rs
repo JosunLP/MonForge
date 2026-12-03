@@ -141,6 +141,23 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.menu.team", "Team", "Team"),
     ("ui.menu.run", "Flucht", "Run"),
     ("ui.menu.register", "Register", "Register"),
+    ("ui.toss.menu", "Wegwerfen", "Toss"),
+    (
+        "ui.toss.prompt",
+        "Was soll weggeworfen werden?",
+        "What should be thrown away?",
+    ),
+    (
+        "ui.toss.how_many",
+        "{item} (x{count}): wie viele wegwerfen?",
+        "{item} (x{count}): toss how many?",
+    ),
+    ("ui.toss.amount", "{count} Stück", "{count}"),
+    (
+        "ui.toss.done",
+        "{count}x {item} weggeworfen.",
+        "Threw away {count}x {item}.",
+    ),
     (
         "ui.register.title",
         "Kreaturenregister - gesehen: {seen}, gefangen: {caught} von {total}",
