@@ -428,6 +428,8 @@ fn volatile_moves_are_rejected_before_their_generation() {
               "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "curse" }] },
             { "id": "x:disable", "name": "d", "type": "normal", "category": "status",
               "power": 0, "pp": 20, "effects": [{ "kind": "disable" }] },
+            { "id": "x:glare", "name": "g", "type": "normal", "category": "status",
+              "power": 0, "pp": 5, "effects": [{ "kind": "block_escape" }] },
             { "id": "x:imprison", "name": "i", "type": "psychic", "category": "status",
               "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "imprison" }] }]"#,
     )])
@@ -442,7 +444,13 @@ fn volatile_moves_are_rejected_before_their_generation() {
         .collect()
     };
     let rb = messages(monforge_rules::Edition::RedBlue);
-    for expected in ["no taunt", "no torment", "no curse", "no imprison"] {
+    for expected in [
+        "no taunt",
+        "no torment",
+        "no curse",
+        "no imprison",
+        "no escape blocking",
+    ] {
         assert!(
             rb.iter().any(|m| m.contains(expected)),
             "{expected}: {rb:?}"
@@ -510,4 +518,29 @@ fn broken_friendship_items_are_reported() {
     }
     let rb = messages(monforge_rules::Edition::RedBlue);
     assert!(rb.iter().any(|m| m.contains("has no friendship")), "{rb:?}");
+}
+
+#[test]
+fn free_switch_items_need_generation_four() {
+    let pack = ContentPack::from_documents(&[(
+        "items.json",
+        r#"[{ "id": "x:shell", "name": "s", "category": "held",
+              "held": [{ "kind": "free_switch" }] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    assert!(
+        messages(monforge_rules::Edition::Emerald)
+            .iter()
+            .any(|m| m.contains("no free_switch items"))
+    );
+    assert!(messages(monforge_rules::Edition::DiamondPearl).is_empty());
 }

@@ -230,6 +230,9 @@ pub struct Combatant {
     /// Opponents cannot use moves this creature knows.
     #[serde(default)]
     pub imprisoning: bool,
+    /// Cannot switch or flee while the creature at this position stays.
+    #[serde(default)]
+    pub held_by: Option<Position>,
     /// Position whose creature is healed by this creature's seed.
     #[serde(default)]
     pub seeded_by: Option<Position>,
@@ -292,6 +295,7 @@ impl Combatant {
             tormented: false,
             cursed: false,
             imprisoning: false,
+            held_by: None,
             item_knocked_off: false,
             original_item: None,
             battle_ability: None,
@@ -420,6 +424,7 @@ impl Combatant {
         self.tormented = false;
         self.cursed = false;
         self.imprisoning = false;
+        self.held_by = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
         }
@@ -811,7 +816,7 @@ impl Battle {
         if out.is_empty() {
             out.push(Action::Struggle);
         }
-        if !self.is_trapped(pos) {
+        if self.may_switch(pos) {
             for i in self.side(pos.side).reserves() {
                 out.push(Action::Switch { party: i as u8 });
             }
@@ -830,6 +835,7 @@ impl Battle {
             return false;
         }
         c.trapped.is_some()
+            || c.held_by.is_some()
             || self
                 .opponents(pos)
                 .into_iter()
@@ -847,6 +853,14 @@ impl Battle {
                         _ => false,
                     })
                 })
+    }
+
+    /// `pos` may switch out: not trapped, or holding a free-switch item.
+    fn may_switch(&self, pos: Position) -> bool {
+        !self.is_trapped(pos)
+            || self
+                .combatant(pos)
+                .held(|h| matches!(h, HeldEffect::FreeSwitch))
     }
 
     /// `pos` has an escape ability or held item.
@@ -943,7 +957,7 @@ impl Battle {
                     Ok(())
                 }
             }
-            Action::Switch { .. } if self.is_trapped(pos) => Err(ActionError::Trapped(pos)),
+            Action::Switch { .. } if !self.may_switch(pos) => Err(ActionError::Trapped(pos)),
             Action::Run if self.can_run(pos.side) && !self.may_flee(pos) => {
                 Err(ActionError::Trapped(pos))
             }
@@ -1251,6 +1265,12 @@ impl Battle {
             {
                 self.combatant_mut(other).trapped = None;
                 events.push(BattleEvent::TrapEnded { pos: other });
+            }
+        }
+        // So do escape blocks.
+        for other in self.positions() {
+            if other != pos && self.combatant(other).held_by == Some(pos) {
+                self.combatant_mut(other).held_by = None;
             }
         }
         // Whoever was in love with the leaving creature gets over it.
@@ -2379,6 +2399,20 @@ impl Battle {
                         let turns = self.rng.range_inclusive(min, max) as u8;
                         self.combatant_mut(target).trapped = Some((user, turns));
                         events.push(BattleEvent::Trapped {
+                            pos: target,
+                            by: user,
+                        });
+                    }
+                }
+                MoveEffect::BlockEscape if target != user => {
+                    let c = self.combatant(target);
+                    let ghost =
+                        self.profile.ghosts_escape_traps() && c.types.contains(&Type::Ghost);
+                    if self.profile.gen_no() < 2 || c.held_by.is_some() || ghost {
+                        events.push(BattleEvent::StatusFailed { pos: target });
+                    } else {
+                        self.combatant_mut(target).held_by = Some(user);
+                        events.push(BattleEvent::EscapeBlocked {
                             pos: target,
                             by: user,
                         });

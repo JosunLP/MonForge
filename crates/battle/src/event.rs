@@ -198,6 +198,11 @@ pub enum BattleEvent {
     Tormented {
         pos: Position,
     },
+    /// `pos` cannot switch or flee while `by` stays on the field.
+    EscapeBlocked {
+        pos: Position,
+        by: Position,
+    },
     /// Opponents of `pos` cannot use moves `pos` knows.
     Imprisoned {
         pos: Position,

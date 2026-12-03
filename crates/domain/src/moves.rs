@@ -152,6 +152,9 @@ pub enum MoveEffect {
     /// Traps the target for several turns, hurting it at the end of each
     /// turn; it cannot switch or flee (Gen 2+).
     Trap,
+    /// The target cannot switch or flee while the user stays on the field
+    /// (Gen 2+).
+    BlockEscape,
     /// Forces the target out: ends single wild battles, switches in a
     /// random reserve in trainer battles (Gen 2+; fails there in Gen 1).
     ForceSwitch,

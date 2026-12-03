@@ -151,6 +151,8 @@ pub enum HeldEffect {
     ScopeLens,
     /// The holder always escapes from wild battles (smoke-ball-like).
     Escape,
+    /// The holder can switch out even when trapped (Gen 4+).
+    FreeSwitch,
     /// Breeding: passes the holder's nature on (concept §8.9).
     BreedNature,
     /// Breeding: passes the holder's IV/DV of `stat` on.

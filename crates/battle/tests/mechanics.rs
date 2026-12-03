@@ -168,6 +168,10 @@ fn dex() -> TestDex {
             ..mv("torment", Type::Dark, Status, 0, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::BlockEscape],
+            ..mv("glare", Type::Normal, Status, 0, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::Imprison],
             ..mv("imprison", Type::Psychic, Status, 0, User)
         },
@@ -433,6 +437,12 @@ fn dex() -> TestDex {
             vec![],
         ),
         item(
+            "shell",
+            ItemCategory::Held,
+            None,
+            vec![HeldEffect::FreeSwitch],
+        ),
+        item(
             "smokeball",
             ItemCategory::Held,
             None,
@@ -557,6 +567,7 @@ fn dex() -> TestDex {
             "",
         ),
         sp("trapper", vec![Type::Normal], 70, &["tackle"], "snare"),
+        sp("watcher", vec![Type::Normal], 70, &["glare", "tackle"], ""),
         sp("runner", vec![Type::Normal], 70, &["tackle"], "fleet"),
         sp(
             "stoic",
@@ -3062,5 +3073,40 @@ fn caught_creatures_remember_their_ball_and_receive_its_care() {
             assert_eq!((c.current_hp, c.friendship), (1, 70));
             assert_eq!(c.status, Some(NonVolatileStatus::Poison));
         }
+    }
+}
+
+#[test]
+fn blocked_escape_lasts_while_the_blocker_stays() {
+    let d = dex();
+    let can = |b: &Battle| {
+        let legal = b.legal_actions(p(0, 0));
+        legal.contains(&Action::Switch { party: 1 })
+    };
+    for (player, free) in [
+        (make(&d, "pup", 40, 1), false),
+        (holding(make(&d, "pup", 40, 1), "shell"), true),
+    ] {
+        let mut b = battle_in(
+            xy(),
+            &d,
+            vec![player, make(&d, "dog", 40, 3)],
+            vec![make(&d, "watcher", 40, 2), make(&d, "dog", 40, 4)],
+            1,
+        );
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::EscapeBlocked {
+            pos: p(0, 0),
+            by: p(1, 0)
+        }));
+        assert!(b.is_trapped(p(0, 0)));
+        assert_eq!(can(&b), free, "a free-switch item still allows switching");
+        // A second block fails; switching the blocker out frees the target.
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::StatusFailed { pos: p(0, 0) }));
+        b.play_turn(&d, [Action::mv(0), Action::Switch { party: 1 }])
+            .unwrap();
+        assert!(!b.is_trapped(p(0, 0)));
+        assert!(can(&b));
     }
 }

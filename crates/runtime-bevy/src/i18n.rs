@@ -305,6 +305,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} can't use {move} after the taunt!",
     ),
     (
+        "ui.ev.escape_blocked",
+        "{who} kann nicht mehr fliehen!",
+        "{who} can no longer escape!",
+    ),
+    (
         "ui.ev.imprisoned",
         "{who} versiegelt die Attacken, die es kennt!",
         "{who} sealed the moves it knows!",

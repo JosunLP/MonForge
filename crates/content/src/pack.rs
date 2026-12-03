@@ -529,6 +529,13 @@ impl ContentPack {
                         &m.id,
                         format!("profile {} has no torment (Gen 3+)", profile.edition),
                     ),
+                    MoveEffect::BlockEscape if profile.gen_no() < 2 => err(
+                        &m.id,
+                        format!(
+                            "profile {} has no escape blocking (Gen 2+)",
+                            profile.edition
+                        ),
+                    ),
                     MoveEffect::Imprison if !profile.has_imprison() => err(
                         &m.id,
                         format!("profile {} has no imprison (Gen 3+)", profile.edition),
@@ -791,6 +798,13 @@ impl ContentPack {
                     HeldEffect::BreedIvCount { count } if !(1..=6).contains(count) => err(
                         &i.id,
                         format!("breed_iv_count {count} must be within 1..=6"),
+                    ),
+                    HeldEffect::FreeSwitch if profile.gen_no() < 4 => err(
+                        &i.id,
+                        format!(
+                            "profile {} has no free_switch items (Gen 4+)",
+                            profile.edition
+                        ),
                     ),
                     HeldEffect::TypeBoost { ty, .. } if !profile.has_type(*ty) => err(
                         &i.id,
