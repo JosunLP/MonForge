@@ -1,4 +1,4 @@
-use crate::{BattleStat, ContentId, NonVolatileStatus, Type, Weather};
+use crate::{BattleStat, ContentId, Hazard, NonVolatileStatus, Screen, Type, Weather};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -99,6 +99,14 @@ pub enum MoveEffect {
     /// Makes a target of the opposite gender fall in love with the user
     /// (Gen 2+).
     Attract,
+    /// Puts up a screen on the user's side.
+    SetScreen {
+        screen: Screen,
+    },
+    /// Lays an entry hazard on the opposing side.
+    SetHazard {
+        hazard: Hazard,
+    },
     /// Sets the field weather for five turns.
     SetWeather {
         weather: Weather,

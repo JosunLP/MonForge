@@ -469,6 +469,10 @@ impl ContentPack {
                         &m.id,
                         format!("profile {} has no attraction", profile.edition),
                     ),
+                    MoveEffect::SetHazard { hazard } if profile.hazard_layers(*hazard) == 0 => err(
+                        &m.id,
+                        format!("profile {} has no hazard {hazard:?}", profile.edition),
+                    ),
                     _ => {}
                 }
             }

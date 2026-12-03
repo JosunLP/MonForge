@@ -103,6 +103,24 @@ fn dex() -> TestDex {
             effects: vec![MoveEffect::Attract],
             ..mv("charm", Type::Normal, Status, 0, Opponent)
         },
+        MoveDef {
+            effects: vec![MoveEffect::SetScreen {
+                screen: Screen::Reflect,
+            }],
+            ..mv("wallup", Type::Psychic, Status, 0, User)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::SetHazard {
+                hazard: Hazard::Spikes,
+            }],
+            ..mv("spikes", Type::Ground, Status, 0, Field)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::SetHazard {
+                hazard: Hazard::StealthRock,
+            }],
+            ..mv("shards", Type::Rock, Status, 0, Field)
+        },
     ];
     for m in moves {
         d.moves.insert(m.id.clone(), m);
@@ -307,6 +325,13 @@ fn dex() -> TestDex {
             "",
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
+        sp(
+            "builder",
+            vec![Type::Normal],
+            200,
+            &["wallup", "spikes", "shards", "tackle"],
+            "",
+        ),
         sp("wall", vec![Type::Normal], 250, &["strike"], ""),
     ];
     for s in species {
@@ -1253,4 +1278,249 @@ fn attraction_does_not_exist_in_generation_one() {
     let profile = RuleProfile::new(Edition::RedBlue, Compatibility::EditionAccurate);
     assert!(!profile.has_attraction());
     assert_eq!(profile.confusion_turns(), (1, 4));
+}
+
+// ---------------------------------------------------------------------
+// Screens and entry hazards (BTL-EFFECT)
+// ---------------------------------------------------------------------
+
+fn edition(e: Edition) -> RuleProfile {
+    RuleProfile::new(e, Compatibility::EditionAccurate)
+}
+
+fn battle_in(
+    profile: RuleProfile,
+    d: &TestDex,
+    a: Vec<Creature>,
+    b: Vec<Creature>,
+    seed: u64,
+) -> Battle {
+    Battle::with_format(
+        profile,
+        d,
+        BattleKind::Trainer,
+        BattleFormat::Single,
+        [("A".into(), a), ("B".into(), b)],
+        seed,
+    )
+    .unwrap()
+    .0
+}
+
+fn damage_to(log: &[BattleEvent], target: Position) -> u32 {
+    log.iter()
+        .map(|e| match e {
+            BattleEvent::Damaged {
+                target: t,
+                amount,
+                critical: false,
+                ..
+            } if *t == target => u32::from(*amount),
+            _ => 0,
+        })
+        .sum()
+}
+
+#[test]
+fn reflect_halves_physical_damage_and_wears_off_after_five_turns() {
+    let d = dex();
+    let (mut with, mut without) = (0, 0);
+    for seed in 0..20 {
+        for screen in [true, false] {
+            let mut b = battle_in(
+                xy(),
+                &d,
+                vec![make(&d, "builder", 50, 1)],
+                vec![make(&d, "pup", 50, 2)],
+                seed,
+            );
+            let first = if screen { 0 } else { 1 };
+            let log = b.play_turn(&d, [Action::mv(first), Action::mv(0)]).unwrap();
+            assert_eq!(
+                log.contains(&BattleEvent::ScreenUp {
+                    side: 0,
+                    screen: Screen::Reflect
+                }),
+                screen
+            );
+            let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
+            let dealt = damage_to(&log, p(0, 0));
+            if screen {
+                with += dealt;
+            } else {
+                without += dealt;
+            }
+        }
+    }
+    // Final modifier 2048/4096: about half (rounding and random rolls aside).
+    assert!(with * 10 < without * 6, "{with} vs {without}");
+    assert!(with * 10 > without * 4, "{with} vs {without}");
+
+    // A second reflect fails; the screen ends after five turns.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "builder", 50, 1)],
+        vec![make(&d, "pup", 50, 2)],
+        7,
+    );
+    let mut log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    let again = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(again.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
+    log.extend(again);
+    for _ in 0..3 {
+        log.extend(b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap());
+    }
+    assert!(log.contains(&BattleEvent::ScreenDown {
+        side: 0,
+        screen: Screen::Reflect
+    }));
+    assert!(b.side(0).screens.is_empty());
+}
+
+#[test]
+fn generation_one_reflect_lasts_until_the_user_leaves() {
+    let d = dex();
+    let rb = edition(Edition::RedBlue);
+    let mut b = battle_in(
+        rb,
+        &d,
+        vec![make(&d, "builder", 50, 1), make(&d, "builder", 50, 3)],
+        vec![make(&d, "pup", 50, 2)],
+        3,
+    );
+    b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    for _ in 0..6 {
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+        assert!(
+            !log.iter()
+                .any(|e| matches!(e, BattleEvent::ScreenDown { .. }))
+        );
+    }
+    assert!(b.side(0).has_screen(Screen::Reflect));
+    let log = b
+        .play_turn(&d, [Action::Switch { party: 1 }, Action::mv(0)])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::ScreenDown {
+        side: 0,
+        screen: Screen::Reflect
+    }));
+}
+
+#[test]
+fn spikes_stack_per_generation_and_spare_flying_creatures() {
+    let d = dex();
+    // Gen 6: three layers, the fourth fails; the switch-in takes 1/4.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "builder", 50, 1)],
+        vec![
+            make(&d, "pup", 50, 2),
+            make(&d, "pup", 50, 4),
+            make(&d, "bat", 50, 5),
+        ],
+        1,
+    );
+    for layers in 1..=3 {
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::HazardSet {
+            side: 1,
+            hazard: Hazard::Spikes,
+            layers
+        }));
+    }
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
+    let log = b
+        .play_turn(&d, [Action::mv(3), Action::Switch { party: 1 }])
+        .unwrap();
+    let max = b.active(1).max_hp();
+    assert!(log.iter().any(|e| matches!(
+        e,
+        BattleEvent::HazardDamage { pos, hazard: Hazard::Spikes, amount, .. }
+            if *pos == p(1, 0) && *amount == max / 4
+    )));
+    // Flying (and levitating) creatures are not hurt.
+    let log = b
+        .play_turn(&d, [Action::mv(3), Action::Switch { party: 2 }])
+        .unwrap();
+    assert!(
+        !log.iter()
+            .any(|e| matches!(e, BattleEvent::HazardDamage { .. }))
+    );
+
+    // Gen 2: one layer (1/8); Gen 1: no spikes at all.
+    let mut b = battle_in(
+        edition(Edition::GoldSilver),
+        &d,
+        vec![make(&d, "builder", 50, 1)],
+        vec![make(&d, "pup", 50, 2), make(&d, "pup", 50, 4)],
+        1,
+    );
+    b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
+    let log = b
+        .play_turn(&d, [Action::mv(3), Action::Switch { party: 1 }])
+        .unwrap();
+    let max = b.active(1).max_hp();
+    assert!(log.iter().any(|e| matches!(
+        e,
+        BattleEvent::HazardDamage { amount, .. } if *amount == max / 8
+    )));
+    let mut b = battle_in(
+        edition(Edition::RedBlue),
+        &d,
+        vec![make(&d, "builder", 50, 1)],
+        vec![make(&d, "pup", 50, 2)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
+}
+
+#[test]
+fn stealth_rock_scales_with_rock_effectiveness_and_hits_replacements() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "builder", 50, 1)],
+        vec![make(&d, "pup", 5, 2), make(&d, "bat", 50, 5)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::HazardSet {
+        side: 1,
+        hazard: Hazard::StealthRock,
+        layers: 1
+    }));
+    // Knock out the weak pup; the flying replacement takes 2× (1/4).
+    let mut fainted = false;
+    for _ in 0..5 {
+        b.play_turn(&d, [Action::mv(3), Action::mv(0)]).unwrap();
+        if b.needs_replacement(1) {
+            fainted = true;
+            break;
+        }
+    }
+    assert!(fainted);
+    let log = b.replace(p(1, 0), 1).unwrap();
+    let max = b.active(1).max_hp();
+    assert!(log.iter().any(|e| matches!(
+        e,
+        BattleEvent::HazardDamage { hazard: Hazard::StealthRock, amount, .. }
+            if *amount == max / 4
+    )));
+    // Gen 3 has no stealth rock.
+    let mut b = battle_in(
+        edition(Edition::Emerald),
+        &d,
+        vec![make(&d, "builder", 50, 1)],
+        vec![make(&d, "pup", 50, 2)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
 }

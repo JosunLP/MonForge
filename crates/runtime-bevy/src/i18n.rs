@@ -282,6 +282,36 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} is in love with {other} and cannot attack!",
     ),
     (
+        "ui.ev.screen_up",
+        "{screen} schützt {side}.",
+        "{screen} protects {side}.",
+    ),
+    (
+        "ui.ev.screen_down",
+        "{screen} von {side} lässt nach.",
+        "{side}'s {screen} wore off.",
+    ),
+    (
+        "ui.ev.hazard_set",
+        "{hazard} liegen nun bei {side}.",
+        "{hazard} now surround {side}.",
+    ),
+    (
+        "ui.ev.hazard_damage",
+        "{who} wird von {hazard} verletzt.",
+        "{who} is hurt by the {hazard}.",
+    ),
+    ("ui.screen.reflect", "Panzerwand", "Armor Wall"),
+    ("ui.screen.light_screen", "Glanzwand", "Glow Wall"),
+    ("ui.hazard.spikes", "Stachelfallen", "Spike Traps"),
+    (
+        "ui.hazard.stealth_rock",
+        "Schwebesplitter",
+        "Floating Shards",
+    ),
+    ("ui.side.own", "dein Team", "your team"),
+    ("ui.side.foe", "das gegnerische Team", "the opposing team"),
+    (
         "ui.ev.love_end",
         "{who} ist nicht mehr verliebt.",
         "{who} got over its infatuation.",

@@ -95,7 +95,9 @@ fn broken_maps_and_trainers_are_reported() {
 #[test]
 fn broken_abilities_and_items_are_reported() {
     let pack = ContentPack::from_documents(&[
-        ("moves.json", ""),
+        ("moves.json", r#"[{ "id": "x:rocks", "name": "r", "type": "rock", "category": "status",
+              "pp": 20, "target": "field",
+              "effects": [{ "kind": "set_hazard", "hazard": "stealth_rock" }] }]"#),
         ("abilities.json", r#"[{ "id": "x:empty", "name": "a" },
             { "id": "x:rain", "name": "b", "effects": [{ "kind": "entry_weather", "weather": "hail" }] }]"#),
         ("items.json", r#"[{ "id": "x:orb", "name": "c", "category": "held",
@@ -119,6 +121,7 @@ fn broken_abilities_and_items_are_reported() {
     assert!(has("usable_in_battle requires a use_effect"), "{msgs:?}");
     assert!(has("unknown ability `x:missing`"), "{msgs:?}");
     assert!(has("has no abilities"), "{msgs:?}");
+    assert!(has("has no hazard StealthRock"), "{msgs:?}");
 }
 
 #[test]

@@ -10,3 +10,23 @@ pub enum Weather {
     /// Available from generation 3.
     Hail,
 }
+
+/// Damage-reducing screens on one side of the field (concept §8.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Screen {
+    /// Against physical moves.
+    Reflect,
+    /// Against special moves.
+    LightScreen,
+}
+
+/// Entry hazards on one side of the field (concept §8.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hazard {
+    /// Gen 2+: damages grounded creatures on entry (layers from Gen 3).
+    Spikes,
+    /// Gen 4+: rock-type damage on entry, scaled by effectiveness.
+    StealthRock,
+}

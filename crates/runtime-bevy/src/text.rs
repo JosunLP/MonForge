@@ -5,7 +5,7 @@
 use crate::session::SlotView;
 use monforge_battle::{BattleEvent, Outcome, Position};
 use monforge_domain::{
-    BattleStat, ContentId, Creature, Dex, ItemCategory, NonVolatileStatus, Weather,
+    BattleStat, ContentId, Creature, Dex, Hazard, ItemCategory, NonVolatileStatus, Screen, Weather,
 };
 use monforge_inventory::{HoldError, PartyError, ShopError, UseError, UseOutcome};
 use std::collections::HashMap;
@@ -144,6 +144,37 @@ fn weather_name(dex: &dyn Dex, w: Weather) -> String {
             Weather::Sun => "ui.weather.sun",
             Weather::Sandstorm => "ui.weather.sandstorm",
             Weather::Hail => "ui.weather.hail",
+        },
+    )
+}
+
+fn screen_name(dex: &dyn Dex, s: Screen) -> String {
+    t(
+        dex,
+        match s {
+            Screen::Reflect => "ui.screen.reflect",
+            Screen::LightScreen => "ui.screen.light_screen",
+        },
+    )
+}
+
+fn hazard_name(dex: &dyn Dex, h: Hazard) -> String {
+    t(
+        dex,
+        match h {
+            Hazard::Spikes => "ui.hazard.spikes",
+            Hazard::StealthRock => "ui.hazard.stealth_rock",
+        },
+    )
+}
+
+fn side_name(dex: &dyn Dex, side: u8) -> String {
+    t(
+        dex,
+        if side == 0 {
+            "ui.side.own"
+        } else {
+            "ui.side.foe"
         },
     )
 }
@@ -355,6 +386,35 @@ pub fn describe(
             &[("who", &who(pos)), ("other", &who(by))],
         ),
         BattleEvent::AttractionEnded { pos } => w("ui.ev.love_end", pos),
+        BattleEvent::ScreenUp { side, screen } => tf(
+            dex,
+            "ui.ev.screen_up",
+            &[
+                ("screen", &screen_name(dex, *screen)),
+                ("side", &side_name(dex, *side)),
+            ],
+        ),
+        BattleEvent::ScreenDown { side, screen } => tf(
+            dex,
+            "ui.ev.screen_down",
+            &[
+                ("screen", &screen_name(dex, *screen)),
+                ("side", &side_name(dex, *side)),
+            ],
+        ),
+        BattleEvent::HazardSet { side, hazard, .. } => tf(
+            dex,
+            "ui.ev.hazard_set",
+            &[
+                ("hazard", &hazard_name(dex, *hazard)),
+                ("side", &side_name(dex, *side)),
+            ],
+        ),
+        BattleEvent::HazardDamage { pos, hazard, .. } => tf(
+            dex,
+            "ui.ev.hazard_damage",
+            &[("who", &who(pos)), ("hazard", &hazard_name(dex, *hazard))],
+        ),
         BattleEvent::ResidualDamage { pos, status, .. } => tf(
             dex,
             "ui.ev.residual",

@@ -198,6 +198,29 @@ impl RuleProfile {
         self.gen_no() == 1 && self.compatibility == Compatibility::HistoricExtended
     }
 
+    /// Turns a screen lasts; `None` (Gen 1) means until the creature that
+    /// set it leaves the field.
+    pub fn screen_turns(&self) -> Option<u8> {
+        (self.gen_no() >= 2).then_some(5)
+    }
+
+    /// Screens double the defending stat (Gen 1–2) instead of reducing
+    /// the final damage (Gen 3+).
+    pub fn screens_double_defense(&self) -> bool {
+        self.gen_no() <= 2
+    }
+
+    /// Maximum layers of an entry hazard; 0 if it does not exist.
+    pub fn hazard_layers(&self, hazard: monforge_domain::Hazard) -> u8 {
+        use monforge_domain::Hazard;
+        match hazard {
+            Hazard::Spikes if self.gen_no() >= 3 => 3,
+            Hazard::Spikes if self.gen_no() == 2 => 1,
+            Hazard::StealthRock if self.gen_no() >= 4 => 1,
+            _ => 0,
+        }
+    }
+
     /// Range of turns a confusion lasts (counted when the creature tries to
     /// act). Gen 1–6: 1–4.
     pub fn confusion_turns(&self) -> (u32, u32) {

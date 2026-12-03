@@ -1,5 +1,5 @@
 use crate::{Outcome, Position, SideId};
-use monforge_domain::{BattleStat, ContentId, NonVolatileStatus, Weather};
+use monforge_domain::{BattleStat, ContentId, Hazard, NonVolatileStatus, Screen, Weather};
 use monforge_rules::Effectiveness;
 use serde::{Deserialize, Serialize};
 
@@ -141,6 +141,29 @@ pub enum BattleEvent {
     /// The infatuation ended (the other creature left).
     AttractionEnded {
         pos: Position,
+    },
+    /// A screen went up on a side.
+    ScreenUp {
+        side: u8,
+        screen: Screen,
+    },
+    /// A screen wore off.
+    ScreenDown {
+        side: u8,
+        screen: Screen,
+    },
+    /// An entry hazard was laid on a side (`layers` after this move).
+    HazardSet {
+        side: u8,
+        hazard: Hazard,
+        layers: u8,
+    },
+    /// A creature was hurt by a hazard when entering the field.
+    HazardDamage {
+        pos: Position,
+        hazard: Hazard,
+        amount: u16,
+        hp: u16,
     },
     ResidualDamage {
         pos: Position,

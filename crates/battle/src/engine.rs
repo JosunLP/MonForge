@@ -1,7 +1,8 @@
 use crate::BattleEvent;
 use monforge_domain::{
-    AbilityEffect, BattleStat, ContentId, Creature, Dex, HeldEffect, MoveCategory, MoveDef,
-    MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, StatBlock, Type, UseEffect, Weather,
+    AbilityEffect, BattleStat, ContentId, Creature, Dex, Hazard, HeldEffect, MoveCategory, MoveDef,
+    MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen, StatBlock, Type, UseEffect,
+    Weather,
 };
 use monforge_rules::{
     Effectiveness, Rng, RuleProfile,
@@ -325,9 +326,37 @@ pub struct Side {
     /// Bag contents usable in this battle: `(item, count)`.
     #[serde(default)]
     pub bag: Vec<(ContentId, u16)>,
+    /// Screens on this side (concept §8.4).
+    #[serde(default)]
+    pub screens: Vec<ActiveScreen>,
+    /// Entry hazards on this side with their layers.
+    #[serde(default)]
+    pub hazards: Vec<(Hazard, u8)>,
+}
+
+/// A screen on one side of the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActiveScreen {
+    pub screen: Screen,
+    /// Turns left; `None` lasts until `owner` leaves the field (Gen 1).
+    pub turns: Option<u8>,
+    /// Field slot of the creature that set it.
+    pub owner: u8,
 }
 
 impl Side {
+    /// Layers of a hazard on this side.
+    pub fn hazard(&self, hazard: Hazard) -> u8 {
+        self.hazards
+            .iter()
+            .find(|(h, _)| *h == hazard)
+            .map_or(0, |(_, n)| *n)
+    }
+
+    pub fn has_screen(&self, screen: Screen) -> bool {
+        self.screens.iter().any(|s| s.screen == screen)
+    }
+
     /// The creature in slot 0.
     pub fn active(&self) -> &Combatant {
         &self.party[self.active[0]]
@@ -454,6 +483,8 @@ impl Battle {
                 pending: vec![false; n],
                 gains_experience: id == 0,
                 bag: Vec::new(),
+                screens: Vec::new(),
+                hazards: Vec::new(),
             })
         };
         let sides = [build(0, n0, p0)?, build(1, n1, p1)?];
@@ -750,6 +781,8 @@ impl Battle {
         self.sides[pos.side as usize].pending[usize::from(pos.slot)] = false;
         self.switch_in(pos, usize::from(party), &mut events);
         self.on_entry(pos, &mut events);
+        // Hazards may knock out the replacement (no experience is awarded).
+        self.check_faint_opt(None, pos, &mut events);
         Ok(events)
     }
 
@@ -832,6 +865,7 @@ impl Battle {
                     if self.side(pos.side).reserves().contains(&usize::from(party)) {
                         self.switch_in(pos, usize::from(party), &mut events);
                         self.on_entry(pos, &mut events);
+                        self.check_faint(dex, pos, &mut events);
                     }
                 }
                 Action::Move { slot, target } => {
@@ -946,11 +980,74 @@ impl Battle {
                 events.push(BattleEvent::AttractionEnded { pos: other });
             }
         }
+        // Gen 1 screens belong to the creature that set them.
+        let side = &mut self.sides[pos.side as usize];
+        let gone: Vec<Screen> = side
+            .screens
+            .iter()
+            .filter(|s| s.turns.is_none() && s.owner == pos.slot)
+            .map(|s| s.screen)
+            .collect();
+        side.screens
+            .retain(|s| !(s.turns.is_none() && s.owner == pos.slot));
+        for screen in gone {
+            events.push(BattleEvent::ScreenDown {
+                side: pos.side,
+                screen,
+            });
+        }
         self.sides[pos.side as usize].active[usize::from(pos.slot)] = party;
         self.announce_switch(pos, events);
     }
 
+    /// Entry hazards hurt a creature entering the field (concept §8.4).
+    fn entry_hazards(&mut self, pos: Position, events: &mut Vec<BattleEvent>) {
+        let hazards = self.side(pos.side).hazards.clone();
+        for (hazard, layers) in hazards {
+            let c = self.combatant(pos);
+            if c.is_fainted() || layers == 0 {
+                return;
+            }
+            let max = u32::from(c.max_hp());
+            let amount = match hazard {
+                Hazard::Spikes => {
+                    let grounded = !c.types.contains(&Type::Flying)
+                        && !c.ability(|a| {
+                            matches!(
+                                a,
+                                AbilityEffect::TypeImmunity {
+                                    ty: Type::Ground,
+                                    ..
+                                }
+                            )
+                        });
+                    if !grounded {
+                        continue;
+                    }
+                    match layers {
+                        1 => max / 8,
+                        2 => max / 6,
+                        _ => max / 4,
+                    }
+                }
+                Hazard::StealthRock => {
+                    let eff = effectiveness(&self.profile, Type::Rock, &c.types);
+                    max * u32::from(eff.0) / 32
+                }
+            };
+            let c = self.combatant_mut(pos);
+            let dealt = c.damage(amount.max(1));
+            events.push(BattleEvent::HazardDamage {
+                pos,
+                hazard,
+                amount: dealt,
+                hp: c.hp(),
+            });
+        }
+    }
+
     fn on_entry(&mut self, pos: Position, events: &mut Vec<BattleEvent>) {
+        self.entry_hazards(pos, events);
         if self.combatant(pos).is_fainted() {
             return;
         }
@@ -1616,6 +1713,16 @@ impl Battle {
                 attack = attack * 3 / 2;
             }
             let mut defense = apply_stage(u32::from(stat(t, d_kind)), d_stage);
+            // Screens: ignored by critical hits (concept §8.4).
+            let screen = if physical {
+                Screen::Reflect
+            } else {
+                Screen::LightScreen
+            };
+            let screened = !critical && self.side(target.side).has_screen(screen);
+            if screened && self.profile.screens_double_defense() {
+                defense *= 2;
+            }
             if !physical
                 && self.profile.gen_no() >= 4
                 && self.weather.map(|(w, _)| w) == Some(Weather::Sandstorm)
@@ -1623,11 +1730,17 @@ impl Battle {
             {
                 defense = defense * 3 / 2;
             }
-            let final_modifier = if u.held(|h| matches!(h, HeldEffect::LifeOrb)) {
+            let mut final_modifier = if u.held(|h| matches!(h, HeldEffect::LifeOrb)) {
                 5324
             } else {
                 4096
             };
+            if screened && !self.profile.screens_double_defense() {
+                // Half damage; two thirds with partners on the field.
+                let partners = self.live_slots(target.side).len() > 1;
+                let m = if partners { 2732 } else { 2048 };
+                final_modifier = final_modifier * m / 4096;
+            }
             let input = DamageInput {
                 level: u.creature.level,
                 power,
@@ -1837,6 +1950,40 @@ impl Battle {
                         hp,
                     });
                 }
+                MoveEffect::SetScreen { screen } => {
+                    let turns = self.profile.screen_turns();
+                    let s = &mut self.sides[user.side as usize];
+                    if s.has_screen(*screen) {
+                        events.push(BattleEvent::NoTarget { pos: user });
+                    } else {
+                        s.screens.push(ActiveScreen {
+                            screen: *screen,
+                            turns,
+                            owner: user.slot,
+                        });
+                        events.push(BattleEvent::ScreenUp {
+                            side: user.side,
+                            screen: *screen,
+                        });
+                    }
+                }
+                MoveEffect::SetHazard { hazard } => {
+                    let max = self.profile.hazard_layers(*hazard);
+                    let side = 1 - user.side;
+                    let s = &mut self.sides[usize::from(side)];
+                    let layers = s.hazard(*hazard);
+                    if layers >= max {
+                        events.push(BattleEvent::NoTarget { pos: user });
+                    } else {
+                        s.hazards.retain(|(h, _)| h != hazard);
+                        s.hazards.push((*hazard, layers + 1));
+                        events.push(BattleEvent::HazardSet {
+                            side,
+                            hazard: *hazard,
+                            layers: layers + 1,
+                        });
+                    }
+                }
                 MoveEffect::SetWeather { weather } => {
                     let started = self.set_weather(*weather, Some(5), events);
                     if !started {
@@ -1997,6 +2144,23 @@ impl Battle {
     // ----------------------------------------------------------------
 
     fn end_of_turn(&mut self, dex: &dyn Dex, events: &mut Vec<BattleEvent>) {
+        // Screen countdown.
+        for side in 0..2u8 {
+            let s = &mut self.sides[usize::from(side)];
+            let mut ended = Vec::new();
+            for sc in &mut s.screens {
+                if let Some(t) = sc.turns.as_mut() {
+                    *t = t.saturating_sub(1);
+                    if *t == 0 {
+                        ended.push(sc.screen);
+                    }
+                }
+            }
+            s.screens.retain(|sc| sc.turns != Some(0));
+            for screen in ended {
+                events.push(BattleEvent::ScreenDown { side, screen });
+            }
+        }
         // Weather countdown.
         if let Some((w, Some(turns))) = self.weather {
             if turns <= 1 {
@@ -2090,6 +2254,16 @@ impl Battle {
     }
 
     fn check_faint(&mut self, dex: &dyn Dex, pos: Position, events: &mut Vec<BattleEvent>) {
+        self.check_faint_opt(Some(dex), pos, events);
+    }
+
+    /// Handles a faint; experience is only awarded with a `dex`.
+    fn check_faint_opt(
+        &mut self,
+        dex: Option<&dyn Dex>,
+        pos: Position,
+        events: &mut Vec<BattleEvent>,
+    ) {
         if self.is_over() || !self.combatant(pos).is_fainted() {
             return;
         }
@@ -2106,7 +2280,9 @@ impl Battle {
             return;
         }
         events.push(BattleEvent::Fainted { pos, party });
-        self.award_experience(dex, 1 - pos.side, pos, events);
+        if let Some(dex) = dex {
+            self.award_experience(dex, 1 - pos.side, pos, events);
+        }
         let s = &self.sides[side];
         if s.all_fainted() {
             self.finish(

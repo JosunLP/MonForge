@@ -24,7 +24,7 @@ pub use creature::{Creature, CreatureIdentity, Gender, MoveSlot, NonVolatileStat
 pub use evolution::{
     DayPhase, EvolutionCondition, EvolutionMethod, EvolutionTrigger, StatRelation, TimeOfDay,
 };
-pub use field::Weather;
+pub use field::{Hazard, Screen, Weather};
 pub use id::{ContentId, ContentIdError};
 pub use item::{HeldEffect, ItemCategory, ItemDef, Rod, UseEffect};
 pub use moves::{
