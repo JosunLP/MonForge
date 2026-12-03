@@ -162,6 +162,14 @@ fn trainers_spot_the_player_until_defeated() {
             trainer: id("kid")
         }
     );
+    // The kid walks up to the player at (7, 3) and the player faces it.
+    let kid = maps.map(&id("town")).unwrap().npc("kid").unwrap();
+    assert_eq!(w.npc_place(kid), (Point::new(7, 2), Direction::Down));
+    assert_eq!(w.facing, Direction::Up);
+    assert_eq!(
+        w.facing_npc(&maps, &no_flags).map(|n| n.id.as_str()),
+        Some("kid")
+    );
     let defeated: BTreeSet<String> = [TrainerDef::defeat_flag(&id("kid"))].into();
     let flags = |f: &str| defeated.contains(f);
     let mut w = WorldState::new(id("town"), Point::new(6, 3));
@@ -587,6 +595,21 @@ fn random_and_wait_steps_become_operations() {
     assert_eq!(
         runner.next(&vars),
         Some(Op::RandomVar("roll".into(), -2, 2))
+    );
+    assert_eq!(runner.next(&vars), None);
+}
+
+#[test]
+fn resetting_a_trainer_clears_its_defeat_flag() {
+    let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
+        { "op": "reset_trainer", "trainer": "t:kid" }
+    ]))
+    .unwrap();
+    let mut runner = ScriptRunner::new(None, steps);
+    let vars = Vars(Default::default());
+    assert_eq!(
+        runner.next(&vars),
+        Some(Op::ClearFlag(TrainerDef::defeat_flag(&id("kid"))))
     );
     assert_eq!(runner.next(&vars), None);
 }

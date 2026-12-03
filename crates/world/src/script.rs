@@ -39,6 +39,11 @@ pub enum Step {
     ClearFlag {
         flag: String,
     },
+    /// Makes a defeated trainer battle again: clears its defeat flag, so it
+    /// spots the player and fights again (rematch).
+    ResetTrainer {
+        trainer: ContentId,
+    },
     IfFlag {
         flag: String,
         #[serde(default)]
@@ -281,6 +286,9 @@ impl ScriptRunner {
                 Step::GiveMoney { amount } => Op::GiveMoney(amount),
                 Step::SetFlag { flag } => Op::SetFlag(flag),
                 Step::ClearFlag { flag } => Op::ClearFlag(flag),
+                Step::ResetTrainer { trainer } => {
+                    Op::ClearFlag(crate::TrainerDef::defeat_flag(&trainer))
+                }
                 Step::Heal => Op::Heal,
                 Step::Battle { trainer } => Op::Battle(trainer),
                 Step::Warp { map, to } => Op::Warp(map, to),

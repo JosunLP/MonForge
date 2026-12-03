@@ -469,7 +469,8 @@ fn broken_random_and_wait_steps_are_reported() {
         r#"[{ "id": "x:room", "name": "r", "tiles": ["..", ".."], "npcs": [
               { "id": "a", "at": { "x": 0, "y": 0 }, "script": [
                 { "op": "random_var", "var": "v", "min": 5, "max": 1 },
-                { "op": "wait", "millis": 0 } ] } ] }]"#,
+                { "op": "wait", "millis": 0 },
+                { "op": "reset_trainer", "trainer": "x:nobody" } ] } ] }]"#,
     )])
     .unwrap();
     let messages: Vec<String> = pack
@@ -480,7 +481,11 @@ fn broken_random_and_wait_steps_are_reported() {
         .into_iter()
         .map(|d| d.message)
         .collect();
-    for expected in ["random_var needs min ≤ max", "wait needs 1 to 60000"] {
+    for expected in [
+        "random_var needs min ≤ max",
+        "wait needs 1 to 60000",
+        "unknown trainer `x:nobody`",
+    ] {
         assert!(
             messages.iter().any(|m| m.contains(expected)),
             "{expected}: {messages:?}"

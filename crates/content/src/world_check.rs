@@ -238,7 +238,7 @@ fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<
                 None
             }
         }
-        Step::Battle { trainer } => {
+        Step::Battle { trainer } | Step::ResetTrainer { trainer } => {
             (!pack.trainers.contains_key(trainer)).then(|| format!("unknown trainer `{trainer}`"))
         }
         Step::Warp { map, to } => match pack.maps.get(map) {

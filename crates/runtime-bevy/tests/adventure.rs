@@ -133,6 +133,10 @@ fn vertical_slice_quest_can_be_completed_and_resumed() {
     let lines = walk(&mut app, Up, 3);
     assert!(lines.iter().any(|l| l.contains("Halt!")), "{lines:?}");
     assert!(session(&app).flag("trainer:demo:hiker_ilse"));
+    // The hiker walked up to the player before the battle.
+    let w = session(&app).world.clone().unwrap();
+    let (hiker, _) = w.moved.values().next().copied().expect("the hiker moved");
+    assert_eq!((hiker.x - w.pos.x).abs() + (hiker.y - w.pos.y).abs(), 1);
     assert!(session(&app).money > 3000);
 
     // North end: the quest item.

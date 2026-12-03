@@ -324,6 +324,7 @@ impl WorldState {
             return StepOutcome::Warped { map: w.map.clone() };
         }
         if let Some((npc, trainer)) = self.spotted_by(maps, flags) {
+            self.approach(maps, &npc);
             return StepOutcome::Spotted { npc, trainer };
         }
         if let Some(method) = EncounterMethod::for_step(tile, self.surfing)
@@ -363,6 +364,20 @@ impl WorldState {
             }
         }
         None
+    }
+
+    /// A trainer that spotted the player walks up next to them and the
+    /// player turns towards it (concept §10).
+    fn approach(&mut self, maps: &dyn MapSource, id: &str) {
+        let Some(npc) = maps.map(&self.map).and_then(|m| m.npc(id)) else {
+            return;
+        };
+        let (mut p, facing) = self.npc_place(npc);
+        while p.step(facing) != self.pos {
+            p = p.step(facing);
+        }
+        self.moved.insert(npc.id.clone(), (p, facing));
+        self.facing = facing.opposite();
     }
 
     /// The NPC the player is facing, also across a counter.
