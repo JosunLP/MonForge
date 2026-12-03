@@ -424,19 +424,45 @@ fn the_market_stall_buys_and_sells() {
             .map_or(0, |(_, n)| *n)
     };
     let before = tonics(&app);
+    let buy = |app: &mut App, n: u16| {
+        choose(app, |e| matches!(e, Entry::Buy(id) if id.name() == "tonic"));
+        choose(app, |e| *e == Entry::Amount(n));
+    };
+    buy(&mut app, 1);
+    assert_eq!(tonics(&app), before + 1);
+    assert_eq!(session(&app).money, money - 300);
+    buy(&mut app, 5);
+    assert_eq!(tonics(&app), before + 6);
+    assert_eq!(session(&app).money, money - 1800);
+    // The largest offered amount is what the money allows.
     choose(
         &mut app,
         |e| matches!(e, Entry::Buy(id) if id.name() == "tonic"),
     );
-    assert_eq!(tonics(&app), before + 1);
-    assert_eq!(session(&app).money, money - 300);
+    let most = (money - 1800) / 300;
+    assert!(
+        session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::Amount(most as u16)),
+        "{:?}",
+        session(&app).menu
+    );
+    send(&mut app, Command::Back);
     choose(&mut app, |e| *e == Entry::SellMenu);
     // The quest's key item would not be offered; tonics sell for half.
     choose(
         &mut app,
         |e| matches!(e, Entry::Sell(id) if id.name() == "tonic"),
     );
-    assert_eq!(session(&app).money, money - 150);
+    choose(&mut app, |e| *e == Entry::Amount(5));
+    assert_eq!(session(&app).money, money - 1800 + 750);
+    choose(
+        &mut app,
+        |e| matches!(e, Entry::Sell(id) if id.name() == "tonic"),
+    );
+    choose(&mut app, |e| *e == Entry::Amount(1));
+    assert_eq!(session(&app).money, money - 1800 + 900);
     assert_eq!(tonics(&app), before);
     // Leaving the shop continues the merchant's script.
     send(&mut app, Command::Back);

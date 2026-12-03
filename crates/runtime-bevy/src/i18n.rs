@@ -714,6 +714,21 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{item}  {price} M  (own {owned})",
     ),
     ("ui.shop.sell", "Verkaufen", "Sell"),
+    (
+        "ui.shop.amount_prompt",
+        "{item}: wie viele?  Münzen: {money}",
+        "{item}: how many?  Coins: {money}",
+    ),
+    (
+        "ui.shop.amount_line",
+        "{count}×  {total} M",
+        "{count}×  {total} M",
+    ),
+    (
+        "ui.shop.amount_max",
+        "Alle: {count}×  {total} M",
+        "All: {count}×  {total} M",
+    ),
     ("ui.shop.done", "Fertig", "Done"),
     (
         "ui.field.repel",
@@ -925,13 +940,13 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "ui.shop.bought",
-        "{item} gekauft (-{cost} M).",
-        "Bought {item} (-{cost} M).",
+        "{count}× {item} gekauft (-{cost} M).",
+        "Bought {count}× {item} (-{cost} M).",
     ),
     (
         "ui.shop.sold",
-        "{item} verkauft (+{earned} M).",
-        "Sold {item} (+{earned} M).",
+        "{count}× {item} verkauft (+{earned} M).",
+        "Sold {count}× {item} (+{earned} M).",
     ),
 ];
 

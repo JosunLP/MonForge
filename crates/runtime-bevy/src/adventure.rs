@@ -391,6 +391,47 @@ impl Session {
                 );
                 return;
             }
+            FieldMenu::Amount { item, sell, .. } => {
+                let max = self.shop_max(data, &item, sell);
+                let unit = if sell {
+                    monforge_inventory::sell_price(&data.pack, &item)
+                } else {
+                    data.pack.item(&item).map_or(0, |d| d.price)
+                };
+                let mut amounts: Vec<u16> = [1, 5, 10].into_iter().filter(|n| *n <= max).collect();
+                if max > 1 && !amounts.contains(&max) {
+                    amounts.push(max);
+                }
+                let mut menu: Vec<MenuEntry> = amounts
+                    .into_iter()
+                    .map(|n| {
+                        let key = if n == max && n > 1 {
+                            "ui.shop.amount_max"
+                        } else {
+                            "ui.shop.amount_line"
+                        };
+                        entry(
+                            text::tf(
+                                &data.pack,
+                                key,
+                                &[("count", &n), ("total", &(unit * u32::from(n)))],
+                            ),
+                            Entry::Amount(n),
+                            true,
+                        )
+                    })
+                    .collect();
+                menu.push(back());
+                self.set_menu(
+                    text::tf(
+                        &data.pack,
+                        "ui.shop.amount_prompt",
+                        &[("item", &item_name(data, &item)), ("money", &self.money)],
+                    ),
+                    menu,
+                );
+                return;
+            }
             FieldMenu::Sell(_) => {
                 let mut menu: Vec<MenuEntry> = self
                     .bag
@@ -560,6 +601,12 @@ impl Session {
             FieldMenu::Nickname(i, _, None) => FieldMenu::Member(i),
             FieldMenu::ItemTarget(_) => FieldMenu::Bag,
             FieldMenu::Sell(items) => FieldMenu::Shop(items),
+            FieldMenu::Amount {
+                shop, sell: false, ..
+            } => FieldMenu::Shop(shop),
+            FieldMenu::Amount {
+                shop, sell: true, ..
+            } => FieldMenu::Sell(shop),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
             // A choice must be answered.
             m @ FieldMenu::Choice(..) => m,
@@ -989,6 +1036,19 @@ impl Session {
         self.overworld_menu(data);
     }
 
+    /// Most of `item` the player can buy (money, stack limit) or sell.
+    fn shop_max(&self, data: &GameData, item: &ContentId, sell: bool) -> u16 {
+        let owned = self.bag.get(item).copied().unwrap_or(0);
+        if sell {
+            return owned;
+        }
+        let room = monforge_inventory::MAX_STACK.saturating_sub(owned);
+        match data.pack.item(item).map_or(0, |d| d.price) {
+            0 => room,
+            price => room.min(u16::try_from(self.money / price).unwrap_or(u16::MAX)),
+        }
+    }
+
     fn start_trainer_battle(&mut self, data: &GameData, id: &ContentId) -> bool {
         let Some(def) = data.pack.trainers.get(id) else {
             return false;
@@ -1318,19 +1378,51 @@ impl Session {
                 }
                 self.overworld_menu(data);
             }
-            Entry::Buy(item) => {
-                match monforge_inventory::buy(&mut self.bag, &mut self.money, &data.pack, &item, 1)
-                {
-                    Ok(cost) => {
-                        self.log.push(text::tf(
-                            &data.pack,
-                            "ui.shop.bought",
-                            &[("item", &item_name(data, &item)), ("cost", &cost)],
-                        ));
+            Entry::Buy(item) | Entry::Sell(item) => {
+                let sell = matches!(self.field_menu, FieldMenu::Sell(_));
+                let (FieldMenu::Shop(shop) | FieldMenu::Sell(shop)) = self.field_menu.clone()
+                else {
+                    return;
+                };
+                self.field_menu = FieldMenu::Amount { shop, item, sell };
+                self.overworld_menu(data);
+            }
+            Entry::Amount(n) => {
+                let FieldMenu::Amount { shop, item, sell } = self.field_menu.clone() else {
+                    return;
+                };
+                let name = item_name(data, &item);
+                let result = if sell {
+                    monforge_inventory::sell(&mut self.bag, &mut self.money, &data.pack, &item, n)
+                        .map(|earned| {
+                            text::tf(
+                                &data.pack,
+                                "ui.shop.sold",
+                                &[("count", &n), ("item", &name), ("earned", &earned)],
+                            )
+                        })
+                } else {
+                    monforge_inventory::buy(&mut self.bag, &mut self.money, &data.pack, &item, n)
+                        .map(|cost| {
+                            text::tf(
+                                &data.pack,
+                                "ui.shop.bought",
+                                &[("count", &n), ("item", &name), ("cost", &cost)],
+                            )
+                        })
+                };
+                match result {
+                    Ok(line) => {
+                        self.log.push(line);
                         self.save_on_idle = true;
                     }
                     Err(e) => self.log.push(text::shop_error(&data.pack, &e)),
                 }
+                self.field_menu = if sell {
+                    FieldMenu::Sell(shop)
+                } else {
+                    FieldMenu::Shop(shop)
+                };
                 self.overworld_menu(data);
             }
             Entry::SellMenu => {
@@ -1338,21 +1430,6 @@ impl Session {
                     self.field_menu = FieldMenu::Sell(items);
                     self.overworld_menu(data);
                 }
-            }
-            Entry::Sell(item) => {
-                match monforge_inventory::sell(&mut self.bag, &mut self.money, &data.pack, &item, 1)
-                {
-                    Ok(earned) => {
-                        self.log.push(text::tf(
-                            &data.pack,
-                            "ui.shop.sold",
-                            &[("item", &item_name(data, &item)), ("earned", &earned)],
-                        ));
-                        self.save_on_idle = true;
-                    }
-                    Err(e) => self.log.push(text::shop_error(&data.pack, &e)),
-                }
-                self.overworld_menu(data);
             }
             Entry::UseOn(i) => {
                 let FieldMenu::ItemTarget(item) = self.field_menu.clone() else {

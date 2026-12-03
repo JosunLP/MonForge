@@ -114,11 +114,13 @@ pub enum Entry {
     Withdraw(u16),
     /// Overworld: uses the selected item on a party member.
     UseOn(u8),
-    /// Shop: buys one of the item.
+    /// Shop: asks how many of the item to buy.
     Buy(ContentId),
+    /// Shop: buys or sells this many of the chosen item.
+    Amount(u16),
     /// Shop: switches to selling.
     SellMenu,
-    /// Shop: sells one of the item.
+    /// Shop: asks how many of the item to sell.
     Sell(ContentId),
     /// Title: switches to the next content language.
     Language,
@@ -153,6 +155,13 @@ pub enum FieldMenu {
     Shop(Vec<ContentId>),
     /// Selling to the shop with this assortment.
     Sell(Vec<ContentId>),
+    /// Choosing how many of `item` to buy or sell (`sell`) in the shop
+    /// with the assortment `shop`.
+    Amount {
+        shop: Vec<ContentId>,
+        item: ContentId,
+        sell: bool,
+    },
     /// The daycare, opened by a script.
     Daycare,
     /// Choosing whom to leave at the daycare.
