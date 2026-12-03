@@ -292,3 +292,43 @@ languages = ["de", "english"]
     cfg.localization = None;
     assert!(cfg.validate().is_empty());
 }
+
+#[test]
+fn broken_aliases_are_reported() {
+    let pack = ContentPack::from_documents(&[
+        (
+            "items.json",
+            r#"[{ "id": "x:new", "name": "n", "category": "key" },
+                { "id": "x:other", "name": "o", "category": "key" }]"#,
+        ),
+        (
+            "aliases.json",
+            r#"[{ "from": "x:other", "to": "x:new" },
+                { "from": "x:old", "to": "x:gone" },
+                { "from": "x:older", "to": "x:old" },
+                { "from": "x:fine", "to": "x:new" }]"#,
+        ),
+    ])
+    .unwrap();
+    let profile = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::XY,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    let diags = pack.validate(&profile);
+    let at = |loc: &str, needle: &str| {
+        diags
+            .iter()
+            .any(|d| d.location == loc && d.message.contains(needle))
+    };
+    assert!(at("x:other", "must not be existing content"), "{diags:?}");
+    assert!(at("x:old", "`x:gone` does not exist"), "{diags:?}");
+    assert!(at("x:older", "is itself an alias"), "{diags:?}");
+    assert!(!diags.iter().any(|d| d.location == "x:fine"), "{diags:?}");
+    assert!(matches!(
+        ContentPack::from_documents(&[(
+            "aliases.json",
+            r#"[{ "from": "x:a", "to": "x:b" }, { "from": "x:a", "to": "x:c" }]"#
+        )]),
+        Err(monforge_content::PackError::Duplicate(_))
+    ));
+}

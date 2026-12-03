@@ -40,6 +40,8 @@ pub struct ContentPack {
     pub abilities: BTreeMap<ContentId, AbilityDef>,
     pub items: BTreeMap<ContentId, ItemDef>,
     pub trainers: BTreeMap<ContentId, TrainerDef>,
+    /// Replacement rules for renamed or removed IDs (`aliases.json`).
+    pub aliases: BTreeMap<ContentId, ContentId>,
     pub maps: BTreeMap<ContentId, MapDef>,
     /// Localised strings per language: `strings.<lang>.json`.
     pub strings: BTreeMap<String, BTreeMap<String, String>>,
@@ -99,14 +101,24 @@ pub fn strings_language(name: &str) -> Option<&str> {
 pub const TEXT_KEY_PREFIX: &str = "text.";
 
 /// File names of a content directory, in load order.
-pub const CONTENT_FILES: [&str; 6] = [
+pub const CONTENT_FILES: [&str; 7] = [
     "moves.json",
     "abilities.json",
     "items.json",
     "species.json",
     "trainers.json",
     "maps.json",
+    "aliases.json",
 ];
+
+/// A renamed or removed content ID and its replacement (concept §14.3).
+/// Old save games are rewritten with these rules when they are loaded.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Alias {
+    pub from: ContentId,
+    pub to: ContentId,
+}
 
 fn read_text(path: &Path) -> Result<String, PackError> {
     if !path.exists() {
@@ -197,6 +209,12 @@ impl ContentPack {
                 return Err(PackError::Duplicate(m.id));
             }
             pack.maps.insert(m.id.clone(), m);
+        }
+        for a in parse::<Alias>("aliases.json", doc("aliases.json"))? {
+            if pack.aliases.contains_key(&a.from) {
+                return Err(PackError::Duplicate(a.from));
+            }
+            pack.aliases.insert(a.from, a.to);
         }
         for (name, text) in docs {
             let Some(lang) = strings_language(name) else {
@@ -401,6 +419,16 @@ impl ContentPack {
     }
 
     /// Validates references and value ranges against a rule profile.
+    /// Whether any kind of content uses this ID.
+    pub fn contains_id(&self, id: &ContentId) -> bool {
+        self.species.contains_key(id)
+            || self.moves.contains_key(id)
+            || self.abilities.contains_key(id)
+            || self.items.contains_key(id)
+            || self.trainers.contains_key(id)
+            || self.maps.contains_key(id)
+    }
+
     pub fn validate(&self, profile: &RuleProfile) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         let mut err = |loc: &ContentId, msg: String| {
@@ -409,6 +437,17 @@ impl ContentPack {
                 message: msg,
             })
         };
+
+        for (from, to) in &self.aliases {
+            if self.contains_id(from) {
+                err(from, "an alias source must not be existing content".into());
+            }
+            if self.aliases.contains_key(to) {
+                err(from, format!("alias target `{to}` is itself an alias"));
+            } else if !self.contains_id(to) {
+                err(from, format!("alias target `{to}` does not exist"));
+            }
+        }
 
         for m in self.moves.values() {
             if !profile.has_type(m.ty) {

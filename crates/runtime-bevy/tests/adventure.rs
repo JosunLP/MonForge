@@ -934,3 +934,22 @@ fn party_members_can_be_nicknamed_and_walking_saves_checkpoints() {
         session(&app).steps_since_save
     );
 }
+
+#[test]
+fn old_saves_are_rewritten_with_content_aliases() {
+    use monforge_domain::ContentId;
+    let mut app = with_starter("aliases");
+    send(&mut app, Command::Save);
+    let path = save_path_of(&app);
+    let tonic = ContentId::new("demo:tonic").unwrap();
+    let before = session(&app).bag.get(&tonic).copied().unwrap_or(0);
+    // A save from an older content version still uses the old ID.
+    let mut save = monforge_persistence::load(&path).unwrap();
+    save.inventory
+        .insert(ContentId::new("demo:potion").unwrap(), 2);
+    monforge_persistence::write(&path, &save).unwrap();
+    let resumed = self::app(&path, true);
+    let bag = &session(&resumed).bag;
+    assert_eq!(bag.get(&tonic).copied(), Some(before + 2));
+    assert!(!bag.contains_key(&ContentId::new("demo:potion").unwrap()));
+}

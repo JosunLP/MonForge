@@ -16,6 +16,7 @@ const ITEMS: &str = include_str!("../../../examples/starter-adventure/content/it
 const SPECIES: &str = include_str!("../../../examples/starter-adventure/content/species.json");
 const TRAINERS: &str = include_str!("../../../examples/starter-adventure/content/trainers.json");
 const MAPS: &str = include_str!("../../../examples/starter-adventure/content/maps.json");
+const ALIASES: &str = include_str!("../../../examples/starter-adventure/content/aliases.json");
 const STRINGS_DE: &str =
     include_str!("../../../examples/starter-adventure/content/strings.de.json");
 const STRINGS_EN: &str =
@@ -63,6 +64,7 @@ impl GameData {
             ("species.json", SPECIES),
             ("trainers.json", TRAINERS),
             ("maps.json", MAPS),
+            ("aliases.json", ALIASES),
             ("strings.de.json", STRINGS_DE),
             ("strings.en.json", STRINGS_EN),
         ])

@@ -1372,7 +1372,9 @@ pub(crate) fn load_save(
     mut data: ResMut<GameData>,
     path: Res<SavePath>,
 ) {
-    match monforge_persistence::load(&path.0) {
+    let loaded = monforge_persistence::load(&path.0)
+        .and_then(|save| monforge_persistence::apply_aliases(save, &data.pack.aliases));
+    match loaded {
         Ok(save) => {
             // The saved language choice applies before any text is built.
             if let Some(language) = &save.language

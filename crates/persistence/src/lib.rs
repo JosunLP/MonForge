@@ -275,6 +275,67 @@ pub fn load(path: &Path) -> Result<SaveGame, SaveError> {
     }
 }
 
+/// Replaces renamed or removed content IDs in a save (concept §14.3):
+/// every value or map key equal to an alias source becomes its target,
+/// and trainer defeat flags follow their trainer. Bag entries that end
+/// up under the same ID are added together.
+pub fn apply_aliases(
+    save: SaveGame,
+    aliases: &BTreeMap<ContentId, ContentId>,
+) -> Result<SaveGame, SaveError> {
+    if aliases.is_empty() {
+        return Ok(save);
+    }
+    let map: BTreeMap<String, String> = aliases
+        .iter()
+        .flat_map(|(from, to)| {
+            [
+                (from.to_string(), to.to_string()),
+                (
+                    monforge_world::TrainerDef::defeat_flag(from),
+                    monforge_world::TrainerDef::defeat_flag(to),
+                ),
+            ]
+        })
+        .collect();
+    let mut value = serde_json::to_value(save)?;
+    rewrite(&mut value, &map);
+    Ok(serde_json::from_value(value)?)
+}
+
+fn rewrite(value: &mut Value, map: &BTreeMap<String, String>) {
+    match value {
+        Value::String(s) => {
+            if let Some(to) = map.get(s.as_str()) {
+                *s = to.clone();
+            }
+        }
+        Value::Array(items) => {
+            for v in items.iter_mut() {
+                rewrite(v, map);
+            }
+        }
+        Value::Object(fields) => {
+            let old = std::mem::take(fields);
+            for (key, mut v) in old {
+                rewrite(&mut v, map);
+                let key = map.get(&key).cloned().unwrap_or(key);
+                match (fields.get_mut(&key), &v) {
+                    (Some(Value::Number(a)), Value::Number(b)) => {
+                        let sum = a.as_u64().unwrap_or(0) + b.as_u64().unwrap_or(0);
+                        *a = sum.into();
+                    }
+                    (Some(_), _) => {}
+                    (None, _) => {
+                        fields.insert(key, v);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,6 +371,44 @@ mod tests {
             daycare: Daycare::default(),
             eggs: Vec::new(),
             language: None,
+        }
+    }
+
+    #[test]
+    fn aliases_rewrite_ids_keys_and_trainer_flags() {
+        let id = |s: &str| ContentId::new(s).unwrap();
+        let mut save = sample();
+        save.inventory.insert(id("demo:tonic"), 2);
+        save.flags.insert(TrainerDefFlag::flag("demo:old_hiker"));
+        save.battle_origin = Some(BattleOrigin::Trainer {
+            trainer: id("demo:old_hiker"),
+        });
+        let aliases = BTreeMap::from([
+            (id("demo:potion"), id("demo:tonic")),
+            (id("demo:old_hiker"), id("demo:hiker")),
+        ]);
+        let out = apply_aliases(save, &aliases).unwrap();
+        assert_eq!(out.inventory, BTreeMap::from([(id("demo:tonic"), 5)]));
+        assert!(out.flags.contains(&TrainerDefFlag::flag("demo:hiker")));
+        assert!(!out.flags.contains(&TrainerDefFlag::flag("demo:old_hiker")));
+        assert!(out.flags.contains("starter_received"));
+        assert_eq!(
+            out.battle_origin,
+            Some(BattleOrigin::Trainer {
+                trainer: id("demo:hiker")
+            })
+        );
+        // Without aliases nothing changes.
+        assert_eq!(
+            serde_json::to_value(apply_aliases(sample(), &BTreeMap::new()).unwrap()).unwrap(),
+            serde_json::to_value(sample()).unwrap()
+        );
+    }
+
+    struct TrainerDefFlag;
+    impl TrainerDefFlag {
+        fn flag(id: &str) -> String {
+            monforge_world::TrainerDef::defeat_flag(&ContentId::new(id).unwrap())
         }
     }
 
