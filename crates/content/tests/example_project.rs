@@ -32,7 +32,7 @@ fn broken_maps_and_trainers_are_reported() {
         ),
         (
             "trainers.json",
-            r#"[{ "id": "x:t", "name": "T", "double": true,
+            r#"[{ "id": "x:t", "name": "T", "double": true, "ai": "smart", "items": ["x:air"],
                   "party": [{ "species": "x:nope", "level": 0 }] }]"#,
         ),
         (
@@ -83,6 +83,7 @@ fn broken_maps_and_trainers_are_reported() {
         "connection leads to unknown map `x:void`",
         "more than one connection to the Up side",
         "cannot connect to itself",
+        "trainer bag references unknown item `x:air`",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");
     }

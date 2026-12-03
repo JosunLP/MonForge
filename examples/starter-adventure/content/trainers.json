@@ -3,6 +3,8 @@
   "id": "demo:hiker_ilse",
   "name": "Wanderin Ilse",
   "reward": 300,
+  "ai": "smart",
+  "items": ["demo:tonic"],
   "party": [
    {
     "species": "demo:dustmite",

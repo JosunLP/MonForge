@@ -1524,3 +1524,129 @@ fn stealth_rock_scales_with_rock_effectiveness_and_hits_replacements() {
     let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
     assert!(log.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
 }
+
+// ---------------------------------------------------------------------
+// Smart trainer AI (AI-BASIC)
+// ---------------------------------------------------------------------
+
+#[test]
+fn smart_ai_switches_to_a_reserve_that_hits_much_harder() {
+    let d = dex();
+    let (battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "bat", 30, 1)],
+        vec![make(&d, "mole", 30, 2), make(&d, "seal", 30, 3)],
+        1,
+    );
+    let mut rng = Rng::from_seed(5);
+    let smart = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    assert_eq!(smart, vec![(p(1, 0), Action::Switch { party: 1 })]);
+    let greedy = choose_actions(&battle, &d, 1, AiPolicy::Greedy, &mut rng);
+    assert!(matches!(greedy[0].1, Action::Move { .. }));
+
+    // Once the better creature is in, it stays.
+    let (battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "bat", 30, 1)],
+        vec![make(&d, "seal", 30, 3), make(&d, "mole", 30, 2)],
+        1,
+    );
+    let smart = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    assert!(matches!(smart[0].1, Action::Move { .. }));
+}
+
+#[test]
+fn smart_ai_heals_at_low_hp_with_its_bag() {
+    let d = dex();
+    let mut hurt = make(&d, "pup", 40, 2);
+    hurt.current_hp = 5;
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "rock", 5, 1)],
+        vec![hurt],
+        1,
+    );
+    let mut rng = Rng::from_seed(5);
+    // Without items it attacks.
+    let a = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    assert!(matches!(a[0].1, Action::Move { .. }));
+    battle.set_bag(1, vec![(id("potion"), 1)]);
+    let a = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    let heal = Action::UseItem {
+        item: id("potion"),
+        party: Some(0),
+    };
+    assert_eq!(a, vec![(p(1, 0), heal.clone())]);
+    let log = battle.play_turn(&d, [Action::mv(0), heal]).unwrap();
+    assert!(
+        log.iter()
+            .any(|e| matches!(e, BattleEvent::Healed { pos, .. } if *pos == p(1, 0)))
+    );
+    // The bag is empty now: back to attacking.
+    let a = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    assert!(!matches!(a[0].1, Action::UseItem { .. }));
+}
+
+#[test]
+fn smart_ai_partners_spread_their_attacks_in_doubles() {
+    let d = dex();
+    let (battle, _) = trainer(
+        &d,
+        BattleFormat::Double,
+        vec![make(&d, "pup", 30, 1), make(&d, "pup", 30, 2)],
+        vec![make(&d, "pup", 30, 3), make(&d, "pup", 30, 4)],
+        1,
+    );
+    let target = |a: &Action| match a {
+        Action::Move { target, .. } => *target,
+        _ => None,
+    };
+    let mut rng = Rng::from_seed(9);
+    let smart = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    assert_eq!(smart.len(), 2);
+    assert_ne!(target(&smart[0].1), target(&smart[1].1), "{smart:?}");
+    let greedy = choose_actions(&battle, &d, 1, AiPolicy::Greedy, &mut rng);
+    assert_eq!(target(&greedy[0].1), target(&greedy[1].1), "{greedy:?}");
+}
+
+#[test]
+fn smart_ai_battles_are_deterministic_and_terminate() {
+    let d = dex();
+    let run = |seed: u64| {
+        let (mut battle, mut log) = trainer(
+            &d,
+            BattleFormat::Double,
+            vec![
+                make(&d, "mole", 30, 1),
+                make(&d, "seal", 30, 2),
+                make(&d, "bat", 30, 3),
+            ],
+            vec![
+                make(&d, "bolt", 30, 4),
+                make(&d, "pup", 30, 5),
+                make(&d, "eel", 30, 6),
+            ],
+            seed,
+        );
+        battle.set_bag(1, vec![(id("potion"), 2)]);
+        let mut ai = Rng::from_seed(seed);
+        for _ in 0..200 {
+            if battle.is_over() {
+                break;
+            }
+            let mut choices = choose_actions(&battle, &d, 0, AiPolicy::Smart, &mut ai);
+            choices.extend(choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut ai));
+            log.extend(battle.play_turn_with(&d, choices).unwrap());
+            log.extend(auto_replace(&mut battle, 0));
+            log.extend(auto_replace(&mut battle, 1));
+        }
+        assert!(battle.is_over());
+        log
+    };
+    for seed in 0..5 {
+        assert_eq!(run(seed), run(seed));
+    }
+}

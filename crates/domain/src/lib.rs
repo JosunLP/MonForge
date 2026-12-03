@@ -9,6 +9,7 @@
 //! This crate contains no rendering, platform, or I/O code.
 
 mod ability;
+mod ai;
 mod creature;
 mod evolution;
 mod field;
@@ -20,6 +21,7 @@ mod stats;
 mod types;
 
 pub use ability::{AbilityDef, AbilityEffect};
+pub use ai::AiPolicy;
 pub use creature::{Creature, CreatureIdentity, Gender, MoveSlot, NonVolatileStatus, Origin};
 pub use evolution::{
     DayPhase, EvolutionCondition, EvolutionMethod, EvolutionTrigger, StatRelation, TimeOfDay,

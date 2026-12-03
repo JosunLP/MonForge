@@ -801,15 +801,20 @@ impl Session {
             return;
         };
         let mut choices = std::mem::take(&mut self.pending);
+        let policy = match &self.origin {
+            _ if battle.kind == BattleKind::Wild => AiPolicy::Random,
+            Some(BattleOrigin::Trainer { trainer }) => data
+                .pack
+                .trainers
+                .get(trainer)
+                .map_or(AiPolicy::Greedy, |t| t.ai),
+            _ => AiPolicy::Greedy,
+        };
         choices.extend(choose_actions(
             &battle,
             &data.pack,
             1,
-            if battle.kind == BattleKind::Wild {
-                AiPolicy::Random
-            } else {
-                AiPolicy::Greedy
-            },
+            policy,
             &mut self.rng,
         ));
         match battle.play_turn_with(&data.pack, choices) {

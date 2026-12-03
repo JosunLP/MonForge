@@ -1,4 +1,4 @@
-use monforge_domain::ContentId;
+use monforge_domain::{AiPolicy, ContentId};
 use serde::{Deserialize, Serialize};
 
 /// A party member of a trainer.
@@ -28,6 +28,12 @@ pub struct TrainerDef {
     /// Fights as a double battle when the party allows it.
     #[serde(default)]
     pub double: bool,
+    /// Battle AI of the trainer (concept §8.5).
+    #[serde(default)]
+    pub ai: AiPolicy,
+    /// Bag items the trainer may use in battle, one entry per use.
+    #[serde(default)]
+    pub items: Vec<ContentId>,
 }
 
 impl TrainerDef {

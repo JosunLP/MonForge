@@ -1,7 +1,7 @@
 //! Validation of maps, trainers and event scripts.
 
 use crate::{ContentPack, Diagnostic};
-use monforge_domain::{ContentId, ItemCategory};
+use monforge_domain::{ContentId, ItemCategory, UseEffect};
 use monforge_rules::{Generation, RuleProfile};
 use monforge_world::{EncounterMethod, MapDef, Point, Step, Tile, script::walk};
 use std::collections::BTreeSet;
@@ -42,6 +42,19 @@ pub(crate) fn validate(pack: &ContentPack, profile: &RuleProfile, out: &mut Vec<
                 && !pack.items.contains_key(i)
             {
                 err(format!("party references unknown item `{i}`"));
+            }
+        }
+        for i in &t.items {
+            match pack.items.get(i) {
+                None => err(format!("trainer bag references unknown item `{i}`")),
+                Some(d)
+                    if !d.usable_in_battle
+                        || d.use_effect.is_none()
+                        || matches!(d.use_effect, Some(UseEffect::Ball { .. })) =>
+                {
+                    err(format!("trainer bag item `{i}` cannot be used in battle"))
+                }
+                Some(_) => {}
             }
         }
     }

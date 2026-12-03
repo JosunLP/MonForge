@@ -4,25 +4,29 @@
 //! creatures and the visible species/types of the opposing creatures.
 
 use crate::{Action, Battle, Position, SideId};
-use monforge_domain::{Dex, MoveCategory, MoveTarget};
+use monforge_domain::{ContentId, Dex, MoveCategory, MoveDef, MoveTarget, Type, UseEffect};
 use monforge_rules::{Rng, typechart::effectiveness};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AiPolicy {
-    /// Uniformly random legal move (wild creatures).
-    Random,
-    /// Picks the move with the highest expected damage.
-    #[default]
-    Greedy,
-}
+pub use monforge_domain::AiPolicy;
 
 /// A scored candidate, exposed for the diagnostic view (concept §14.2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Candidate {
     pub action: Action,
     pub score: u32,
+}
+
+/// Expected-damage score of a damaging move used by a creature of
+/// `user_types` against the creature at `foe`.
+fn damage_score(battle: &Battle, user_types: &[Type], mv: &MoveDef, foe: Position) -> u32 {
+    if mv.category == MoveCategory::Status {
+        return 0;
+    }
+    let stab = if user_types.contains(&mv.ty) { 3 } else { 2 };
+    let acc = u32::from(mv.accuracy.unwrap_or(100));
+    let eff = effectiveness(&battle.profile, mv.ty, &battle.combatant(foe).types);
+    u32::from(mv.power) * stab * u32::from(eff.0) * acc / 800
 }
 
 /// Scores every legal move action (with its best target) for a position.
@@ -43,12 +47,7 @@ pub fn score_moves(battle: &Battle, dex: &dyn Dex, pos: Position) -> Vec<Candida
                 let score = if battle.turn <= 1 { 30 } else { 5 };
                 return Some(Candidate { action, score });
             }
-            let stab = if me.types.contains(&mv.ty) { 3 } else { 2 };
-            let acc = u32::from(mv.accuracy.unwrap_or(100));
-            let score_vs = |foe: Position| {
-                let eff = effectiveness(&battle.profile, mv.ty, &battle.combatant(foe).types);
-                u32::from(mv.power) * stab * u32::from(eff.0) * acc / 800
-            };
+            let score_vs = |foe: Position| damage_score(battle, &me.types, mv, foe);
             let (score, target) = match mv.target {
                 MoveTarget::AllOpponents => (foes.iter().map(|f| score_vs(*f)).sum::<u32>(), None),
                 MoveTarget::AllOthers => {
@@ -74,6 +73,15 @@ pub fn score_moves(battle: &Battle, dex: &dyn Dex, pos: Position) -> Vec<Candida
         .collect()
 }
 
+/// What the positions of one side already decided this turn, so that
+/// partners do not pick the same reserve or the last copy of an item.
+#[derive(Debug, Clone, Default)]
+struct Plan {
+    reserves: Vec<u8>,
+    items: Vec<ContentId>,
+    targets: Vec<Position>,
+}
+
 /// Chooses an action for one position for one turn.
 pub fn choose_action(
     battle: &Battle,
@@ -82,22 +90,160 @@ pub fn choose_action(
     policy: AiPolicy,
     rng: &mut Rng,
 ) -> Option<Action> {
+    choose_planned(battle, dex, pos, policy, rng, &mut Plan::default())
+}
+
+fn choose_planned(
+    battle: &Battle,
+    dex: &dyn Dex,
+    pos: Position,
+    policy: AiPolicy,
+    rng: &mut Rng,
+    plan: &mut Plan,
+) -> Option<Action> {
+    if policy == AiPolicy::Smart {
+        if let Some(a) = heal_action(battle, dex, pos, plan) {
+            return Some(a);
+        }
+        if let Some(a) = switch_action(battle, dex, pos, plan) {
+            return Some(a);
+        }
+    }
     let candidates = score_moves(battle, dex, pos);
     if candidates.is_empty() {
         return battle.legal_actions(pos).first().cloned();
     }
-    match policy {
+    let action = match policy {
         AiPolicy::Random => {
             let i = rng.below(candidates.len() as u32) as usize;
-            Some(candidates[i].action.clone())
+            candidates[i].action.clone()
         }
-        AiPolicy::Greedy => {
+        AiPolicy::Greedy | AiPolicy::Smart => {
             let best = candidates.iter().map(|c| c.score).max()?;
             let top: Vec<_> = candidates.iter().filter(|c| c.score == best).collect();
             let i = rng.below(top.len() as u32) as usize;
-            Some(top[i].action.clone())
+            top[i].action.clone()
         }
+    };
+    let action = if policy == AiPolicy::Smart {
+        spread_target(battle, dex, pos, action, plan)
+    } else {
+        action
+    };
+    if let Action::Move {
+        target: Some(t), ..
+    } = action
+    {
+        plan.targets.push(t);
     }
+    Some(action)
+}
+
+/// Uses the strongest healing item of the bag below a quarter of the HP.
+fn heal_action(battle: &Battle, dex: &dyn Dex, pos: Position, plan: &mut Plan) -> Option<Action> {
+    let c = battle.combatant(pos);
+    if c.hp() == 0 || u32::from(c.hp()) * 4 > u32::from(c.max_hp()) {
+        return None;
+    }
+    let side = battle.side(pos.side);
+    let party = side.active[usize::from(pos.slot)] as u8;
+    let heal = |id: &ContentId| match dex.item(id).and_then(|d| d.use_effect.as_ref()) {
+        Some(UseEffect::HealHp { amount }) => Some(amount.map_or(u32::MAX, u32::from)),
+        _ => None,
+    };
+    let item = side
+        .bag
+        .iter()
+        .filter(|(id, n)| {
+            let planned = plan.items.iter().filter(|i| *i == id).count();
+            usize::from(*n) > planned
+        })
+        .filter_map(|(id, _)| heal(id).map(|h| (h, id)))
+        .max_by_key(|(h, id)| (*h, std::cmp::Reverse((*id).clone())))
+        .map(|(_, id)| id.clone())?;
+    let action = Action::UseItem {
+        item: item.clone(),
+        party: Some(party),
+    };
+    battle.validate(dex, pos, &action).ok()?;
+    plan.items.push(item);
+    Some(action)
+}
+
+/// Best damage score of a party member's moves against the live foes.
+fn best_score(battle: &Battle, dex: &dyn Dex, side: SideId, party: usize) -> u32 {
+    let c = &battle.side(side).party[party];
+    let foes = battle.live_slots(1 - side);
+    c.creature
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(i, m)| m.pp > 0 && c.choice_lock.is_none_or(|l| usize::from(l) == *i))
+        .filter_map(|(_, m)| dex.move_def(&m.id))
+        .flat_map(|mv| foes.iter().map(|f| damage_score(battle, &c.types, mv, *f)))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Switches to a reserve that hits the foes at least twice as hard.
+fn switch_action(battle: &Battle, dex: &dyn Dex, pos: Position, plan: &mut Plan) -> Option<Action> {
+    let side = battle.side(pos.side);
+    let current = best_score(battle, dex, pos.side, side.active[usize::from(pos.slot)]);
+    let (score, party) = side
+        .reserves()
+        .into_iter()
+        .filter(|i| !plan.reserves.contains(&(*i as u8)))
+        .map(|i| (best_score(battle, dex, pos.side, i), i as u8))
+        .max_by_key(|(s, i)| (*s, std::cmp::Reverse(*i)))?;
+    if score == 0 || score < current.saturating_mul(2).max(1) {
+        return None;
+    }
+    let action = Action::Switch { party };
+    battle.validate(dex, pos, &action).ok()?;
+    plan.reserves.push(party);
+    Some(action)
+}
+
+/// Retargets a single-target move to a foe the partner does not attack
+/// yet when it is almost as effective there (at least three quarters).
+fn spread_target(
+    battle: &Battle,
+    dex: &dyn Dex,
+    pos: Position,
+    action: Action,
+    plan: &Plan,
+) -> Action {
+    let Action::Move {
+        slot,
+        target: Some(t),
+    } = action
+    else {
+        return action;
+    };
+    if !plan.targets.contains(&t) {
+        return action;
+    }
+    let me = battle.combatant(pos);
+    let Some(mv) = me
+        .creature
+        .moves
+        .get(usize::from(slot))
+        .and_then(|m| dex.move_def(&m.id))
+    else {
+        return action;
+    };
+    let best = damage_score(battle, &me.types, mv, t);
+    battle
+        .live_slots(1 - pos.side)
+        .into_iter()
+        .filter(|f| *f != t && !plan.targets.contains(f))
+        .map(|f| (damage_score(battle, &me.types, mv, f), f))
+        .filter(|(s, _)| s * 4 >= best * 3)
+        .max_by_key(|(s, f)| (*s, std::cmp::Reverse(f.slot)))
+        .map_or(action, |(_, f)| Action::Move {
+            slot,
+            target: Some(f),
+        })
 }
 
 /// Chooses actions for every live position of a side.
@@ -108,10 +254,13 @@ pub fn choose_actions(
     policy: AiPolicy,
     rng: &mut Rng,
 ) -> Vec<(Position, Action)> {
+    let mut plan = Plan::default();
     battle
         .live_slots(side)
         .into_iter()
-        .filter_map(|pos| choose_action(battle, dex, pos, policy, rng).map(|a| (pos, a)))
+        .filter_map(|pos| {
+            choose_planned(battle, dex, pos, policy, rng, &mut plan).map(|a| (pos, a))
+        })
         .collect()
 }
 

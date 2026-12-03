@@ -1031,6 +1031,17 @@ impl Session {
             },
             text::tf(&data.pack, "ui.battle.challenge", &[("name", &def.name)]),
         );
+        // The trainer's own bag (concept §8.5).
+        if let Some(b) = &mut self.battle {
+            let mut bag: Vec<(ContentId, u16)> = Vec::new();
+            for item in &def.items {
+                match bag.iter_mut().find(|(i, _)| i == item) {
+                    Some((_, n)) => *n += 1,
+                    None => bag.push((item.clone(), 1)),
+                }
+            }
+            b.set_bag(1, bag);
+        }
         true
     }
 
