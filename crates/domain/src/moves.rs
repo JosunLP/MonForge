@@ -114,6 +114,24 @@ pub enum MoveEffect {
     StealItem,
     /// Swaps the held items of user and target (Gen 3+).
     SwapItems,
+    /// Accuracy in the given weather (`None` never misses), e.g. a
+    /// thunder move that always hits in rain.
+    WeatherAccuracy {
+        weather: Weather,
+        #[serde(default)]
+        accuracy: Option<u8>,
+    },
+    /// Power in percent in the given weather, e.g. a solar move at 50 in
+    /// rain.
+    WeatherPower {
+        weather: Weather,
+        percent: u16,
+    },
+    /// Takes the type of the active weather with double power (Gen 3+).
+    WeatherBall,
+    /// Heals the user depending on the weather (Gen 2+): half without
+    /// weather, more in sun, a quarter in other weather.
+    WeatherHeal,
     /// Seeds the target: it loses HP at the end of every turn and the
     /// creature at the user's position heals by that amount. Grass types
     /// are immune.

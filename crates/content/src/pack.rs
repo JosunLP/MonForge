@@ -514,6 +514,13 @@ impl ContentPack {
                             format!("profile {} cannot remove or swap items", profile.edition),
                         )
                     }
+                    MoveEffect::WeatherBall if profile.gen_no() < 3 => err(
+                        &m.id,
+                        format!("profile {} has no weather ball", profile.edition),
+                    ),
+                    MoveEffect::WeatherHeal if profile.gen_no() < 2 => {
+                        err(&m.id, format!("profile {} has no weather", profile.edition))
+                    }
                     MoveEffect::Trap if profile.trap_turns().is_none() => err(
                         &m.id,
                         format!(
@@ -555,7 +562,13 @@ impl ContentPack {
         };
         for m in self.moves.values() {
             for e in &m.effects {
-                if let MoveEffect::SetWeather { weather } = e
+                let weather = match e {
+                    MoveEffect::SetWeather { weather }
+                    | MoveEffect::WeatherAccuracy { weather, .. }
+                    | MoveEffect::WeatherPower { weather, .. } => Some(weather),
+                    _ => None,
+                };
+                if let Some(weather) = weather
                     && !weather_ok(*weather)
                 {
                     err(

@@ -1623,6 +1623,7 @@ impl Battle {
                 struggle()
             }
         };
+        let mv = self.weather_adjusted(mv);
 
         let targets = self.resolve_targets(user, &mv, chosen);
         if targets.is_empty() && mv.target != MoveTarget::Field {
@@ -1726,6 +1727,41 @@ impl Battle {
             None => events.push(BattleEvent::NoEffect { target }),
         }
         true
+    }
+
+    /// Applies weather-dependent accuracy, power and type (concept §8.3).
+    fn weather_adjusted(&self, mut mv: MoveDef) -> MoveDef {
+        let Some((weather, _)) = self.weather else {
+            return mv;
+        };
+        for e in mv.effects.clone() {
+            match e {
+                MoveEffect::WeatherAccuracy {
+                    weather: w,
+                    accuracy,
+                } if w == weather => {
+                    mv.accuracy = accuracy;
+                }
+                MoveEffect::WeatherPower {
+                    weather: w,
+                    percent,
+                } if w == weather => {
+                    let p = u32::from(mv.power) * u32::from(percent) / 100;
+                    mv.power = p.min(u32::from(u16::MAX)) as u16;
+                }
+                MoveEffect::WeatherBall => {
+                    mv.ty = match weather {
+                        Weather::Rain => Type::Water,
+                        Weather::Sun => Type::Fire,
+                        Weather::Sandstorm => Type::Rock,
+                        Weather::Hail => Type::Ice,
+                    };
+                    mv.power = mv.power.saturating_mul(2);
+                }
+                _ => {}
+            }
+        }
+        mv
     }
 
     fn accuracy_check(&mut self, user: Position, target: Position, mv: &MoveDef) -> bool {
@@ -2210,6 +2246,17 @@ impl Battle {
                     let amount =
                         (damage * u32::from(*numerator) / u32::from(*denominator).max(1)).max(1);
                     self.recoil(user, amount, events);
+                }
+                MoveEffect::WeatherHeal => {
+                    let (n, d) = self.profile.weather_heal(self.weather.map(|(w, _)| w));
+                    let c = self.combatant_mut(user);
+                    let healed = c.heal(u32::from(c.max_hp()) * n / d);
+                    let hp = c.hp();
+                    events.push(BattleEvent::Healed {
+                        pos: user,
+                        amount: healed,
+                        hp,
+                    });
                 }
                 MoveEffect::Heal {
                     numerator,

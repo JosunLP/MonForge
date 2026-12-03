@@ -324,6 +324,19 @@ impl RuleProfile {
         if self.gen_no() >= 6 { 8 } else { 16 }
     }
 
+    /// Healing fraction `(num, den)` of weather-dependent healing moves.
+    /// Gen 2: full in sun; Gen 3+: 2/3 in sun; 1/2 without and 1/4 in
+    /// other weather.
+    pub fn weather_heal(&self, weather: Option<monforge_domain::Weather>) -> (u32, u32) {
+        use monforge_domain::Weather;
+        match weather {
+            None => (1, 2),
+            Some(Weather::Sun) if self.gen_no() == 2 => (1, 1),
+            Some(Weather::Sun) => (2, 3),
+            Some(_) => (1, 4),
+        }
+    }
+
     /// Forcing a switch works in trainer battles (Gen 2+); in Gen 1 it
     /// only ends wild battles.
     pub fn force_switch_in_trainer_battles(&self) -> bool {

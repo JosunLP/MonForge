@@ -116,6 +116,37 @@ fn dex() -> TestDex {
             ..mv("spikes", Type::Ground, Status, 0, Field)
         },
         MoveDef {
+            accuracy: Some(70),
+            effects: vec![
+                MoveEffect::WeatherAccuracy {
+                    weather: Weather::Rain,
+                    accuracy: None,
+                },
+                MoveEffect::WeatherAccuracy {
+                    weather: Weather::Sun,
+                    accuracy: Some(50),
+                },
+            ],
+            ..mv("thunder", Type::Electric, Special, 110, Opponent)
+        },
+        MoveDef {
+            accuracy: Some(100),
+            effects: vec![MoveEffect::WeatherPower {
+                weather: Weather::Rain,
+                percent: 50,
+            }],
+            ..mv("solar", Type::Grass, Special, 120, Opponent)
+        },
+        MoveDef {
+            accuracy: Some(100),
+            effects: vec![MoveEffect::WeatherBall],
+            ..mv("wball", Type::Normal, Special, 50, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::WeatherHeal],
+            ..mv("moonlight", Type::Normal, Status, 0, User)
+        },
+        MoveDef {
             effects: vec![MoveEffect::LeechSeed],
             ..mv("seed", Type::Grass, Status, 0, Opponent)
         },
@@ -379,6 +410,13 @@ fn dex() -> TestDex {
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
         sp("howler", vec![Type::Normal], 90, &["roar", "tackle"], ""),
+        sp(
+            "sky",
+            vec![Type::Normal],
+            90,
+            &["thunder", "solar", "wball", "moonlight"],
+            "",
+        ),
         sp(
             "vine",
             vec![Type::Grass],
@@ -2246,4 +2284,98 @@ fn trapped_creatures_cannot_leave_until_the_trap_ends() {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------
+// Weather-dependent moves (BTL-WEATHER)
+// ---------------------------------------------------------------------
+
+/// A battle of `sky` against a sturdy foe with the given weather set by
+/// the foe's rain move first (seal knows raindance as its third move).
+fn sky_battle(seed: u64, rain: bool) -> (TestDex, Battle) {
+    let d = dex();
+    let mut foe = make(&d, "seal", 50, 2);
+    // Without drizzle: the weather only comes from the rain move.
+    foe.ability = None;
+    let mut b = battle_in(xy(), &d, vec![make(&d, "sky", 50, 1)], vec![foe], seed);
+    if rain {
+        b.play_turn(&d, [Action::mv(3), Action::mv(2)]).unwrap();
+        assert!(b.weather.is_some());
+    }
+    (d, b)
+}
+
+#[test]
+fn thunder_never_misses_in_rain() {
+    let mut misses = 0;
+    for seed in 0..40 {
+        let (d, mut b) = sky_battle(seed, true);
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+        misses += log
+            .iter()
+            .filter(|e| matches!(e, BattleEvent::Missed { pos, .. } if *pos == p(0, 0)))
+            .count();
+    }
+    assert_eq!(misses, 0);
+    let mut misses = 0;
+    for seed in 0..40 {
+        let (d, mut b) = sky_battle(seed, false);
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+        misses += log
+            .iter()
+            .filter(|e| matches!(e, BattleEvent::Missed { pos, .. } if *pos == p(0, 0)))
+            .count();
+    }
+    assert!(misses > 0, "70 % accuracy misses sometimes without rain");
+}
+
+#[test]
+fn weather_ball_changes_type_and_solar_power_drops_in_rain() {
+    // Weather ball turns into water in rain: not very effective on the
+    // water-type seal.
+    let (d, mut b) = sky_battle(1, true);
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(1)]).unwrap();
+    assert!(log.iter().any(|e| matches!(
+        e,
+        BattleEvent::Damaged { target, effectiveness, .. }
+            if *target == p(1, 0) && effectiveness.is_not_very_effective()
+    )));
+    // Solar move: half power in rain.
+    let total = |rain: bool| -> u32 {
+        (0..20)
+            .map(|seed| {
+                let (d, mut b) = sky_battle(seed, rain);
+                let log = b.play_turn(&d, [Action::mv(1), Action::mv(1)]).unwrap();
+                damage_to(&log, p(1, 0))
+            })
+            .sum()
+    };
+    let (rain, dry) = (total(true), total(false));
+    assert!(
+        rain * 10 < dry * 6 && rain * 10 > dry * 4,
+        "{rain} vs {dry}"
+    );
+}
+
+#[test]
+fn weather_healing_depends_on_weather_and_generation() {
+    use monforge_domain::Weather::*;
+    let xy = xy();
+    assert_eq!(xy.weather_heal(None), (1, 2));
+    assert_eq!(xy.weather_heal(Some(Sun)), (2, 3));
+    assert_eq!(xy.weather_heal(Some(Rain)), (1, 4));
+    assert_eq!(edition(Edition::GoldSilver).weather_heal(Some(Sun)), (1, 1));
+    let (d, mut b) = sky_battle(1, true);
+    let max = b.active(0).max_hp();
+    b.play_turn(&d, [Action::mv(1), Action::mv(1)]).unwrap();
+    let before = b.active(0).hp();
+    let log = b.play_turn(&d, [Action::mv(3), Action::mv(1)]).unwrap();
+    let healed: u16 = log
+        .iter()
+        .filter_map(|e| match e {
+            BattleEvent::Healed { pos, amount, .. } if *pos == p(0, 0) => Some(*amount),
+            _ => None,
+        })
+        .sum();
+    assert!(healed <= max / 4 && (healed == max / 4 || before + healed == max));
 }
