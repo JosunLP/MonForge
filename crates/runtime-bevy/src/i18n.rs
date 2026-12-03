@@ -34,6 +34,23 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "Abenteuer fortsetzen",
         "Continue adventure",
     ),
+    (
+        "ui.title.slots",
+        "Spielstand (Platz {slot})",
+        "Save slot ({slot})",
+    ),
+    ("ui.slot.prompt", "Spielstand wählen", "Choose a save slot"),
+    ("ui.slot.empty", "Platz {slot}: leer", "Slot {slot}: empty"),
+    (
+        "ui.slot.damaged",
+        "Platz {slot}: beschädigt",
+        "Slot {slot}: damaged",
+    ),
+    (
+        "ui.slot.filled",
+        "Platz {slot}: {map} · Team {team} (Lv. {level}) · Tag {day}, {hour} Uhr · {money} Münzen",
+        "Slot {slot}: {map} · team {team} (Lv. {level}) · day {day}, {hour}:00 · {money} coins",
+    ),
     ("ui.title.new", "Neues Abenteuer", "New adventure"),
     ("ui.title.lab_wild", "Kampflabor: Wild", "Battle lab: wild"),
     (

@@ -953,3 +953,44 @@ fn old_saves_are_rewritten_with_content_aliases() {
     assert_eq!(bag.get(&tonic).copied(), Some(before + 2));
     assert!(!bag.contains_key(&ContentId::new("demo:potion").unwrap()));
 }
+
+#[test]
+fn save_slots_keep_separate_adventures() {
+    let mut app = with_starter("slots");
+    let base = save_path_of(&app);
+    send(&mut app, Command::Save);
+    choose(&mut app, |e| *e == Entry::ToTitle);
+    choose(&mut app, |e| *e == Entry::Slots);
+    let labels: Vec<String> = session(&app).menu.iter().map(|e| e.label.clone()).collect();
+    assert!(labels[0].starts_with("> "), "{labels:?}");
+    assert!(labels[1].len() < labels[0].len(), "empty slot: {labels:?}");
+
+    // An empty slot starts without a team; a new adventure is saved there.
+    choose(&mut app, |e| *e == Entry::Slot(2));
+    assert_eq!(session(&app).slot, 2);
+    assert!(session(&app).party.is_empty() && session(&app).world.is_none());
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    send(&mut app, Command::Save);
+    let second = monforge_persistence::slot_path(&base, 2);
+    assert!(
+        monforge_persistence::peek(&second)
+            .unwrap()
+            .party
+            .is_empty()
+    );
+    assert_eq!(
+        monforge_persistence::peek(&base).unwrap().party.len(),
+        1,
+        "slot 1 keeps its team"
+    );
+
+    // Switching back restores slot 1, which a restart then continues.
+    choose(&mut app, |e| *e == Entry::ToTitle);
+    choose(&mut app, |e| *e == Entry::Slots);
+    choose(&mut app, |e| *e == Entry::Slot(1));
+    assert_eq!(session(&app).party.len(), 1);
+    drop(app);
+    let resumed = self::app(&base, true);
+    assert_eq!(session(&resumed).slot, 1);
+    assert_eq!(session(&resumed).party.len(), 1);
+}

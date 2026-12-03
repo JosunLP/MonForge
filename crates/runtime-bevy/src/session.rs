@@ -22,7 +22,7 @@ use monforge_inventory::Storage;
 use monforge_persistence::{PlayerState, SaveGame};
 use monforge_rules::{Rng, evolution, evolution::EvolutionContext, factory::generate};
 use monforge_world::{
-    BattleOrigin, Direction, GameClock, Point, ScriptRunner, TrainerDef, WorldState,
+    BattleOrigin, Direction, GameClock, MapSource, Point, ScriptRunner, TrainerDef, WorldState,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
@@ -122,6 +122,10 @@ pub enum Entry {
     Sell(ContentId),
     /// Title: switches to the next content language.
     Language,
+    /// Title: opens the save-slot menu.
+    Slots,
+    /// Save-slot menu: loads this slot (1-based) or starts it empty.
+    Slot(u8),
     /// Daycare: choose a party member to leave there.
     DaycareLeaveMenu,
     /// Daycare: leaves this party member.
@@ -279,6 +283,10 @@ pub struct Session {
     pub language: Option<String>,
     /// The player asked for the next language.
     pub(crate) language_requested: bool,
+    /// The active save slot (1-based, concept §13).
+    pub slot: u8,
+    /// A loaded save asks for this content language.
+    pub(crate) language_wanted: Option<String>,
 }
 
 impl Session {
@@ -319,6 +327,8 @@ impl Session {
             lost: false,
             language: None,
             language_requested: false,
+            slot: 1,
+            language_wanted: None,
         };
         s.adventure_available = data.start.is_some();
         s.title_menu(data, false);
@@ -351,6 +361,11 @@ impl Session {
                 menu.push(entry("ui.title.continue", Entry::ContinueAdventure, true));
             }
             menu.push(entry("ui.title.new", Entry::NewAdventure, true));
+            menu.push(MenuEntry {
+                label: text::tf(&data.pack, "ui.title.slots", &[("slot", &self.slot)]),
+                entry: Entry::Slots,
+                enabled: true,
+            });
         }
         // The battle lab lends a team only outside an adventure.
         let lab = self.world.is_none() || self.party.iter().any(|c| !c.is_fainted());
@@ -962,6 +977,12 @@ impl Session {
                     (Screen::Title, Entry::NewAdventure) => self.new_adventure(data),
                     (Screen::Title, Entry::Language) => self.language_requested = true,
                     (Screen::Title, Entry::ContinueAdventure) => self.enter_overworld(data),
+                    (Screen::Title, Entry::Slots) => self.slot_menu(data, save),
+                    (Screen::Title, Entry::Slot(n)) => self.switch_slot(data, save, n),
+                    (Screen::Title, Entry::Back) => {
+                        let running = self.battle.is_some();
+                        self.title_menu(data, running);
+                    }
                     (Screen::Overworld, e) => self.choose_in_overworld(data, e, save),
                     _ => {}
                 }
@@ -1113,16 +1134,100 @@ impl Session {
         }
     }
 
+    /// The file of the active save slot.
+    pub fn save_file(&self, base: &SavePath) -> PathBuf {
+        monforge_persistence::slot_path(&base.0, self.slot)
+    }
+
+    /// Lists the save slots with a preview of each (concept §13).
+    pub(crate) fn slot_menu(&mut self, data: &GameData, base: &SavePath) {
+        let mut menu = Vec::new();
+        for n in 1..=monforge_persistence::DEFAULT_SLOTS {
+            let path = monforge_persistence::slot_path(&base.0, n);
+            let label = if !path.exists() && !monforge_persistence::backup_path(&path).exists() {
+                text::tf(&data.pack, "ui.slot.empty", &[("slot", &n)])
+            } else {
+                match monforge_persistence::peek(&path) {
+                    Ok(s) => {
+                        let map = s
+                            .map
+                            .as_ref()
+                            .and_then(|m| data.pack.map(m))
+                            .map_or_else(String::new, |m| text::tr(&data.pack, &m.name));
+                        let level = s.party.iter().map(|(_, l)| *l).max().unwrap_or(0);
+                        text::tf(
+                            &data.pack,
+                            "ui.slot.filled",
+                            &[
+                                ("slot", &n),
+                                ("map", &map),
+                                ("team", &s.party.len()),
+                                ("level", &level),
+                                ("day", &(s.clock.day() + 1)),
+                                ("hour", &s.clock.hour()),
+                                ("money", &s.money),
+                            ],
+                        )
+                    }
+                    Err(_) => text::tf(&data.pack, "ui.slot.damaged", &[("slot", &n)]),
+                }
+            };
+            let label = if n == self.slot {
+                format!("> {label}")
+            } else {
+                label
+            };
+            menu.push(MenuEntry {
+                label,
+                entry: Entry::Slot(n),
+                enabled: true,
+            });
+        }
+        menu.push(MenuEntry {
+            label: text::t(&data.pack, "ui.back"),
+            entry: Entry::Back,
+            enabled: true,
+        });
+        self.set_menu(text::t(&data.pack, "ui.slot.prompt"), menu);
+    }
+
+    /// Makes `slot` the active slot: saves the current progress, then
+    /// loads the slot or starts from an empty state.
+    pub(crate) fn switch_slot(&mut self, data: &GameData, base: &SavePath, slot: u8) {
+        if slot != self.slot {
+            self.write_save(data, base);
+            let seed = u64::from(self.rng.below(u32::MAX));
+            let language = self.language.take();
+            *self = Session::new(data, seed);
+            self.language = language;
+            self.slot = slot;
+            let loaded = monforge_persistence::load(&self.save_file(base))
+                .and_then(|s| monforge_persistence::apply_aliases(s, &data.pack.aliases));
+            match loaded {
+                Ok(save) => {
+                    self.language_wanted = save.language.clone();
+                    self.restore(data, save);
+                    // Marks the slot as the most recently used one.
+                    self.write_save(data, base);
+                }
+                Err(e) => info!("slot {slot} starts empty: {e}"),
+            }
+        }
+        let running = self.battle.is_some();
+        self.title_menu(data, running);
+    }
+
     pub fn write_save(&mut self, data: &GameData, path: &SavePath) {
         self.steps_since_save = 0;
         if self.party.is_empty() && self.world.is_none() {
             return;
         }
-        if let Some(dir) = path.0.parent() {
+        let file = self.save_file(path);
+        if let Some(dir) = file.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        match monforge_persistence::write(&path.0, &self.to_save(data)) {
-            Ok(()) => info!("saved to {}", path.0.display()),
+        match monforge_persistence::write(&file, &self.to_save(data)) {
+            Ok(()) => info!("saved to {}", file.display()),
             Err(e) => {
                 warn!("saving failed: {e}");
                 self.log
@@ -1172,7 +1277,7 @@ impl Session {
 
     fn resume(&mut self, data: &GameData, path: &SavePath) {
         let Some(battle) = &self.battle else {
-            if let Ok(save) = monforge_persistence::load(&path.0) {
+            if let Ok(save) = monforge_persistence::load(&self.save_file(path)) {
                 self.restore(data, save);
             }
             return;
@@ -1305,6 +1410,13 @@ pub(crate) fn handle_commands(
         if std::mem::take(&mut session.language_requested) {
             data.next_language();
         }
+        if let Some(language) = session.language_wanted.take()
+            && data.languages.contains(&language)
+        {
+            data.pack.set_language(&language);
+            let running = session.battle.is_some();
+            session.title_menu(&data, running);
+        }
     }
     // A language switch relabels the title menu.
     let label = data.language().map(str::to_string);
@@ -1382,7 +1494,19 @@ pub(crate) fn load_save(
     mut data: ResMut<GameData>,
     path: Res<SavePath>,
 ) {
-    let loaded = monforge_persistence::load(&path.0)
+    // The most recently written slot becomes the active one.
+    let latest = (1..=monforge_persistence::DEFAULT_SLOTS)
+        .filter_map(|n| {
+            let modified = std::fs::metadata(monforge_persistence::slot_path(&path.0, n))
+                .and_then(|m| m.modified())
+                .ok()?;
+            Some((modified, n))
+        })
+        .max();
+    if let Some((_, n)) = latest {
+        session.slot = n;
+    }
+    let loaded = monforge_persistence::load(&session.save_file(&path))
         .and_then(|save| monforge_persistence::apply_aliases(save, &data.pack.aliases));
     match loaded {
         Ok(save) => {

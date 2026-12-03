@@ -275,6 +275,69 @@ pub fn load(path: &Path) -> Result<SaveGame, SaveError> {
     }
 }
 
+/// Number of save slots a game offers by default (concept §13).
+pub const DEFAULT_SLOTS: u8 = 3;
+
+/// The file of save slot `slot` (1-based) next to `base`, which is the
+/// file of slot 1. A base named `slot1.<ext>` gives `slot<N>.<ext>`;
+/// any other base `<stem>.<ext>` gives `<stem>-<N>.<ext>`.
+pub fn slot_path(base: &Path, slot: u8) -> PathBuf {
+    if slot <= 1 {
+        return base.to_path_buf();
+    }
+    let stem = base
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = match stem.strip_suffix('1') {
+        Some("slot") => format!("slot{slot}"),
+        _ => format!("{stem}-{slot}"),
+    };
+    match base.extension() {
+        Some(ext) => base.with_file_name(format!("{name}.{}", ext.to_string_lossy())),
+        None => base.with_file_name(name),
+    }
+}
+
+/// What a save-slot menu shows without restoring the save (concept §13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveSummary {
+    pub player: String,
+    pub money: u32,
+    pub map: Option<ContentId>,
+    /// Species and level of every party member, in order.
+    pub party: Vec<(ContentId, u8)>,
+    pub eggs: usize,
+    pub clock: GameClock,
+    /// A battle was running when the save was written.
+    pub battle_running: bool,
+}
+
+impl SaveGame {
+    /// The preview of this save.
+    pub fn summary(&self) -> SaveSummary {
+        SaveSummary {
+            player: self.player.name.clone(),
+            money: self.player.money,
+            map: self.player.map.clone(),
+            party: self
+                .party
+                .iter()
+                .map(|c| (c.species.clone(), c.level))
+                .collect(),
+            eggs: self.eggs.len(),
+            clock: self.player.clock,
+            battle_running: self.active_battle.is_some(),
+        }
+    }
+}
+
+/// Loads only the preview of a save (with the same checks and backup
+/// fallback as [`load`]).
+pub fn peek(path: &Path) -> Result<SaveSummary, SaveError> {
+    load(path).map(|s| s.summary())
+}
+
 /// Replaces renamed or removed content IDs in a save (concept §14.3):
 /// every value or map key equal to an alias source becomes its target,
 /// and trainer defeat flags follow their trainer. Bag entries that end
@@ -372,6 +435,34 @@ mod tests {
             eggs: Vec::new(),
             language: None,
         }
+    }
+
+    #[test]
+    fn slot_paths_follow_the_base_name() {
+        let base = Path::new("/saves/slot1.sav");
+        assert_eq!(slot_path(base, 1), base);
+        assert_eq!(slot_path(base, 3), Path::new("/saves/slot3.sav"));
+        assert_eq!(
+            slot_path(Path::new("/x/game.sav"), 2),
+            Path::new("/x/game-2.sav")
+        );
+        assert_eq!(slot_path(Path::new("/x/game"), 2), Path::new("/x/game-2"));
+    }
+
+    #[test]
+    fn summary_previews_a_written_save() {
+        let dir = tempdir("summary");
+        let path = slot_path(&dir.join("slot1.sav"), 2);
+        let mut save = sample();
+        save.player.map = Some(ContentId::new("demo:town").unwrap());
+        write(&path, &save).unwrap();
+        let summary = peek(&path).unwrap();
+        assert_eq!(summary.player, "Player");
+        assert_eq!(summary.money, 3000);
+        assert_eq!(summary.map, save.player.map);
+        assert!(summary.party.is_empty());
+        assert!(!summary.battle_running);
+        assert!(peek(&dir.join("slot3.sav")).is_err());
     }
 
     #[test]
