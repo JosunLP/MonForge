@@ -2,7 +2,7 @@ use crate::{BattleEvent, MoveBlock};
 use monforge_domain::{
     AbilityEffect, BallBonus, BattleStat, ContentId, Creature, Dex, Hazard, HeldEffect,
     MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen, StatBlock,
-    Type, UseEffect, Weather,
+    Type, UseEffect, Volatile, Weather,
 };
 use monforge_rules::{
     CritStages, Effectiveness, Rng, RuleProfile,
@@ -352,6 +352,13 @@ impl Combatant {
 
     fn ability(&self, pred: impl Fn(&AbilityEffect) -> bool) -> bool {
         self.ability_effects.iter().any(pred)
+    }
+
+    /// The ability prevents the temporary condition.
+    fn immune_to(&self, volatile: Volatile) -> bool {
+        self.ability(
+            |a| matches!(a, AbilityEffect::VolatileImmunity { volatile: v } if *v == volatile),
+        )
     }
 
     fn held(&self, pred: impl Fn(&HeldEffect) -> bool) -> bool {
@@ -1638,7 +1645,8 @@ impl Battle {
 
     /// Confuses a creature. Returns whether it stuck.
     fn confuse(&mut self, pos: Position, events: &mut Vec<BattleEvent>) -> bool {
-        if self.combatant(pos).confusion_turns > 0 {
+        let c = self.combatant(pos);
+        if c.confusion_turns > 0 || c.immune_to(Volatile::Confusion) {
             return false;
         }
         let (lo, hi) = self.profile.confusion_turns();
@@ -1660,7 +1668,11 @@ impl Battle {
             (a, b),
             (Gender::Male, Gender::Female) | (Gender::Female, Gender::Male)
         );
-        if !self.profile.has_attraction() || !opposite || self.combatant(pos).attracted_to.is_some()
+        let c = self.combatant(pos);
+        if !self.profile.has_attraction()
+            || !opposite
+            || c.attracted_to.is_some()
+            || c.immune_to(Volatile::Attraction)
         {
             return false;
         }
@@ -2229,7 +2241,7 @@ impl Battle {
                 MoveEffect::Taunt if target != user => {
                     let c = self.combatant(target);
                     match self.profile.taunt_turns() {
-                        Some((min, max)) if c.taunt.is_none() => {
+                        Some((min, max)) if c.taunt.is_none() && !c.immune_to(Volatile::Taunt) => {
                             let slots = c
                                 .creature
                                 .moves
@@ -2381,7 +2393,9 @@ impl Battle {
                     }
                 }
                 MoveEffect::Flinch { chance } => {
-                    let eligible = target != user && !self.acted.contains(&target);
+                    let eligible = target != user
+                        && !self.acted.contains(&target)
+                        && !self.combatant(target).immune_to(Volatile::Flinch);
                     if eligible && self.rng.percent(u32::from(*chance)) {
                         self.combatant_mut(target).flinched = true;
                     }

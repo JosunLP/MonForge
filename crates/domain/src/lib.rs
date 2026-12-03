@@ -21,7 +21,7 @@ mod species;
 mod stats;
 mod types;
 
-pub use ability::{AbilityDef, AbilityEffect};
+pub use ability::{AbilityDef, AbilityEffect, Volatile};
 pub use ai::AiPolicy;
 pub use creature::{Creature, CreatureIdentity, Gender, MoveSlot, NonVolatileStatus, Origin};
 pub use evolution::{

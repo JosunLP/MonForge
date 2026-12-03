@@ -22,6 +22,8 @@ pub enum AbilityEffect {
     },
     /// Cannot receive the given status.
     StatusImmunity { status: NonVolatileStatus },
+    /// Cannot receive the given temporary battle condition.
+    VolatileImmunity { volatile: Volatile },
     /// Changes a stat stage of every adjacent opponent on switch-in.
     EntryStatChange { stat: BattleStat, stages: i8 },
     /// Sets the weather on switch-in.
@@ -47,6 +49,16 @@ pub enum AbilityEffect {
     WeatherImmunity,
     /// Outside battle: eggs in the party hatch in half the cycles.
     FasterHatching,
+}
+
+/// Temporary battle conditions an ability can prevent (concept §8.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Volatile {
+    Confusion,
+    Attraction,
+    Flinch,
+    Taunt,
 }
 
 /// An ability definition (content).

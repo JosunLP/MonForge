@@ -100,6 +100,11 @@ fn dex() -> TestDex {
             ..mv("strike", Type::Normal, Physical, 1, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::Flinch { chance: 100 }],
+            accuracy: Some(100),
+            ..mv("jab", Type::Normal, Physical, 1, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::Attract],
             ..mv("charm", Type::Normal, Status, 0, Opponent)
         },
@@ -270,6 +275,18 @@ fn dex() -> TestDex {
             vec![AbilityEffect::StatusImmunity {
                 status: NonVolatileStatus::Poison,
             }],
+        ),
+        (
+            "steady",
+            [
+                Volatile::Confusion,
+                Volatile::Attraction,
+                Volatile::Flinch,
+                Volatile::Taunt,
+            ]
+            .into_iter()
+            .map(|volatile| AbilityEffect::VolatileImmunity { volatile })
+            .collect(),
         ),
     ];
     for (name, effects) in abilities {
@@ -478,6 +495,20 @@ fn dex() -> TestDex {
             "",
         ),
         sp("sprinter", vec![Type::Normal], 100, &["strike"], ""),
+        sp(
+            "heckler",
+            vec![Type::Normal],
+            70,
+            &["confuseray", "charm", "jab", "taunt"],
+            "",
+        ),
+        sp(
+            "stoic",
+            vec![Type::Normal],
+            70,
+            &["tackle", "wallup"],
+            "steady",
+        ),
         sp("howler", vec![Type::Normal], 90, &["roar", "tackle"], ""),
         sp(
             "sky",
@@ -2782,5 +2813,40 @@ fn imprison_seals_shared_moves_while_the_user_stays() {
             works,
             "{log:?}"
         );
+    }
+}
+
+#[test]
+fn abilities_can_prevent_temporary_conditions() {
+    let d = dex();
+    let with = |mut c: Creature, g: Gender| {
+        c.identity.gender = g;
+        c
+    };
+    for (foe, protected) in [("stoic", true), ("dog", false)] {
+        let (mut battle, _) = trainer(
+            &d,
+            BattleFormat::Single,
+            vec![with(make(&d, "heckler", 60, 1), Gender::Male)],
+            vec![with(make(&d, foe, 5, 2), Gender::Female)],
+            4,
+        );
+        let mut log = Vec::new();
+        for slot in [0, 1, 2, 3] {
+            log.extend(
+                battle
+                    .play_turn(&d, [Action::mv(slot), Action::mv(0)])
+                    .unwrap(),
+            );
+        }
+        let foe = p(1, 0);
+        let got = [
+            log.contains(&BattleEvent::Confused { pos: foe }),
+            log.iter()
+                .any(|e| matches!(e, BattleEvent::Attracted { pos, .. } if *pos == foe)),
+            log.contains(&BattleEvent::Flinched { pos: foe }),
+            log.contains(&BattleEvent::Taunted { pos: foe }),
+        ];
+        assert_eq!(got, [!protected; 4], "{foe:?} {protected}: {log:?}");
     }
 }
