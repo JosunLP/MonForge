@@ -3,7 +3,7 @@
 //! as `ui.*` keys by [`crate::i18n`].
 
 use crate::session::SlotView;
-use monforge_battle::{BattleEvent, Outcome, Position};
+use monforge_battle::{BattleEvent, MoveBlock, Outcome, Position};
 use monforge_domain::{
     BattleStat, ContentId, Creature, Dex, Hazard, ItemCategory, NonVolatileStatus, Screen, Weather,
 };
@@ -399,6 +399,34 @@ pub fn describe(
         BattleEvent::TrapDamage { pos, .. } => w("ui.ev.trap_damage", pos),
         BattleEvent::TrapEnded { pos } => w("ui.ev.trap_end", pos),
         BattleEvent::ForcedOut { pos } => w("ui.ev.forced_out", pos),
+        BattleEvent::Disabled { pos, move_id } => tf(
+            dex,
+            "ui.ev.disabled",
+            &[("who", &who(pos)), ("move", &move_name(dex, move_id))],
+        ),
+        BattleEvent::DisableEnded { pos } => w("ui.ev.disable_end", pos),
+        BattleEvent::Taunted { pos } => w("ui.ev.taunted", pos),
+        BattleEvent::TauntEnded { pos } => w("ui.ev.taunt_end", pos),
+        BattleEvent::Tormented { pos } => w("ui.ev.tormented", pos),
+        BattleEvent::MoveBlocked {
+            pos,
+            move_id,
+            reason,
+        } => tf(
+            dex,
+            match reason {
+                MoveBlock::Disabled => "ui.ev.blocked_disabled",
+                MoveBlock::Taunted => "ui.ev.blocked_taunted",
+                MoveBlock::Tormented => "ui.ev.blocked_tormented",
+            },
+            &[("who", &who(pos)), ("move", &move_name(dex, move_id))],
+        ),
+        BattleEvent::CurseLaid { pos, target, .. } => tf(
+            dex,
+            "ui.ev.cursed",
+            &[("who", &who(pos)), ("other", &who(target))],
+        ),
+        BattleEvent::CurseDamage { pos, .. } => w("ui.ev.curse_damage", pos),
         BattleEvent::AbilitySuppressed { pos } => w("ui.ev.ability_suppressed", pos),
         BattleEvent::AbilitiesSwapped { pos, with } => tf(
             dex,

@@ -395,3 +395,39 @@ fn broken_ball_bonuses_are_reported() {
             .any(|d| d.message.contains("ball bonuses are not supported"))
     );
 }
+
+#[test]
+fn volatile_moves_are_rejected_before_their_generation() {
+    let pack = ContentPack::from_documents(&[(
+        "moves.json",
+        r#"[{ "id": "x:taunt", "name": "t", "type": "dark", "category": "status",
+              "power": 0, "pp": 20, "effects": [{ "kind": "taunt" }] },
+            { "id": "x:torment", "name": "t", "type": "dark", "category": "status",
+              "power": 0, "pp": 15, "effects": [{ "kind": "torment" }] },
+            { "id": "x:curse", "name": "c", "type": "ghost", "category": "status",
+              "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "curse" }] },
+            { "id": "x:disable", "name": "d", "type": "normal", "category": "status",
+              "power": 0, "pp": 20, "effects": [{ "kind": "disable" }] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    let rb = messages(monforge_rules::Edition::RedBlue);
+    for expected in ["no taunt", "no torment", "no curse"] {
+        assert!(
+            rb.iter().any(|m| m.contains(expected)),
+            "{expected}: {rb:?}"
+        );
+    }
+    let gs = messages(monforge_rules::Edition::GoldSilver);
+    assert!(gs.iter().any(|m| m.contains("no taunt")));
+    assert!(!gs.iter().any(|m| m.contains("no curse")));
+    assert!(messages(monforge_rules::Edition::RubySapphire).is_empty());
+}

@@ -136,6 +136,16 @@ pub enum MoveEffect {
     /// creature at the user's position heals by that amount. Grass types
     /// are immune.
     LeechSeed,
+    /// Disables a move of the target for several turns: a random one in
+    /// Gen 1, the last one it used from Gen 2 (concept §8.3).
+    Disable,
+    /// The target cannot use status moves for a few turns (Gen 3+).
+    Taunt,
+    /// The target cannot use the same move twice in a row (Gen 3+).
+    Torment,
+    /// Ghost users pay half their HP to curse the target (1/4 HP per
+    /// turn); others raise Attack and Defense and lower Speed (Gen 2+).
+    Curse,
     /// Traps the target for several turns, hurting it at the end of each
     /// turn; it cannot switch or flee (Gen 2+).
     Trap,

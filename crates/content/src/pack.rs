@@ -521,6 +521,18 @@ impl ContentPack {
                     MoveEffect::WeatherHeal if profile.gen_no() < 2 => {
                         err(&m.id, format!("profile {} has no weather", profile.edition))
                     }
+                    MoveEffect::Taunt if profile.taunt_turns().is_none() => err(
+                        &m.id,
+                        format!("profile {} has no taunt (Gen 3+)", profile.edition),
+                    ),
+                    MoveEffect::Torment if !profile.has_torment() => err(
+                        &m.id,
+                        format!("profile {} has no torment (Gen 3+)", profile.edition),
+                    ),
+                    MoveEffect::Curse if !profile.has_curse() => err(
+                        &m.id,
+                        format!("profile {} has no curse (Gen 2+)", profile.edition),
+                    ),
                     MoveEffect::Trap if profile.trap_turns().is_none() => err(
                         &m.id,
                         format!(

@@ -23,4 +23,4 @@ pub use engine::{
     Action, ActionError, Battle, BattleError, BattleFormat, BattleKind, Combatant, Outcome,
     Position, SIDES, Side, SideId,
 };
-pub use event::BattleEvent;
+pub use event::{BattleEvent, MoveBlock};

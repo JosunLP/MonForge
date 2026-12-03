@@ -319,6 +319,44 @@ impl RuleProfile {
         }
     }
 
+    /// Turns a disabled move stays blocked (`min`, `max`). Assumption:
+    /// Gen 1 1–8, Gen 2 1–7, Gen 3 2–5, Gen 4 4–7, Gen 5+ 4.
+    pub fn disable_turns(&self) -> (u32, u32) {
+        match self.gen_no() {
+            1 => (1, 8),
+            2 => (1, 7),
+            3 => (2, 5),
+            4 => (4, 7),
+            _ => (4, 4),
+        }
+    }
+
+    /// Gen 1 disables a random move instead of the last one used.
+    pub fn disable_random_move(&self) -> bool {
+        self.gen_no() == 1
+    }
+
+    /// Turns a taunt lasts (`min`, `max`); `None` before Gen 3.
+    /// Gen 3: 2, Gen 4: 3–5, Gen 5+: 3 (counting the current turn).
+    pub fn taunt_turns(&self) -> Option<(u32, u32)> {
+        match self.gen_no() {
+            1 | 2 => None,
+            3 => Some((2, 2)),
+            4 => Some((3, 5)),
+            _ => Some((3, 3)),
+        }
+    }
+
+    /// Torment exists from Gen 3.
+    pub fn has_torment(&self) -> bool {
+        self.gen_no() >= 3
+    }
+
+    /// Curse exists from Gen 2.
+    pub fn has_curse(&self) -> bool {
+        self.gen_no() >= 2
+    }
+
     /// Denominator of the trap damage per turn (1/16, Gen 6: 1/8).
     pub fn trap_denominator(&self) -> u32 {
         if self.gen_no() >= 6 { 8 } else { 16 }

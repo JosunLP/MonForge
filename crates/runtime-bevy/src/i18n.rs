@@ -177,6 +177,56 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} broke free.",
     ),
     (
+        "ui.ev.disabled",
+        "{move} von {who} wurde blockiert!",
+        "{who}'s {move} was disabled!",
+    ),
+    (
+        "ui.ev.disable_end",
+        "{who} kann die blockierte Attacke wieder einsetzen.",
+        "{who}'s move is no longer disabled.",
+    ),
+    (
+        "ui.ev.taunted",
+        "{who} lässt sich provozieren!",
+        "{who} fell for the taunt!",
+    ),
+    (
+        "ui.ev.taunt_end",
+        "{who} hat sich wieder beruhigt.",
+        "{who} shook off the taunt.",
+    ),
+    (
+        "ui.ev.tormented",
+        "{who} wird gequält!",
+        "{who} is being tormented!",
+    ),
+    (
+        "ui.ev.blocked_disabled",
+        "{move} von {who} ist blockiert!",
+        "{who}'s {move} is disabled!",
+    ),
+    (
+        "ui.ev.blocked_taunted",
+        "{who} kann {move} wegen der Provokation nicht einsetzen!",
+        "{who} can't use {move} after the taunt!",
+    ),
+    (
+        "ui.ev.blocked_tormented",
+        "{who} kann {move} nicht zweimal hintereinander einsetzen!",
+        "{who} can't use {move} twice in a row!",
+    ),
+    (
+        "ui.ev.cursed",
+        "{who} opfert KP und verflucht {other}!",
+        "{who} cut its own HP and laid a curse on {other}!",
+    ),
+    (
+        "ui.ev.curse_damage",
+        "{who} leidet unter dem Fluch.",
+        "{who} is afflicted by the curse.",
+    ),
+    (
         "ui.ev.forced_out",
         "{who} wurde vom Feld gedrängt!",
         "{who} was blown away!",

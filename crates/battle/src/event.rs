@@ -177,6 +177,46 @@ pub enum BattleEvent {
     TrapEnded {
         pos: Position,
     },
+    /// A move of `pos` was disabled.
+    Disabled {
+        pos: Position,
+        move_id: ContentId,
+    },
+    /// The disabled move of `pos` can be used again.
+    DisableEnded {
+        pos: Position,
+    },
+    /// `pos` cannot use status moves for a while.
+    Taunted {
+        pos: Position,
+    },
+    /// The taunt of `pos` wore off.
+    TauntEnded {
+        pos: Position,
+    },
+    /// `pos` cannot use the same move twice in a row.
+    Tormented {
+        pos: Position,
+    },
+    /// The chosen move of `pos` could not be used.
+    MoveBlocked {
+        pos: Position,
+        move_id: ContentId,
+        reason: MoveBlock,
+    },
+    /// `pos` paid `amount` HP to curse `target`.
+    CurseLaid {
+        pos: Position,
+        target: Position,
+        amount: u16,
+        hp: u16,
+    },
+    /// The curse hurt `pos` at the end of the turn.
+    CurseDamage {
+        pos: Position,
+        amount: u16,
+        hp: u16,
+    },
     /// The creature was forced off the field.
     ForcedOut {
         pos: Position,
@@ -294,4 +334,13 @@ pub enum BattleEvent {
     BattleEnded {
         outcome: Outcome,
     },
+}
+
+/// Why a move cannot be selected or used (concept §8.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoveBlock {
+    Disabled,
+    Taunted,
+    Tormented,
 }

@@ -1,8 +1,8 @@
 //! Doubles, abilities, held/bag items and weather.
 
 use monforge_battle::{
-    Action, ActionError, Battle, BattleError, BattleEvent, BattleFormat, BattleKind, Outcome,
-    Position,
+    Action, ActionError, Battle, BattleError, BattleEvent, BattleFormat, BattleKind, MoveBlock,
+    Outcome, Position,
     ai::{AiPolicy, auto_replace, choose_actions},
 };
 use monforge_domain::*;
@@ -149,6 +149,22 @@ fn dex() -> TestDex {
         MoveDef {
             effects: vec![MoveEffect::LeechSeed],
             ..mv("seed", Type::Grass, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Disable],
+            ..mv("disable", Type::Normal, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Taunt],
+            ..mv("taunt", Type::Dark, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Torment],
+            ..mv("torment", Type::Dark, Status, 0, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Curse],
+            ..mv("curse", Type::Ghost, Status, 0, User)
         },
         MoveDef {
             effects: vec![MoveEffect::Trap],
@@ -473,6 +489,14 @@ fn dex() -> TestDex {
             &["seed", "wrap", "strike"],
             "",
         ),
+        sp(
+            "jinx",
+            vec![Type::Ghost],
+            60,
+            &["disable", "taunt", "torment", "curse"],
+            "",
+        ),
+        sp("brick", vec![Type::Normal], 60, &["curse", "tackle"], ""),
         sp(
             "duelist",
             vec![Type::Normal],
@@ -2477,4 +2501,143 @@ fn weather_healing_depends_on_weather_and_generation() {
         })
         .sum();
     assert!(healed <= max / 4 && (healed == max / 4 || before + healed == max));
+}
+
+/// Jinx (slow ghost) against a duelist (sharpen, slash, strike).
+fn jinx_vs_duelist(profile: RuleProfile, jinx_level: u8, seed: u64) -> Battle {
+    let d = dex();
+    battle_in(
+        profile,
+        &d,
+        vec![make(&d, "jinx", jinx_level, 1)],
+        vec![make(&d, "duelist", 30, 2)],
+        seed,
+    )
+}
+
+#[test]
+fn disable_blocks_the_last_move_until_it_wears_off() {
+    let d = dex();
+    let mut b = jinx_vs_duelist(xy(), 30, 1);
+    // The faster duelist slashes, then its slash is disabled.
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+    assert!(log.contains(&BattleEvent::Disabled {
+        pos: p(1, 0),
+        move_id: id("slash")
+    }));
+    assert!(!b.legal_actions(p(1, 0)).contains(&Action::mv(1)));
+    assert_eq!(
+        b.validate(&d, p(1, 0), &Action::mv(1)),
+        Err(ActionError::MoveBlocked(1, MoveBlock::Disabled))
+    );
+    // Gen 6: four turns including the current one.
+    let mut ended = None;
+    for turn in 2..=4 {
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        if log.contains(&BattleEvent::DisableEnded { pos: p(1, 0) }) {
+            ended = Some(turn);
+        }
+    }
+    assert_eq!(ended, Some(4));
+    assert!(b.legal_actions(p(1, 0)).contains(&Action::mv(1)));
+
+    // Gen 2+: fails without a last move (the jinx is faster here).
+    let mut b = jinx_vs_duelist(xy(), 100, 1);
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+
+    // Gen 1 disables a random move even before the target has moved.
+    let mut b = jinx_vs_duelist(edition(Edition::RedBlue), 100, 1);
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+    assert!(
+        log.iter()
+            .any(|e| matches!(e, BattleEvent::Disabled { pos, .. } if *pos == p(1, 0))),
+        "{log:?}"
+    );
+}
+
+#[test]
+fn taunt_blocks_status_moves_and_a_chosen_move_fails() {
+    let d = dex();
+    // The faster jinx taunts first: the chosen sharpen is blocked.
+    let mut b = jinx_vs_duelist(xy(), 100, 1);
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::Taunted { pos: p(1, 0) }));
+    assert!(log.contains(&BattleEvent::MoveBlocked {
+        pos: p(1, 0),
+        move_id: id("sharpen"),
+        reason: MoveBlock::Taunted
+    }));
+    assert_eq!(b.legal_actions(p(1, 0)), vec![Action::mv(1), Action::mv(2)]);
+    // Gen 5+: three turns including the current one.
+    let mut ended = None;
+    for turn in 2..=3 {
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(1)]).unwrap();
+        if log.contains(&BattleEvent::TauntEnded { pos: p(1, 0) }) {
+            ended = Some(turn);
+        }
+    }
+    assert_eq!(ended, Some(3));
+    assert!(b.legal_actions(p(1, 0)).contains(&Action::mv(0)));
+}
+
+#[test]
+fn torment_forbids_the_same_move_twice_in_a_row() {
+    let d = dex();
+    let mut b = jinx_vs_duelist(xy(), 100, 1);
+    let log = b.play_turn(&d, [Action::mv(2), Action::mv(1)]).unwrap();
+    assert!(log.contains(&BattleEvent::Tormented { pos: p(1, 0) }));
+    assert_eq!(
+        b.validate(&d, p(1, 0), &Action::mv(1)),
+        Err(ActionError::MoveBlocked(1, MoveBlock::Tormented))
+    );
+    b.play_turn(&d, [Action::mv(2), Action::mv(2)]).unwrap();
+    assert!(b.legal_actions(p(1, 0)).contains(&Action::mv(1)));
+    assert!(!b.legal_actions(p(1, 0)).contains(&Action::mv(2)));
+}
+
+#[test]
+fn curse_depends_on_the_users_type() {
+    let d = dex();
+    let mut b = jinx_vs_duelist(xy(), 100, 1);
+    let max = b.active(0).max_hp();
+    let foe_max = b.active(1).max_hp();
+    let log = b.play_turn(&d, [Action::mv(3), Action::mv(0)]).unwrap();
+    assert!(
+        log.iter().any(|e| matches!(
+            e,
+            BattleEvent::CurseLaid { pos, target, amount, .. }
+                if *pos == p(0, 0) && *target == p(1, 0) && *amount == max / 2
+        )),
+        "{log:?}"
+    );
+    assert!(log.iter().any(|e| matches!(
+        e,
+        BattleEvent::CurseDamage { pos, amount, .. } if *pos == p(1, 0) && *amount == foe_max / 4
+    )));
+    // A second curse on the same target fails.
+    let log = b.play_turn(&d, [Action::mv(3), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(0, 0) }));
+
+    // Other types trade Speed for Attack and Defense.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "brick", 30, 1)],
+        vec![make(&d, "duelist", 30, 2)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    for (stat, delta) in [
+        (BattleStat::Attack, 1),
+        (BattleStat::Defense, 1),
+        (BattleStat::Speed, -1),
+    ] {
+        assert!(log.contains(&BattleEvent::StageChanged {
+            pos: p(0, 0),
+            stat,
+            delta,
+            stage: delta
+        }));
+    }
 }

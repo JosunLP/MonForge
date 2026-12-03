@@ -1,4 +1,4 @@
-use crate::BattleEvent;
+use crate::{BattleEvent, MoveBlock};
 use monforge_domain::{
     AbilityEffect, BallBonus, BattleStat, ContentId, Creature, Dex, Hazard, HeldEffect,
     MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen, StatBlock,
@@ -134,7 +134,9 @@ pub enum ActionError {
     ChoiceLocked(u8),
     #[error("{0:?} is not a valid target")]
     InvalidTarget(Position),
-    #[error("struggle is only possible when no move has PP left")]
+    #[error("move slot {0} cannot be used: {1:?}")]
+    MoveBlocked(u8, MoveBlock),
+    #[error("struggle is only possible when no move can be used")]
     StruggleNotAllowed,
     #[error("party member {0} cannot be switched in")]
     InvalidSwitch(u8),
@@ -210,6 +212,21 @@ pub struct Combatant {
     /// Effects of the own ability while `battle_ability` is set.
     #[serde(default)]
     pub own_ability_effects: Option<Vec<AbilityEffect>>,
+    /// Move slot used last (`None` after struggling or a switch).
+    #[serde(default)]
+    pub last_move: Option<u8>,
+    /// Disabled move slot and the turns left.
+    #[serde(default)]
+    pub disabled: Option<(u8, u8)>,
+    /// Turns of taunt left and the status move slots it blocks.
+    #[serde(default)]
+    pub taunt: Option<(u8, Vec<u8>)>,
+    /// The same move cannot be used twice in a row.
+    #[serde(default)]
+    pub tormented: bool,
+    /// Loses 1/4 of its max HP at the end of every turn.
+    #[serde(default)]
+    pub cursed: bool,
     /// Position whose creature is healed by this creature's seed.
     #[serde(default)]
     pub seeded_by: Option<Position>,
@@ -266,6 +283,11 @@ impl Combatant {
             base_speed: def.base_stats.speed,
             confusion_turns: 0,
             attracted_to: None,
+            last_move: None,
+            disabled: None,
+            taunt: None,
+            tormented: false,
+            cursed: false,
             item_knocked_off: false,
             original_item: None,
             battle_ability: None,
@@ -339,6 +361,30 @@ impl Combatant {
         })
     }
 
+    /// Why move `slot` cannot be used right now, if it cannot.
+    pub fn move_block(&self, slot: u8) -> Option<MoveBlock> {
+        if self.disabled.is_some_and(|(s, _)| s == slot) {
+            Some(MoveBlock::Disabled)
+        } else if self.taunt.as_ref().is_some_and(|(_, s)| s.contains(&slot)) {
+            Some(MoveBlock::Taunted)
+        } else if self.tormented && self.last_move == Some(slot) {
+            Some(MoveBlock::Tormented)
+        } else {
+            None
+        }
+    }
+
+    /// Move slots that can be chosen (PP left, not locked or blocked).
+    pub fn usable_slots(&self) -> Vec<u8> {
+        (0..self.creature.moves.len() as u8)
+            .filter(|&i| {
+                self.creature.moves[usize::from(i)].pp > 0
+                    && self.choice_lock.is_none_or(|l| l == i)
+                    && self.move_block(i).is_none()
+            })
+            .collect()
+    }
+
     /// Removes a consumed held item.
     fn consume_item(&mut self) -> Option<ContentId> {
         self.held_effects.clear();
@@ -357,6 +403,11 @@ impl Combatant {
         self.battle_ability = None;
         self.seeded_by = None;
         self.trapped = None;
+        self.last_move = None;
+        self.disabled = None;
+        self.taunt = None;
+        self.tormented = false;
+        self.cursed = false;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
         }
@@ -730,14 +781,7 @@ impl Battle {
             return Vec::new();
         }
         let c = self.combatant(pos);
-        let mut out: Vec<Action> = c
-            .creature
-            .moves
-            .iter()
-            .enumerate()
-            .filter(|(i, m)| m.pp > 0 && c.choice_lock.is_none_or(|l| usize::from(l) == *i))
-            .map(|(i, _)| Action::mv(i as u8))
-            .collect();
+        let mut out: Vec<Action> = c.usable_slots().into_iter().map(Action::mv).collect();
         if out.is_empty() {
             out.push(Action::Struggle);
         }
@@ -789,6 +833,9 @@ impl Battle {
                 {
                     return Err(ActionError::ChoiceLocked(lock));
                 }
+                if let Some(reason) = c.move_block(*slot) {
+                    return Err(ActionError::MoveBlocked(*slot, reason));
+                }
                 if let Some(t) = target
                     && (*t == pos
                         || t.side > 1
@@ -800,7 +847,7 @@ impl Battle {
                 Ok(())
             }
             Action::Struggle => {
-                if moves.iter().any(|m| m.pp > 0) {
+                if !c.usable_slots().is_empty() {
                     Err(ActionError::StruggleNotAllowed)
                 } else {
                     Ok(())
@@ -1637,6 +1684,19 @@ impl Battle {
             return;
         }
         let struggle_move = slot.is_none();
+        if let Some(slot) = slot
+            && let Some(reason) = self.combatant(user).move_block(slot)
+        {
+            if let Some(m) = self.combatant(user).creature.moves.get(usize::from(slot)) {
+                events.push(BattleEvent::MoveBlocked {
+                    pos: user,
+                    move_id: m.id.clone(),
+                    reason,
+                });
+            }
+            return;
+        }
+        self.combatant_mut(user).last_move = slot;
         let mv: MoveDef = match slot {
             Some(slot) => {
                 let c = self.combatant_mut(user);
@@ -2124,6 +2184,44 @@ impl Battle {
                         events.push(BattleEvent::Seeded { pos: target });
                     }
                 }
+                MoveEffect::Disable if target != user => {
+                    if !self.disable(target, events) {
+                        events.push(BattleEvent::StatusFailed { pos: target });
+                    }
+                }
+                MoveEffect::Taunt if target != user => {
+                    let c = self.combatant(target);
+                    match self.profile.taunt_turns() {
+                        Some((min, max)) if c.taunt.is_none() => {
+                            let slots = c
+                                .creature
+                                .moves
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, m)| {
+                                    dex.move_def(&m.id)
+                                        .is_some_and(|d| d.category == MoveCategory::Status)
+                                })
+                                .map(|(i, _)| i as u8)
+                                .collect();
+                            let turns = self.rng.range_inclusive(min, max) as u8;
+                            self.combatant_mut(target).taunt = Some((turns, slots));
+                            events.push(BattleEvent::Taunted { pos: target });
+                        }
+                        _ => events.push(BattleEvent::StatusFailed { pos: target }),
+                    }
+                }
+                MoveEffect::Torment if target != user => {
+                    if !self.profile.has_torment() || self.combatant(target).tormented {
+                        events.push(BattleEvent::StatusFailed { pos: target });
+                    } else {
+                        self.combatant_mut(target).tormented = true;
+                        events.push(BattleEvent::Tormented { pos: target });
+                    }
+                }
+                MoveEffect::Curse => {
+                    self.curse(dex, user, target, events);
+                }
                 MoveEffect::Trap if target != user => {
                     if let Some((min, max)) = self.profile.trap_turns()
                         && self.combatant(target).trapped.is_none()
@@ -2609,8 +2707,107 @@ impl Battle {
                 }
             }
             self.seed_and_trap(pos, events);
+            if !self.combatant(pos).is_fainted() {
+                self.move_block_countdown(pos, events);
+            }
             self.pinch_items(pos, events);
             self.check_faint(dex, pos, events);
+        }
+    }
+
+    /// Disables a move of `pos`: a random one with PP in Gen 1, the last
+    /// one used from Gen 2. Returns `false` if it failed.
+    fn disable(&mut self, pos: Position, events: &mut Vec<BattleEvent>) -> bool {
+        let c = self.combatant(pos);
+        if c.disabled.is_some() {
+            return false;
+        }
+        let slot = if self.profile.disable_random_move() {
+            let with_pp: Vec<u8> = (0..c.creature.moves.len() as u8)
+                .filter(|&i| c.creature.moves[usize::from(i)].pp > 0)
+                .collect();
+            if with_pp.is_empty() {
+                return false;
+            }
+            let i = self.rng.below(with_pp.len() as u32) as usize;
+            with_pp[i]
+        } else {
+            match c.last_move {
+                Some(s)
+                    if c.creature
+                        .moves
+                        .get(usize::from(s))
+                        .is_some_and(|m| m.pp > 0) =>
+                {
+                    s
+                }
+                _ => return false,
+            }
+        };
+        let (min, max) = self.profile.disable_turns();
+        let turns = self.rng.range_inclusive(min, max) as u8;
+        let c = self.combatant_mut(pos);
+        c.disabled = Some((slot, turns));
+        let move_id = c.creature.moves[usize::from(slot)].id.clone();
+        events.push(BattleEvent::Disabled { pos, move_id });
+        true
+    }
+
+    /// Curse (Gen 2+): ghost users pay half their max HP and curse a
+    /// foe; others raise Attack and Defense and lower Speed.
+    fn curse(
+        &mut self,
+        dex: &dyn Dex,
+        user: Position,
+        target: Position,
+        events: &mut Vec<BattleEvent>,
+    ) {
+        if !self.combatant(user).types.contains(&Type::Ghost) {
+            self.change_stage(user, BattleStat::Attack, 1, events);
+            self.change_stage(user, BattleStat::Defense, 1, events);
+            self.change_stage(user, BattleStat::Speed, -1, events);
+            return;
+        }
+        let victim = if target == user {
+            self.adjacent_opponents(user).first().copied()
+        } else {
+            Some(target)
+        };
+        let Some(victim) = victim.filter(|v| !self.combatant(*v).cursed) else {
+            events.push(BattleEvent::StatusFailed { pos: target });
+            return;
+        };
+        let c = self.combatant_mut(user);
+        let paid = c.damage((u32::from(c.max_hp()) / 2).max(1));
+        let hp = c.hp();
+        self.combatant_mut(victim).cursed = true;
+        events.push(BattleEvent::CurseLaid {
+            pos: user,
+            target: victim,
+            amount: paid,
+            hp,
+        });
+        self.check_faint(dex, user, events);
+    }
+
+    /// End-of-turn countdown of disable and taunt.
+    fn move_block_countdown(&mut self, pos: Position, events: &mut Vec<BattleEvent>) {
+        let c = self.combatant_mut(pos);
+        if let Some((slot, turns)) = c.disabled {
+            if turns <= 1 {
+                c.disabled = None;
+                events.push(BattleEvent::DisableEnded { pos });
+            } else {
+                c.disabled = Some((slot, turns - 1));
+            }
+        }
+        let c = self.combatant_mut(pos);
+        if let Some((turns, slots)) = c.taunt.take() {
+            if turns <= 1 {
+                events.push(BattleEvent::TauntEnded { pos });
+            } else {
+                c.taunt = Some((turns - 1, slots));
+            }
         }
     }
 
@@ -2644,6 +2841,19 @@ impl Battle {
         }
         if self.combatant(pos).is_fainted() {
             return;
+        }
+        if self.combatant(pos).cursed {
+            let c = self.combatant_mut(pos);
+            let dealt = c.damage((u32::from(c.max_hp()) / 4).max(1));
+            let hp = c.hp();
+            events.push(BattleEvent::CurseDamage {
+                pos,
+                amount: dealt,
+                hp,
+            });
+            if c.is_fainted() {
+                return;
+            }
         }
         if let Some((by, turns)) = self.combatant(pos).trapped {
             let den = self.profile.trap_denominator();

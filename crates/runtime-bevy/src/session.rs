@@ -1027,6 +1027,8 @@ impl Session {
             | BattleEvent::HazardDamage { pos, hp, .. }
             | BattleEvent::SeedDrain { pos, hp, .. }
             | BattleEvent::TrapDamage { pos, hp, .. }
+            | BattleEvent::CurseLaid { pos, hp, .. }
+            | BattleEvent::CurseDamage { pos, hp, .. }
             | BattleEvent::ResidualDamage { pos, hp, .. }
             | BattleEvent::WeatherDamage { pos, hp, .. } => set_hp(&mut self.field, pos, *hp),
             BattleEvent::StatusApplied { pos, status } => {
