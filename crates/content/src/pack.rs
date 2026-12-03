@@ -1,7 +1,7 @@
 use crate::Diagnostic;
 use monforge_domain::{
-    AbilityDef, AbilityEffect, ContentId, Dex, EggGroup, HeldEffect, ItemDef, MoveCategory,
-    MoveDef, MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
+    AbilityDef, AbilityEffect, BallBonus, ContentId, Dex, EggGroup, HeldEffect, ItemDef,
+    MoveCategory, MoveDef, MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
 };
 use monforge_rules::RuleProfile;
 use monforge_world::{MapDef, MapSource, TrainerDef};
@@ -653,8 +653,59 @@ impl ContentPack {
                 Some(UseEffect::HealHp { amount: Some(0) }) => {
                     err(&i.id, "heal amount must be above 0".into())
                 }
-                Some(UseEffect::Ball { modifier: Some(0) }) => {
-                    err(&i.id, "ball modifier must be above 0".into())
+                Some(UseEffect::Ball { modifier, bonus }) => {
+                    if *modifier == Some(0) {
+                        err(&i.id, "ball modifier must be above 0".into());
+                    }
+                    if !bonus.is_empty() && profile.gen_no() < 2 {
+                        err(
+                            &i.id,
+                            format!(
+                                "ball bonuses are not supported by profile {} (Gen 2+)",
+                                profile.edition
+                            ),
+                        );
+                    }
+                    if !bonus.is_empty() && modifier.is_none() {
+                        err(
+                            &i.id,
+                            "a ball that always catches cannot have bonuses".into(),
+                        );
+                    }
+                    for b in bonus {
+                        let problem = match b {
+                            BallBonus::TargetType { types, modifier } => {
+                                if types.is_empty() {
+                                    Some("type bonus needs at least one type")
+                                } else if *modifier == 0 {
+                                    Some("bonus modifier must be above 0")
+                                } else {
+                                    None
+                                }
+                            }
+                            BallBonus::FirstTurn { modifier: 0 } => {
+                                Some("bonus modifier must be above 0")
+                            }
+                            BallBonus::Turns { per_turn, max } => {
+                                if *per_turn == 0 || *max < 4096 {
+                                    Some("turn bonus needs per_turn > 0 and max ≥ 4096")
+                                } else {
+                                    None
+                                }
+                            }
+                            BallBonus::LowLevel { level, per_level } => {
+                                if *level < 2 || *per_level == 0 {
+                                    Some("level bonus needs level ≥ 2 and per_level > 0")
+                                } else {
+                                    None
+                                }
+                            }
+                            BallBonus::FirstTurn { .. } => None,
+                        };
+                        if let Some(p) = problem {
+                            err(&i.id, p.into());
+                        }
+                    }
                 }
                 Some(UseEffect::Repel { steps: 0 }) => {
                     err(&i.id, "repel steps must be above 0".into())

@@ -1,8 +1,8 @@
 use crate::BattleEvent;
 use monforge_domain::{
-    AbilityEffect, BattleStat, ContentId, Creature, Dex, Hazard, HeldEffect, MoveCategory, MoveDef,
-    MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen, StatBlock, Type, UseEffect,
-    Weather,
+    AbilityEffect, BallBonus, BattleStat, ContentId, Creature, Dex, Hazard, HeldEffect,
+    MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus, Screen, StatBlock,
+    Type, UseEffect, Weather,
 };
 use monforge_rules::{
     CritStages, Effectiveness, Rng, RuleProfile,
@@ -1289,7 +1289,10 @@ impl Battle {
         let side = pos.side as usize;
         let member = party.map(usize::from);
         match effect {
-            UseEffect::Ball { modifier } => self.throw_ball(dex, pos, modifier, events),
+            UseEffect::Ball { modifier, bonus } => {
+                let modifier = modifier.map(|m| self.ball_modifier(pos, m, &bonus));
+                self.throw_ball(dex, pos, modifier, events);
+            }
             // Rejected by validation.
             UseEffect::Evolve
             | UseEffect::Fish { .. }
@@ -1347,6 +1350,40 @@ impl Battle {
                 });
             }
         }
+    }
+
+    /// The catch modifier of a ball against the wild opponent of `pos`:
+    /// the base modifier or the best applicable [`BallBonus`].
+    fn ball_modifier(&self, pos: Position, base: u32, bonus: &[BallBonus]) -> u32 {
+        let Some(target) = self.opponents(pos).first().copied() else {
+            return base;
+        };
+        let c = self.combatant(target);
+        let elapsed = self.turn.saturating_sub(1);
+        bonus
+            .iter()
+            .filter_map(|b| match b {
+                BallBonus::TargetType { types, modifier } => c
+                    .types
+                    .iter()
+                    .any(|t| types.contains(t))
+                    .then_some(*modifier),
+                BallBonus::FirstTurn { modifier } => (elapsed == 0).then_some(*modifier),
+                BallBonus::Turns { per_turn, max } => Some(
+                    per_turn
+                        .saturating_mul(elapsed)
+                        .saturating_add(4096)
+                        .min(*max),
+                ),
+                BallBonus::LowLevel { level, per_level } => {
+                    (c.creature.level < *level).then(|| {
+                        per_level
+                            .saturating_mul(u32::from(level - c.creature.level))
+                            .max(4096)
+                    })
+                }
+            })
+            .fold(base, u32::max)
     }
 
     fn throw_ball(

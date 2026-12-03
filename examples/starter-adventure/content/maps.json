@@ -186,6 +186,8 @@
        "demo:cure_all",
        "demo:snare_orb",
        "demo:snare_orb_plus",
+       "demo:tide_orb",
+       "demo:swift_orb",
        "demo:repel"
       ]
      },

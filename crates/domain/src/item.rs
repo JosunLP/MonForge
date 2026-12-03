@@ -39,6 +39,10 @@ pub enum UseEffect {
     Ball {
         #[serde(default)]
         modifier: Option<u32>,
+        /// Conditions that replace `modifier` with a higher one; the best
+        /// applicable bonus wins (concept §8.6).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        bonus: Vec<BallBonus>,
     },
     /// Triggers a `use_item` evolution of the target (outside battle only).
     Evolve,
@@ -49,6 +53,23 @@ pub enum UseEffect {
     Repel { steps: u16 },
     /// Gets on or off a bike on outdoor maps (concept §8.10).
     Bike,
+}
+
+/// A condition under which a ball uses another catch modifier (in
+/// 4096ths, concept §8.6). Bonuses are typed building blocks; the concrete
+/// numbers per edition come from the content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BallBonus {
+    /// The target has one of `types` (net-ball-like).
+    TargetType { types: Vec<Type>, modifier: u32 },
+    /// Thrown in the first turn of the battle (quick-ball-like).
+    FirstTurn { modifier: u32 },
+    /// `4096 + per_turn × elapsed turns`, at most `max` (timer-ball-like).
+    Turns { per_turn: u32, max: u32 },
+    /// `per_level × (level − target level)` while the target is below
+    /// `level`, at least 1× (nest-ball-like).
+    LowLevel { level: u8, per_level: u32 },
 }
 
 /// Fishing rod quality; each has its own encounter table.

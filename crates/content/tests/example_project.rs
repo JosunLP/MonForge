@@ -353,3 +353,45 @@ fn generation_one_trapping_is_rejected() {
             .contains("partial trapping of Gen 1 is not supported")
     }));
 }
+
+#[test]
+fn broken_ball_bonuses_are_reported() {
+    let pack = ContentPack::from_documents(&[(
+        "items.json",
+        r#"[{ "id": "x:orb", "name": "o", "category": "ball", "usable_in_battle": true,
+              "use_effect": { "kind": "ball", "modifier": 4096, "bonus": [
+                { "kind": "target_type", "types": [], "modifier": 8192 },
+                { "kind": "turns", "per_turn": 0, "max": 16384 } ] } },
+            { "id": "x:master", "name": "m", "category": "ball", "usable_in_battle": true,
+              "use_effect": { "kind": "ball", "bonus": [
+                { "kind": "first_turn", "modifier": 8192 } ] } }]"#,
+    )])
+    .unwrap();
+    let messages: Vec<String> = pack
+        .validate(&monforge_rules::RuleProfile::new(
+            monforge_rules::Edition::XY,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    for expected in [
+        "type bonus needs at least one type",
+        "turn bonus needs per_turn > 0",
+        "a ball that always catches cannot have bonuses",
+    ] {
+        assert!(
+            messages.iter().any(|m| m.contains(expected)),
+            "{expected}: {messages:?}"
+        );
+    }
+    let rb = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::RedBlue,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    assert!(
+        pack.validate(&rb)
+            .iter()
+            .any(|d| d.message.contains("ball bonuses are not supported"))
+    );
+}

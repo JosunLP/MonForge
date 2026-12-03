@@ -289,13 +289,62 @@ fn dex() -> TestDex {
             ItemCategory::Ball,
             Some(UseEffect::Ball {
                 modifier: Some(4096),
+                bonus: vec![],
+            }),
+            vec![],
+        ),
+        item(
+            "quickball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+                bonus: vec![BallBonus::FirstTurn { modifier: 20480 }],
+            }),
+            vec![],
+        ),
+        item(
+            "netball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+                bonus: vec![BallBonus::TargetType {
+                    types: vec![Type::Water],
+                    modifier: 12288,
+                }],
+            }),
+            vec![],
+        ),
+        item(
+            "timerball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+                bonus: vec![BallBonus::Turns {
+                    per_turn: 4096,
+                    max: 16384,
+                }],
+            }),
+            vec![],
+        ),
+        item(
+            "nestball",
+            ItemCategory::Ball,
+            Some(UseEffect::Ball {
+                modifier: Some(4096),
+                bonus: vec![BallBonus::LowLevel {
+                    level: 41,
+                    per_level: 410,
+                }],
             }),
             vec![],
         ),
         item(
             "masterball",
             ItemCategory::Ball,
-            Some(UseEffect::Ball { modifier: None }),
+            Some(UseEffect::Ball {
+                modifier: None,
+                bonus: vec![],
+            }),
             vec![],
         ),
         item(
@@ -1188,6 +1237,56 @@ fn regular_balls_eventually_catch_and_are_rejected_in_trainer_battles() {
         ),
         Err(ActionError::CannotCapture)
     );
+}
+
+/// Throws `ball` at a wild `species` after `warmup` turns of a status
+/// move (no damage) and counts the catches over 20 seeds.
+fn catches(ball: &str, species: &str, level: u8, warmup: u32) -> u32 {
+    let d = dex();
+    let mut caught = 0;
+    for seed in 0..20 {
+        let (mut battle, _) = Battle::new(
+            xy(),
+            &d,
+            BattleKind::Wild,
+            [
+                ("A".into(), vec![make(&d, "pup", 50, 1)]),
+                ("wild".into(), vec![make(&d, species, level, seed)]),
+            ],
+            seed,
+        )
+        .unwrap();
+        for _ in 0..warmup {
+            battle
+                .play_turn(&d, [Action::mv(2), Action::mv(0)])
+                .unwrap();
+            assert!(battle.outcome.is_none(), "warm-up ended the battle");
+        }
+        battle.set_bag(0, vec![(id(ball), 1)]);
+        let throw = Action::UseItem {
+            item: id(ball),
+            party: None,
+        };
+        battle.play_turn(&d, [throw, Action::mv(0)]).unwrap();
+        if matches!(battle.outcome, Some(Outcome::Caught { .. })) {
+            caught += 1;
+        }
+    }
+    caught
+}
+
+#[test]
+fn ball_bonuses_depend_on_turn_type_and_level() {
+    // Catch rate 255 at full HP: 1× catches about half the time, ≥ 3× always.
+    assert_eq!(catches("quickball", "seal", 10, 0), 20, "first turn 5×");
+    assert!(catches("quickball", "seal", 10, 1) < 20, "second turn 1×");
+    assert_eq!(catches("netball", "seal", 10, 0), 20, "water target 3×");
+    assert!(catches("netball", "dog", 10, 0) < 20, "normal target 1×");
+    assert!(catches("timerball", "dog", 10, 0) < 20, "turn 1: 1×");
+    assert_eq!(catches("timerball", "dog", 10, 2), 20, "turn 3: 3×");
+    // (41 − 10) × 410 ≈ 3.1×; at level 40 only 1× remains.
+    assert_eq!(catches("nestball", "dog", 10, 0), 20, "low level");
+    assert!(catches("nestball", "dog", 40, 0) < 20, "high level");
 }
 
 #[test]
