@@ -143,6 +143,16 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.menu.register", "Register", "Register"),
     ("ui.toss.menu", "Wegwerfen", "Toss"),
     (
+        "ui.use.friendlier",
+        "{name} schaut dich zufrieden an.",
+        "{name} looks at you contentedly.",
+    ),
+    (
+        "ui.use.less_friendly",
+        "{name} verzieht das Gesicht.",
+        "{name} pulls a face.",
+    ),
+    (
         "ui.toss.prompt",
         "Was soll weggeworfen werden?",
         "What should be thrown away?",

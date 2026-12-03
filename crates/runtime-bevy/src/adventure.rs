@@ -394,6 +394,7 @@ impl Session {
                                         | UseEffect::Fish { .. }
                                         | UseEffect::Repel { .. }
                                         | UseEffect::Bike
+                                        | UseEffect::Treat
                                 )
                             )
                         });
@@ -768,6 +769,7 @@ impl Session {
         self.world_version += 1;
         if !matches!(outcome, StepOutcome::Blocked) {
             self.breeding_step(data);
+            self.friendship_step(data);
             self.steps_since_save += 1;
             let every = data.start.as_ref().map_or(0, |s| s.checkpoint_steps);
             if every > 0 && self.steps_since_save >= every {
@@ -795,6 +797,22 @@ impl Session {
                 self.start_wild(data, &species, level, method);
             }
             StepOutcome::Spotted { npc, .. } => self.start_npc_script(data, &npc),
+        }
+    }
+
+    /// Every party member gains a friendship point after a number of
+    /// steps (Gen 2+, concept §8.8).
+    fn friendship_step(&mut self, data: &GameData) {
+        let Some(every) = monforge_rules::evolution::friendship_step_interval(&data.profile) else {
+            return;
+        };
+        self.friendship_steps += 1;
+        if self.friendship_steps >= every {
+            self.friendship_steps = 0;
+            for c in &mut self.party {
+                c.friendship =
+                    monforge_rules::evolution::friendship_change(&data.profile, c.friendship, 1);
+            }
         }
     }
 

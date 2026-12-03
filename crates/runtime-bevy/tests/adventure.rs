@@ -1186,3 +1186,20 @@ fn items_can_be_thrown_away_but_key_items_stay() {
     send(&mut app, Command::Back);
     assert!(session(&app).can_walk());
 }
+
+#[test]
+fn walking_builds_friendship_and_the_step_count_is_saved() {
+    let mut app = with_starter("friendship");
+    let before = session(&app).party[0].friendship;
+    app.world_mut().resource_mut::<Session>().friendship_steps = 126;
+    walk(&mut app, Down, 1);
+    assert_eq!(session(&app).friendship_steps, 127);
+    let save = save_path_of(&app);
+    send(&mut app, Command::Save);
+    let mut again = app_with(&save);
+    assert_eq!(session(&again).friendship_steps, 127);
+    // Every 128 steps (Gen 3+) the party gains a point.
+    walk(&mut again, Up, 1);
+    assert_eq!(session(&again).friendship_steps, 0);
+    assert_eq!(session(&again).party[0].friendship, before + 1);
+}

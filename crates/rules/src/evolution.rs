@@ -187,6 +187,33 @@ pub fn apply_evolution(
     true
 }
 
+/// Friendship lost when fainting in battle (generation 2+): 1 point.
+pub fn friendship_on_faint(profile: &RuleProfile, friendship: u8) -> u8 {
+    if profile.gen_no() < 2 {
+        return friendship;
+    }
+    friendship.saturating_sub(1)
+}
+
+/// Steps after which every party member gains one friendship point
+/// (generation 2+): 512 in generation 2, 128 from generation 3.
+pub fn friendship_step_interval(profile: &RuleProfile) -> Option<u32> {
+    match profile.gen_no() {
+        ..=1 => None,
+        2 => Some(512),
+        _ => Some(128),
+    }
+}
+
+/// Applies a friendship change of an item (generation 2+), clamped to
+/// 0..=255.
+pub fn friendship_change(profile: &RuleProfile, friendship: u8, amount: i16) -> u8 {
+    if profile.gen_no() < 2 {
+        return friendship;
+    }
+    (i16::from(friendship) + amount).clamp(0, 255) as u8
+}
+
 /// Friendship gained on level-up (generation 2+): +5 below 100, +3 below
 /// 200, +2 from 200 (generation 3+ values; generation 2 uses the same).
 pub fn friendship_on_level_up(profile: &RuleProfile, friendship: u8) -> u8 {

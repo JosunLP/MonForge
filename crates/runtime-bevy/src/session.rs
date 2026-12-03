@@ -318,6 +318,8 @@ pub struct Session {
     pub(crate) language_wanted: Option<String>,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
+    /// Steps towards the next friendship point (concept §8.8).
+    pub friendship_steps: u32,
     /// How the next wild battle was encountered (ball bonuses).
     pub(crate) encounter: Option<EncounterMethod>,
 }
@@ -365,6 +367,7 @@ impl Session {
             language_wanted: None,
             register: CreatureRegister::default(),
             encounter: None,
+            friendship_steps: 0,
         };
         s.adventure_available = data.start.is_some();
         s.title_menu(data, false);
@@ -1176,6 +1179,7 @@ impl Session {
         let mut variables = BTreeMap::new();
         variables.insert("wins".into(), i64::from(self.wins));
         variables.insert("captures".into(), i64::from(self.captures));
+        variables.insert("friendship_steps".into(), i64::from(self.friendship_steps));
         for (k, v) in &self.vars {
             variables.insert(format!("{SCRIPT_VAR_PREFIX}{k}"), *v);
         }
@@ -1332,6 +1336,7 @@ impl Session {
         self.flags = save.flags;
         self.wins = save.variables.get("wins").copied().unwrap_or(0) as u32;
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;
+        self.friendship_steps = save.variables.get("friendship_steps").copied().unwrap_or(0) as u32;
         self.vars = save
             .variables
             .iter()

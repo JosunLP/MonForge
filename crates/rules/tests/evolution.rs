@@ -6,7 +6,8 @@ use monforge_domain::{
     StatBlock, StatRelation, TimeOfDay, Type,
 };
 use monforge_rules::evolution::{
-    EvolutionContext, apply_evolution, find_evolution, friendship_on_level_up, method_generation,
+    EvolutionContext, apply_evolution, find_evolution, friendship_change, friendship_on_faint,
+    friendship_on_level_up, friendship_step_interval, method_generation,
 };
 use monforge_rules::{Compatibility, Edition, Rng, RuleProfile, factory::generate};
 use std::collections::BTreeMap;
@@ -419,6 +420,23 @@ fn friendship_grows_on_level_up_from_generation_two() {
     assert_eq!(friendship_on_level_up(&gen3, 70), 75);
     assert_eq!(friendship_on_level_up(&gen3, 150), 153);
     assert_eq!(friendship_on_level_up(&gen3, 254), 255);
+}
+
+#[test]
+fn friendship_follows_steps_fainting_and_items() {
+    let gen1 = profile(Edition::RedBlue);
+    let gen2 = profile(Edition::GoldSilver);
+    let gen3 = profile(Edition::Emerald);
+    assert_eq!(friendship_step_interval(&gen1), None);
+    assert_eq!(friendship_step_interval(&gen2), Some(512));
+    assert_eq!(friendship_step_interval(&gen3), Some(128));
+    assert_eq!(friendship_on_faint(&gen1, 70), 70);
+    assert_eq!(friendship_on_faint(&gen3, 70), 69);
+    assert_eq!(friendship_on_faint(&gen3, 0), 0);
+    assert_eq!(friendship_change(&gen1, 70, 10), 70);
+    assert_eq!(friendship_change(&gen3, 70, 10), 80);
+    assert_eq!(friendship_change(&gen3, 250, 10), 255);
+    assert_eq!(friendship_change(&gen3, 5, -10), 0);
 }
 
 #[test]

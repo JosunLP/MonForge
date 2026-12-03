@@ -228,6 +228,15 @@ pub fn use_outcome(dex: &dyn Dex, name: &str, outcome: UseOutcome) -> String {
             "ui.result.evolved",
             &[("before", &name), ("after", &species_name(dex, &into))],
         ),
+        UseOutcome::Friendship { before, after } => tf(
+            dex,
+            if after > before {
+                "ui.use.friendlier"
+            } else {
+                "ui.use.less_friendly"
+            },
+            &[("name", &name)],
+        ),
     }
 }
 

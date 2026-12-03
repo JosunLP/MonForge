@@ -471,3 +471,35 @@ fn broken_random_and_wait_steps_are_reported() {
         );
     }
 }
+
+#[test]
+fn broken_friendship_items_are_reported() {
+    let pack = ContentPack::from_documents(&[(
+        "items.json",
+        r#"[{ "id": "x:empty_treat", "name": "t", "category": "other",
+              "use_effect": { "kind": "treat" } },
+            { "id": "x:loose", "name": "l", "category": "other", "friendship": 5 }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    let xy = messages(monforge_rules::Edition::XY);
+    for expected in [
+        "a treat needs a friendship change",
+        "a friendship change needs a use effect",
+    ] {
+        assert!(
+            xy.iter().any(|m| m.contains(expected)),
+            "{expected}: {xy:?}"
+        );
+    }
+    let rb = messages(monforge_rules::Edition::RedBlue);
+    assert!(rb.iter().any(|m| m.contains("has no friendship")), "{rb:?}");
+}

@@ -128,6 +128,7 @@ fn dex() -> TestDex {
                 usable_in_battle: false,
                 use_effect: None,
                 held,
+                friendship: 0,
             },
         );
     }

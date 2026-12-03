@@ -53,6 +53,8 @@ pub enum UseEffect {
     Repel { steps: u16 },
     /// Gets on or off a bike on outdoor maps (concept §8.10).
     Bike,
+    /// No effect of its own: only the item's friendship change (treats).
+    Treat,
 }
 
 /// A condition under which a ball uses another catch modifier (in
@@ -159,4 +161,12 @@ pub struct ItemDef {
     pub use_effect: Option<UseEffect>,
     #[serde(default)]
     pub held: Vec<HeldEffect>,
+    /// Friendship change when used on a creature outside battle (Gen 2+),
+    /// e.g. vitamins (+) or bitter medicine (−).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub friendship: i16,
+}
+
+fn is_zero(n: &i16) -> bool {
+    *n == 0
 }

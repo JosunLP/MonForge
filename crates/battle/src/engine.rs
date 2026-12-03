@@ -9,7 +9,7 @@ use monforge_rules::{
     capture::{CaptureInput, attempt_capture},
     damage::{DamageInput, WeatherModifier, calc_damage},
     escape::{Escape, escape},
-    evolution::{creature_stats, friendship_on_level_up},
+    evolution::{creature_stats, friendship_on_faint, friendship_on_level_up},
     experience::{exp_for_level, exp_yield},
     stats::{accuracy_stage, apply_stage},
     typechart::effectiveness,
@@ -1025,7 +1025,8 @@ impl Battle {
             UseEffect::Evolve
             | UseEffect::Fish { .. }
             | UseEffect::Repel { .. }
-            | UseEffect::Bike => Err(ActionError::ItemNotUsable(item.clone())),
+            | UseEffect::Bike
+            | UseEffect::Treat => Err(ActionError::ItemNotUsable(item.clone())),
         }
     }
 
@@ -1436,7 +1437,8 @@ impl Battle {
             UseEffect::Evolve
             | UseEffect::Fish { .. }
             | UseEffect::Repel { .. }
-            | UseEffect::Bike => {}
+            | UseEffect::Bike
+            | UseEffect::Treat => {}
             UseEffect::StatBoost { stat, stages } => self.change_stage(pos, stat, stages, events),
             UseEffect::HealHp { amount } => {
                 let Some(i) = member else { return };
@@ -3030,6 +3032,12 @@ impl Battle {
             return;
         }
         events.push(BattleEvent::Fainted { pos, party });
+        if self.sides[side].gains_experience {
+            // The player's creature loses friendship (Gen 2+).
+            let profile = self.profile.clone();
+            let c = self.combatant_mut(pos);
+            c.creature.friendship = friendship_on_faint(&profile, c.creature.friendship);
+        }
         if let Some(dex) = dex {
             self.award_experience(dex, 1 - pos.side, pos, events);
         }

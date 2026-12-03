@@ -741,7 +741,22 @@ impl ContentPack {
                 Some(UseEffect::Repel { steps: 0 }) => {
                     err(&i.id, "repel steps must be above 0".into())
                 }
+                Some(UseEffect::Treat) if i.friendship == 0 => {
+                    err(&i.id, "a treat needs a friendship change".into())
+                }
                 _ => {}
+            }
+            if i.friendship != 0 && profile.gen_no() < 2 {
+                err(
+                    &i.id,
+                    format!("profile {} has no friendship (Gen 2+)", profile.edition),
+                );
+            }
+            if i.friendship != 0 && i.use_effect.is_none() {
+                err(
+                    &i.id,
+                    "a friendship change needs a use effect (e.g. `treat`)".into(),
+                );
             }
             if !i.held.is_empty() && !profile.has_held_items() {
                 err(

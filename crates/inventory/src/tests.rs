@@ -75,6 +75,7 @@ fn dex() -> TestDex {
         usable_in_battle: true,
         use_effect,
         held: vec![],
+        friendship: 0,
     };
     for i in [
         item(
@@ -108,6 +109,18 @@ fn dex() -> TestDex {
                 bonus: vec![],
             }),
         ),
+        ItemDef {
+            friendship: 10,
+            ..item("treat", ItemCategory::Other, Some(UseEffect::Treat))
+        },
+        ItemDef {
+            friendship: -5,
+            ..item(
+                "bitter",
+                ItemCategory::Medicine,
+                Some(UseEffect::HealHp { amount: None }),
+            )
+        },
     ] {
         d.items.insert(i.id.clone(), i);
     }
@@ -412,4 +425,41 @@ fn items_can_be_thrown_away_except_key_items() {
     );
     assert_eq!(toss(&mut bag, &d, &id("potion"), 1), Ok(()));
     assert!(!bag.contains_key(&id("potion")), "empty stacks disappear");
+}
+
+#[test]
+fn treats_and_medicine_change_friendship() {
+    let d = dex();
+    let mut bag = Bag::new();
+    add(&mut bag, &id("treat"), 2);
+    add(&mut bag, &id("bitter"), 2);
+    let mut c = pup(1);
+    c.friendship = 250;
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("treat"), &mut c),
+        Ok(UseOutcome::Friendship {
+            before: 250,
+            after: 255
+        })
+    );
+    assert_eq!(c.friendship, 255);
+    // At the maximum a treat has no effect and is kept.
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("treat"), &mut c),
+        Err(UseError::NoEffect)
+    );
+    assert_eq!(bag[&id("treat")], 1);
+    // Bitter medicine heals and costs friendship; without an effect it
+    // costs nothing.
+    assert_eq!(
+        use_on(&profile(), &d, &mut bag, &id("bitter"), &mut c),
+        Err(UseError::NoEffect)
+    );
+    assert_eq!(c.friendship, 255);
+    c.current_hp = 1;
+    assert!(matches!(
+        use_on(&profile(), &d, &mut bag, &id("bitter"), &mut c),
+        Ok(UseOutcome::Healed { .. })
+    ));
+    assert_eq!(c.friendship, 250);
 }

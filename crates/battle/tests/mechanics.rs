@@ -315,6 +315,7 @@ fn dex() -> TestDex {
         usable_in_battle: use_effect.is_some(),
         use_effect,
         held,
+        friendship: 0,
     };
     let items = vec![
         item(
@@ -2978,5 +2979,27 @@ fn trapping_abilities_and_escape_effects() {
         let mut b = wild(profile, player, "dog");
         b.play_turn(&d, [Action::Run, Action::mv(0)]).unwrap();
         assert_eq!(b.outcome, Some(Outcome::Fled { side: 0 }));
+    }
+}
+
+#[test]
+fn fainting_costs_the_player_friendship_from_generation_two() {
+    let d = dex();
+    let rb = RuleProfile::new(Edition::RedBlue, Compatibility::EditionAccurate);
+    for (profile, expected) in [(xy(), 69), (rb, 70)] {
+        let mut b = battle_in(
+            profile,
+            &d,
+            vec![make(&d, "pup", 1, 1), make(&d, "pup", 50, 3)],
+            vec![make(&d, "dog", 100, 2)],
+            1,
+        );
+        assert_eq!(b.side(0).party[0].creature.friendship, 70);
+        b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        let fallen = &b.side(0).party[0];
+        assert!(fallen.is_fainted());
+        assert_eq!(fallen.creature.friendship, expected);
+        // The opponent's creatures keep theirs.
+        assert_eq!(b.side(1).party[0].creature.friendship, 70);
     }
 }

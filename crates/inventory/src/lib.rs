@@ -9,7 +9,9 @@ use monforge_domain::{
 };
 use monforge_rules::RuleProfile;
 pub use monforge_rules::evolution::EvolutionContext;
-use monforge_rules::evolution::{apply_evolution, creature_stats, find_evolution};
+use monforge_rules::evolution::{
+    apply_evolution, creature_stats, find_evolution, friendship_change,
+};
 use std::collections::BTreeMap;
 
 /// Item counts as stored in save data.
@@ -180,6 +182,11 @@ pub enum UseOutcome {
     Evolved {
         into: ContentId,
     },
+    /// Only the friendship changed (treats).
+    Friendship {
+        before: u8,
+        after: u8,
+    },
 }
 
 /// Uses a bag item on a party member outside of battle. The item is only
@@ -263,6 +270,16 @@ pub fn use_on_in(
             }
             UseOutcome::Evolved { into: method.into }
         }
+        Some(UseEffect::Treat) => {
+            let after = friendship_change(profile, target.friendship, def.friendship);
+            if after == target.friendship {
+                return Err(UseError::NoEffect);
+            }
+            UseOutcome::Friendship {
+                before: target.friendship,
+                after,
+            }
+        }
         Some(
             UseEffect::Ball { .. }
             | UseEffect::StatBoost { .. }
@@ -274,6 +291,8 @@ pub fn use_on_in(
             return Err(UseError::NotUsable(item.clone()));
         }
     };
+    // Side effect on friendship (vitamins, bitter medicine).
+    target.friendship = friendship_change(profile, target.friendship, def.friendship);
     remove(bag, item, 1);
     Ok(outcome)
 }
