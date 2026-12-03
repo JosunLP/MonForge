@@ -23,6 +23,7 @@ aktuell **kein** Feature den Status `fertig`.
 | ID | Feature | Konzept | Logik | Tests | Speicherbar | Bekannte Abweichungen / offen |
 |---|---|---|---|---|---|---|
 | CORE-RNG | Deterministischer, serialisierbarer Zufall (PCG32) | §5.2 | Logik | Referenzsequenz, Serialisierung | ja | — |
+| CORE-INVARIANTS | Invariantentests über zufällige legale Kampfverläufe aller 14 Editionen (Einzel/Doppel): KP ≤ Max., AP ≤ Max., Statusstufen −6…+6, Fallenlagen ≤ 3, keine doppelten Aktiven, Serde-Roundtrip nach jeder Runde, Determinismus je Seed | §16.2 | Logik | `tools/cli/tests/invariants.rs` | — | Eigener PCG-Generator statt Shrinking-Framework; Welt-/Inventar-Invarianten noch nicht abgedeckt |
 | CORE-ID | Stabile, namensraumbasierte Content-IDs | §14.3 | Logik | ja | ja | Ersatz-/Migrationsregeln für entfernte Inhalte fehlen |
 | RULE-PROFILE | Editionsbasierte Regelprofile (14 Editionen) + Kompatibilitätsmodi | §7.1, §7.2 | teilweise | ja | ja | `historic-extended` aktiviert bisher nur den Gen-1-1/256-Fehlschlag |
 | RULE-TYPES | Typentabellen Gen 1 / Gen 2–5 / Gen 6 | §8.3 | Logik | ja | — | — |
