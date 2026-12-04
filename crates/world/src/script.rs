@@ -60,6 +60,11 @@ pub enum Step {
     },
     /// Fully heals the party.
     Heal,
+    /// Changes the friendship of the first party member by `amount`
+    /// (Gen 2+, massage-like; held-item and ball boosts apply to gains).
+    Friendship {
+        amount: i16,
+    },
     /// Starts a trainer battle; the script ends if the player loses.
     Battle {
         trainer: ContentId,
@@ -184,6 +189,7 @@ pub enum Op {
     SetFlag(String),
     ClearFlag(String),
     Heal,
+    Friendship(i16),
     Battle(ContentId),
     Warp(ContentId, Point),
     Shop(Vec<ContentId>),
@@ -290,6 +296,7 @@ impl ScriptRunner {
                     Op::ClearFlag(crate::TrainerDef::defeat_flag(&trainer))
                 }
                 Step::Heal => Op::Heal,
+                Step::Friendship { amount } => Op::Friendship(amount),
                 Step::Battle { trainer } => Op::Battle(trainer),
                 Step::Warp { map, to } => Op::Warp(map, to),
                 Step::Shop { items } => Op::Shop(items),

@@ -484,7 +484,8 @@ fn broken_random_and_wait_steps_are_reported() {
               { "id": "a", "at": { "x": 0, "y": 0 }, "script": [
                 { "op": "random_var", "var": "v", "min": 5, "max": 1 },
                 { "op": "wait", "millis": 0 },
-                { "op": "reset_trainer", "trainer": "x:nobody" } ] } ] }]"#,
+                { "op": "reset_trainer", "trainer": "x:nobody" },
+                { "op": "friendship", "amount": 0 } ] } ] }]"#,
     )])
     .unwrap();
     let messages: Vec<String> = pack
@@ -499,6 +500,7 @@ fn broken_random_and_wait_steps_are_reported() {
         "random_var needs min ≤ max",
         "wait needs 1 to 60000",
         "unknown trainer `x:nobody`",
+        "a friendship change must not be 0",
     ] {
         assert!(
             messages.iter().any(|m| m.contains(expected)),
@@ -626,4 +628,27 @@ fn pivot_moves_need_generation_four_and_damage() {
     let dp = messages(monforge_rules::Edition::DiamondPearl);
     assert_eq!(dp.len(), 1, "{dp:?}");
     assert!(dp[0].contains("a pivot move must deal damage"));
+}
+
+#[test]
+fn friendship_steps_need_generation_two() {
+    let pack = ContentPack::from_documents(&[(
+        "maps.json",
+        r#"[{ "id": "x:room", "name": "r", "tiles": ["..", ".."], "npcs": [
+              { "id": "a", "at": { "x": 0, "y": 0 }, "script": [
+                { "op": "friendship", "amount": 3 } ] } ] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    let rb = messages(monforge_rules::Edition::RedBlue);
+    assert!(rb.iter().any(|m| m.contains("no friendship")), "{rb:?}");
+    assert!(messages(monforge_rules::Edition::GoldSilver).is_empty());
 }

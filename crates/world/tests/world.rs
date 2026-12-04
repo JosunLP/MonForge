@@ -586,7 +586,8 @@ fn bikes_only_work_outdoors_and_not_while_surfing() {
 fn random_and_wait_steps_become_operations() {
     let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
         { "op": "wait", "millis": 250 },
-        { "op": "random_var", "var": "roll", "min": -2, "max": 2 }
+        { "op": "random_var", "var": "roll", "min": -2, "max": 2 },
+        { "op": "friendship", "amount": -5 }
     ]))
     .unwrap();
     let mut runner = ScriptRunner::new(None, steps);
@@ -596,6 +597,7 @@ fn random_and_wait_steps_become_operations() {
         runner.next(&vars),
         Some(Op::RandomVar("roll".into(), -2, 2))
     );
+    assert_eq!(runner.next(&vars), Some(Op::Friendship(-5)));
     assert_eq!(runner.next(&vars), None);
 }
 

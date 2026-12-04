@@ -278,6 +278,45 @@
       ]
      }
     ]
+   },
+   {
+    "id": "groomer",
+    "at": {
+     "x": 17,
+     "y": 9
+    },
+    "facing": "left",
+    "look": "villager",
+    "script": [
+     {
+      "op": "if_flag",
+      "flag": "groomer.done",
+      "then": [
+       {
+        "op": "say",
+        "text": "text.hearthvale.groomer.again"
+       }
+      ],
+      "else": [
+       {
+        "op": "say",
+        "text": "text.hearthvale.groomer.1"
+       },
+       {
+        "op": "friendship",
+        "amount": 3
+       },
+       {
+        "op": "set_flag",
+        "flag": "groomer.done"
+       },
+       {
+        "op": "say",
+        "text": "text.hearthvale.groomer.2"
+       }
+      ]
+     }
+    ]
    }
   ]
  },

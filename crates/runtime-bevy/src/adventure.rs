@@ -1145,6 +1145,16 @@ impl Session {
                     self.flags.remove(&f);
                 }
                 Op::Heal => self.rest(data),
+                Op::Friendship(amount) => {
+                    if let Some(lead) = self.party.first_mut() {
+                        monforge_rules::evolution::gain_friendship(
+                            &data.profile,
+                            &data.pack,
+                            lead,
+                            amount,
+                        );
+                    }
+                }
                 Op::Warp(map, to) => {
                     if let Some(w) = &mut self.world {
                         w.enter(map, to);

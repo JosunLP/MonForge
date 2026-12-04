@@ -248,6 +248,11 @@ fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<
             }
             _ => None,
         },
+        Step::Friendship { .. } if profile.gen_no() < 2 => Some(format!(
+            "profile {} has no friendship (Gen 2+)",
+            profile.edition
+        )),
+        Step::Friendship { amount: 0 } => Some("a friendship change must not be 0".into()),
         Step::Daycare if !profile.has_breeding() => Some(format!(
             "profile {} has no breeding (daycare)",
             profile.edition

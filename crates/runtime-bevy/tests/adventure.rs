@@ -1065,6 +1065,27 @@ fn scripts_can_wait_and_draw_random_numbers() {
 }
 
 #[test]
+fn a_groomer_raises_the_leads_friendship_once() {
+    let mut app = with_starter("groomer");
+    let before = session(&app).party[0].friendship;
+    let talk = |app: &mut App| {
+        {
+            let mut s = app.world_mut().resource_mut::<Session>();
+            let w = s.world.as_mut().unwrap();
+            w.map = monforge_domain::ContentId::new("demo:hearthvale").unwrap();
+            w.pos = Point::new(16, 9);
+            w.facing = Right;
+        }
+        send(app, Command::Interact);
+        settle(app);
+    };
+    talk(&mut app);
+    assert_eq!(session(&app).party[0].friendship, before + 3);
+    talk(&mut app);
+    assert_eq!(session(&app).party[0].friendship, before + 3);
+}
+
+#[test]
 fn the_register_records_seen_and_caught_species() {
     let mut app = with_starter("register");
     let starter = session(&app).party[0].species.clone();
