@@ -468,6 +468,42 @@ fn fathers_pass_on_machine_moves_until_gen_five() {
 }
 
 #[test]
+fn gen_three_rarely_passes_on_hp_because_of_the_index_quirk() {
+    let d = dex();
+    let hp_share = |edition| {
+        let p = profile(edition);
+        let mut mother = make(&p, &d, "cat", Gender::Female, 1);
+        let mut father = make(&p, &d, "pup", Gender::Male, 2);
+        for stat in Stat::ALL {
+            mother.ivs.set(stat, 31);
+            father.ivs.set(stat, 30);
+        }
+        let mut inherited = 0;
+        let mut short = 0;
+        for seed in 0..600 {
+            let egg = make_egg(&p, &d, &mother, &father, &mut Rng::from_seed(seed)).unwrap();
+            let from_parent = |s: Stat| egg.creature.ivs.get(s) >= 30;
+            if from_parent(Stat::Hp) {
+                inherited += 1;
+            }
+            if Stat::ALL.iter().filter(|s| from_parent(**s)).count() < 3 {
+                short += 1;
+            }
+        }
+        (inherited, short)
+    };
+    // Gen 3: HP only from the first draw (1 in 6), and repeated draws
+    // leave some eggs with fewer than three inherited IVs.
+    let (hp3, short3) = hp_share(Edition::Emerald);
+    assert!(hp3 < 180, "{hp3}");
+    assert!(short3 > 60, "{short3}");
+    // Gen 4: three distinct stats, HP in half of the eggs.
+    let (hp4, short4) = hp_share(Edition::DiamondPearl);
+    assert!(hp4 > 240, "{hp4}");
+    assert_eq!(short4, 0);
+}
+
+#[test]
 fn the_daycare_raises_boarders_finds_eggs_and_charges() {
     let p = profile(Edition::HeartGoldSoulSilver);
     let d = dex();

@@ -10,11 +10,14 @@
 //! |---|---|---|---|---|---|
 //! | Hatch level | 5 | 5 | 1 | 1 | 1 |
 //! | Steps per egg cycle | 256 | 256 | 255 | 257 | 257 |
-//! | Individual values | Defense and Special DV | 3 IVs | 3 IVs, power items | 3 IVs, power items | 3 IVs (5 with `breed_iv_count`), power items |
+//! | Individual values | Defense and Special DV | 3 draws, see below | 3 IVs, power items | 3 IVs, power items | 3 IVs (5 with `breed_iv_count`), power items |
 //! | Nature item | — | Emerald: mother/universal partner, 50 % | mother/universal partner, 50 % | BW: either parent 50 %, B2W2: 100 % | either parent, 100 % |
 //! | Ability | random | random | random | mother's slot 80 % | species parent's slot 80 % |
 //! | Egg moves | father | father | father | father | both parents |
 //! | Machine moves | father | father | father | father | — |
+//!
+//! Gen 3 draws three IVs with the original's index bug: the second draw
+//! cannot be HP, the third neither HP nor Defense, and repeats happen.
 
 use monforge_domain::{
     AbilityEffect, Charm, ContentId, Creature, Dex, EggGroup, Gender, HeldEffect, MoveSlot, Nature,
@@ -507,6 +510,18 @@ fn inherit_values(
             let (stat, p) = power[rng.below(power.len() as u32) as usize];
             remaining.retain(|s| *s != stat);
             picks.push((stat, p));
+        }
+    }
+    if profile.gen_no() == 3 {
+        // Gen 3 quirk: a stat is drawn from the list, but the entry at the
+        // loop index is removed instead of the drawn one. So the second
+        // draw never yields HP, the third neither HP nor Defense, and the
+        // same stat may be drawn twice (fewer than three inherited IVs).
+        for i in 0..3 {
+            let stat = remaining[rng.below(remaining.len() as u32) as usize];
+            let parent = if rng.percent(50) { a } else { b };
+            picks.push((stat, parent));
+            remaining.remove(i);
         }
     }
     while picks.len() < usize::from(count) && !remaining.is_empty() {
