@@ -57,14 +57,20 @@ fn species(name: &str, groups: Vec<EggGroup>, female_eighths: Option<u8>) -> Spe
         egg_cycles: 10,
         egg_moves: vec![id("trick")],
         breed_item: None,
-        machine_moves: Vec::new(),
+        machine_moves: vec![id("beam")],
         tutor_moves: Vec::new(),
     }
 }
 
 fn dex() -> TestDex {
     let mut d = TestDex::default();
-    for (name, pp) in [("tap", 35), ("nudge", 30), ("slam", 20), ("trick", 10)] {
+    for (name, pp) in [
+        ("tap", 35),
+        ("nudge", 30),
+        ("slam", 20),
+        ("trick", 10),
+        ("beam", 15),
+    ] {
         d.moves.insert(
             id(name),
             MoveDef {
@@ -427,6 +433,36 @@ fn egg_moves_come_from_the_father_or_both_parents() {
         // A level-up move both parents know is inherited.
         assert!(knows(&mother, "nudge") && knows(&father, "nudge"));
         assert!(knows(&egg.creature, "nudge"));
+        assert!(egg.creature.moves.len() <= 4);
+    }
+}
+
+#[test]
+fn fathers_pass_on_machine_moves_until_gen_five() {
+    let d = dex();
+    for (edition, inherited) in [
+        (Edition::GoldSilver, true),
+        (Edition::Emerald, true),
+        (Edition::Black2White2, true),
+        (Edition::XY, false),
+    ] {
+        let p = profile(edition);
+        let mut mother = make(&p, &d, "cat", Gender::Female, 1);
+        let mut father = make(&p, &d, "pup", Gender::Male, 2);
+        let beam = MoveSlot {
+            id: id("beam"),
+            pp: 15,
+            max_pp: 15,
+        };
+        mother.moves.push(beam.clone());
+        let knows = |c: &Creature| c.moves.iter().any(|m| m.id == id("beam"));
+        // From the mother alone: never.
+        let egg = make_egg(&p, &d, &mother, &father, &mut Rng::from_seed(1)).unwrap();
+        assert!(!knows(&egg.creature), "{edition:?}");
+        mother.moves.pop();
+        father.moves.push(beam);
+        let egg = make_egg(&p, &d, &mother, &father, &mut Rng::from_seed(1)).unwrap();
+        assert_eq!(knows(&egg.creature), inherited, "{edition:?}");
         assert!(egg.creature.moves.len() <= 4);
     }
 }

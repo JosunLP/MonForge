@@ -14,6 +14,7 @@
 //! | Nature item | — | Emerald: mother/universal partner, 50 % | mother/universal partner, 50 % | BW: either parent 50 %, B2W2: 100 % | either parent, 100 % |
 //! | Ability | random | random | random | mother's slot 80 % | species parent's slot 80 % |
 //! | Egg moves | father | father | father | father | both parents |
+//! | Machine moves | father | father | father | father | — |
 
 use monforge_domain::{
     AbilityEffect, Charm, ContentId, Creature, Dex, EggGroup, Gender, HeldEffect, MoveSlot, Nature,
@@ -615,6 +616,17 @@ fn inherit_moves(
     for (_, mv) in &offspring.learnset {
         if knows(a, mv) && knows(b, mv) {
             learn(dex, &mut child.moves, mv);
+        }
+    }
+    // Machine moves the father knows and the offspring can learn from a
+    // move-teaching item (generations 2–5).
+    if profile.gen_no() <= 5
+        && let Some(father) = father
+    {
+        for mv in &offspring.machine_moves {
+            if knows(father, mv) {
+                learn(dex, &mut child.moves, mv);
+            }
         }
     }
     // Egg moves: from the father, in generation 6 from either parent.
