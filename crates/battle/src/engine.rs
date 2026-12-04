@@ -11,7 +11,7 @@ use monforge_rules::{
     escape::{Escape, escape},
     evolution::{creature_stats, friendship_on_faint, friendship_on_level_up, gain_friendship},
     experience::{exp_for_level, exp_yield},
-    stats::{accuracy_stage, apply_stage},
+    stats::{accuracy_stage, apply_stage, hit_threshold_classic},
     typechart::effectiveness,
 };
 use serde::{Deserialize, Serialize};
@@ -2315,14 +2315,21 @@ impl Battle {
 
     fn accuracy_check(&mut self, user: Position, target: Position, mv: &MoveDef) -> bool {
         let Some(acc) = mv.accuracy else { return true };
-        let stage = self.combatant(user).stage(BattleStat::Accuracy)
-            - self.combatant(target).stage(BattleStat::Evasion);
-        let (n, d) = accuracy_stage(&self.profile, stage);
-        if self.profile.gen1_miss_quirk() {
-            // Out of 256 with a cap of 255: even 100 % misses 1/256.
-            let threshold = (u32::from(acc) * 255 / 100 * n / d).min(255);
-            return self.rng.below(256) < threshold;
+        let accuracy = self.combatant(user).stage(BattleStat::Accuracy);
+        let evasion = self.combatant(target).stage(BattleStat::Evasion);
+        if self.profile.gen_no() <= 2 {
+            // Accuracy then evasion, each truncated, out of 256.
+            let threshold = hit_threshold_classic(&self.profile, acc, accuracy, evasion);
+            if self.profile.gen1_miss_quirk() {
+                // Capped at 255: even 100 % misses 1/256.
+                return self.rng.below(256) < threshold;
+            }
+            // Without the quirk, a full threshold always hits (the roll
+            // still happens, keeping the random stream independent of it).
+            let roll = self.rng.below(256);
+            return threshold >= 255 || roll < threshold;
         }
+        let (n, d) = accuracy_stage(&self.profile, accuracy - evasion);
         let chance = u32::from(acc) * n / d;
         self.rng.below(100) < chance
     }

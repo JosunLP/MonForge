@@ -98,16 +98,45 @@ pub fn apply_stage(value: u32, stage: i8) -> u32 {
     }
 }
 
-/// Accuracy/evasion multiplier for a combined stage as `(num, den)`.
+/// Accuracy/evasion multiplier for a stage as `(num, den)`.
+///
+/// Gen 1 reuses the stat stage table (25/100 … 400/100), Gen 2 has its own
+/// accuracy table (33/100 … 300/100), Gen 3+ uses `(3 + s) / 3`.
 pub fn accuracy_stage(profile: &RuleProfile, stage: i8) -> (u32, u32) {
     let stage = stage.clamp(-6, 6);
-    if profile.gen_no() <= 2 {
-        const TABLE: [u32; 13] = [25, 28, 33, 40, 50, 66, 100, 150, 200, 250, 300, 350, 400];
-        (TABLE[(stage + 6) as usize], 100)
-    } else {
-        let s = u32::from(stage.unsigned_abs());
-        if stage >= 0 { (3 + s, 3) } else { (3, 3 + s) }
+    let i = (stage + 6) as usize;
+    match profile.gen_no() {
+        1 => {
+            const TABLE: [u32; 13] = [25, 28, 33, 40, 50, 66, 100, 150, 200, 250, 300, 350, 400];
+            (TABLE[i], 100)
+        }
+        2 => {
+            const TABLE: [u32; 13] = [33, 36, 43, 50, 60, 75, 100, 133, 166, 200, 233, 266, 300];
+            (TABLE[i], 100)
+        }
+        _ => {
+            let s = u32::from(stage.unsigned_abs());
+            if stage >= 0 { (3 + s, 3) } else { (3, 3 + s) }
+        }
     }
+}
+
+/// Hit threshold out of 256 in Gen 1–2: the move's accuracy on the
+/// 0–255 scale, multiplied first by the user's accuracy stage and then by
+/// the inverted evasion stage of the target, truncating after each step
+/// and kept within 1..=255 (concept §8.3).
+pub fn hit_threshold_classic(
+    profile: &RuleProfile,
+    accuracy_percent: u8,
+    accuracy: i8,
+    evasion: i8,
+) -> u32 {
+    let mut t = u32::from(accuracy_percent) * 255 / 100;
+    for stage in [accuracy, evasion.saturating_neg()] {
+        let (n, d) = accuracy_stage(profile, stage);
+        t = t * n / d;
+    }
+    t.clamp(1, 255)
 }
 
 #[cfg(test)]
@@ -117,6 +146,25 @@ mod tests {
 
     fn p(e: Edition) -> RuleProfile {
         RuleProfile::new(e, Compatibility::EditionAccurate)
+    }
+
+    #[test]
+    fn classic_hit_threshold_applies_accuracy_then_evasion() {
+        let rb = p(Edition::RedBlue);
+        // 100 % → 255; +1 accuracy, +1 evasion: 255 × 150/100 = 382,
+        // × 66/100 = 252 (not 255 as with a combined stage of 0).
+        assert_eq!(hit_threshold_classic(&rb, 100, 0, 0), 255);
+        assert_eq!(hit_threshold_classic(&rb, 100, 1, 1), 252);
+        // 70 % → 178; −1 accuracy: 178 × 66/100 = 117.
+        assert_eq!(hit_threshold_classic(&rb, 70, -1, 0), 117);
+        // Capped at 255 and at least 1.
+        assert_eq!(hit_threshold_classic(&rb, 100, 6, 0), 255);
+        assert_eq!(hit_threshold_classic(&rb, 1, -6, 6), 1);
+        // Gen 2 table: 70 % → 178; +2 evasion: 178 × 60/100 = 106.
+        let gs = p(Edition::GoldSilver);
+        assert_eq!(hit_threshold_classic(&gs, 70, 0, 2), 106);
+        // +1 accuracy, +1 evasion: 255 × 133/100 = 339, × 75/100 = 254.
+        assert_eq!(hit_threshold_classic(&gs, 100, 1, 1), 254);
     }
 
     #[test]
@@ -207,6 +255,9 @@ mod tests {
         assert_eq!(apply_stage(100, 6), 400);
         assert_eq!(apply_stage(100, -1), 66);
         assert_eq!(apply_stage(100, -6), 25);
+        assert_eq!(accuracy_stage(&p(Edition::Crystal), 1), (133, 100));
+        assert_eq!(accuracy_stage(&p(Edition::Crystal), -6), (33, 100));
+        assert_eq!(accuracy_stage(&p(Edition::RedBlue), -1), (66, 100));
         assert_eq!(accuracy_stage(&p(Edition::XY), -1), (3, 4));
         assert_eq!(accuracy_stage(&p(Edition::XY), 2), (5, 3));
     }
