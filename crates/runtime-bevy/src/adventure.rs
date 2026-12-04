@@ -2,7 +2,9 @@
 //! and battles started from the world (vertical slice, concept §19).
 
 use crate::content::GameData;
-use crate::session::{Entry, FieldMenu, MenuEntry, NameTarget, SavePath, Screen, Session, Submenu};
+use crate::session::{
+    Entry, FieldMenu, MenuEntry, NameTarget, SavePath, Screen, Session, Submenu, Tutor,
+};
 use crate::text;
 use monforge_battle::{BattleFormat, BattleKind};
 use monforge_domain::{AbilityEffect, ContentId, Creature, Dex, FieldMove, MoveSlot, UseEffect};
@@ -801,6 +803,92 @@ impl Session {
                 self.set_menu(prompt, menu);
                 return;
             }
+            FieldMenu::Tutor(ref tutor) => {
+                let mut menu: Vec<MenuEntry> = self
+                    .party
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        let open = !tutor_options(data, tutor, c).is_empty();
+                        entry(member(c), Entry::TutorMember(i as u8), open)
+                    })
+                    .collect();
+                menu.push(entry(
+                    text::t(&data.pack, "ui.shop.done"),
+                    Entry::Back,
+                    true,
+                ));
+                let prompt = match tutor {
+                    Tutor::Moves { .. } => text::t(&data.pack, "ui.tutor.who"),
+                    Tutor::Reminder { .. } => text::t(&data.pack, "ui.tutor.remind_who"),
+                };
+                self.set_menu(prompt, menu);
+                return;
+            }
+            FieldMenu::TutorMoves(ref tutor, i) => {
+                let Some(c) = self.party.get(i) else {
+                    self.field_menu = FieldMenu::Tutor(tutor.clone());
+                    return self.overworld_menu(data);
+                };
+                let affordable = self.can_pay_tutor(tutor);
+                let mut menu: Vec<MenuEntry> = tutor_options(data, tutor, c)
+                    .into_iter()
+                    .map(|m| {
+                        let name = text::move_name(&data.pack, &m);
+                        let label = match tutor {
+                            Tutor::Moves { price, .. } if *price > 0 => text::tf(
+                                &data.pack,
+                                "ui.tutor.move_line",
+                                &[("move", &name), ("price", price)],
+                            ),
+                            Tutor::Reminder { cost: Some(item) } => text::tf(
+                                &data.pack,
+                                "ui.tutor.cost_line",
+                                &[("move", &name), ("item", &item_name(data, item))],
+                            ),
+                            _ => name,
+                        };
+                        entry(label, Entry::TutorMove(m), affordable)
+                    })
+                    .collect();
+                menu.push(back());
+                let prompt = text::tf(
+                    &data.pack,
+                    "ui.tutor.which",
+                    &[("name", &member(c)), ("money", &self.money)],
+                );
+                self.set_menu(prompt, menu);
+                return;
+            }
+            FieldMenu::TutorForget(_, i, ref new) => {
+                let Some(c) = self.party.get(i) else {
+                    self.field_menu = FieldMenu::Main;
+                    return self.overworld_menu(data);
+                };
+                let prompt = text::tf(
+                    &data.pack,
+                    "ui.learn.forget_which",
+                    &[
+                        ("name", &member(c)),
+                        ("move", &text::move_name(&data.pack, new)),
+                    ],
+                );
+                let mut menu: Vec<MenuEntry> = c
+                    .moves
+                    .iter()
+                    .enumerate()
+                    .map(|(s, m)| {
+                        entry(
+                            text::move_name(&data.pack, &m.id),
+                            Entry::Forget(s as u8),
+                            true,
+                        )
+                    })
+                    .collect();
+                menu.push(back());
+                self.set_menu(prompt, menu);
+                return;
+            }
             FieldMenu::ItemTarget(item) => {
                 let mut menu: Vec<MenuEntry> = self
                     .party
@@ -875,12 +963,14 @@ impl Session {
                 shop, sell: true, ..
             } => FieldMenu::Sell(shop),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
+            FieldMenu::TutorForget(t, i, _) => FieldMenu::TutorMoves(t, i),
+            FieldMenu::TutorMoves(t, _) => FieldMenu::Tutor(t),
             FieldMenu::Register(Some(_)) => FieldMenu::Register(None),
             FieldMenu::TossPick | FieldMenu::Arrange => FieldMenu::Bag,
             FieldMenu::Toss(_) => FieldMenu::TossPick,
             // A choice must be answered.
             m @ FieldMenu::Choice(..) => m,
-            FieldMenu::Shop(_) | FieldMenu::Daycare => {
+            FieldMenu::Shop(_) | FieldMenu::Daycare | FieldMenu::Tutor(_) => {
                 // Leaving the shop or daycare resumes the script that
                 // opened it.
                 self.run_script(data);
@@ -888,6 +978,63 @@ impl Session {
             }
             _ => FieldMenu::Main,
         };
+        self.overworld_menu(data);
+    }
+
+    /// The player can pay a tutor for one move.
+    fn can_pay_tutor(&self, tutor: &Tutor) -> bool {
+        match tutor {
+            Tutor::Moves { price, .. } => *price <= self.money,
+            Tutor::Reminder { cost: None } => true,
+            Tutor::Reminder { cost: Some(item) } => self.bag.get(item).copied().unwrap_or(0) > 0,
+        }
+    }
+
+    /// Teaches party member `i` move `m` at a tutor and pays for it; with
+    /// four known moves and no `forget` slot it asks which move to forget.
+    fn tutor_learn(
+        &mut self,
+        data: &GameData,
+        tutor: Tutor,
+        i: usize,
+        m: ContentId,
+        forget: Option<usize>,
+    ) {
+        let offered = self
+            .party
+            .get(i)
+            .is_some_and(|c| tutor_options(data, &tutor, c).contains(&m));
+        if !offered || !self.can_pay_tutor(&tutor) {
+            self.field_menu = FieldMenu::Tutor(tutor);
+            return self.overworld_menu(data);
+        }
+        let c = &mut self.party[i];
+        let name = text::creature_name(&data.pack, c);
+        match monforge_inventory::learn_move(&data.pack, c, &m, forget) {
+            Ok(forgot) => {
+                match &tutor {
+                    Tutor::Moves { price, .. } => self.money -= price,
+                    Tutor::Reminder { cost: Some(item) } => {
+                        monforge_inventory::remove(&mut self.bag, item, 1);
+                    }
+                    Tutor::Reminder { cost: None } => {}
+                }
+                self.log.push(text::use_outcome(
+                    &data.pack,
+                    &name,
+                    monforge_inventory::UseOutcome::Learned { r#move: m, forgot },
+                ));
+                self.save_on_idle = true;
+                self.field_menu = FieldMenu::TutorMoves(tutor, i);
+            }
+            Err(monforge_inventory::UseError::MovesFull) => {
+                self.field_menu = FieldMenu::TutorForget(tutor, i, m);
+            }
+            Err(e) => {
+                self.log.push(text::use_error(&data.pack, &e));
+                self.field_menu = FieldMenu::TutorMoves(tutor, i);
+            }
+        }
         self.overworld_menu(data);
     }
 
@@ -1373,6 +1520,14 @@ impl Session {
                     self.field_menu = FieldMenu::Daycare;
                     break;
                 }
+                Op::MoveTutor(moves, price) => {
+                    self.field_menu = FieldMenu::Tutor(Tutor::Moves { moves, price });
+                    break;
+                }
+                Op::MoveReminder(cost) => {
+                    self.field_menu = FieldMenu::Tutor(Tutor::Reminder { cost });
+                    break;
+                }
                 Op::SetVar(var, value) => {
                     self.vars.insert(var, value);
                 }
@@ -1762,6 +1917,23 @@ impl Session {
                     self.open(data, FieldMenu::ItemTarget(id));
                 }
             }
+            Entry::TutorMember(i) => {
+                if let FieldMenu::Tutor(t) = self.field_menu.clone() {
+                    // `open` refuses while the tutor's script is paused.
+                    self.field_menu = FieldMenu::TutorMoves(t, usize::from(i));
+                    self.overworld_menu(data);
+                }
+            }
+            Entry::TutorMove(m) => {
+                if let FieldMenu::TutorMoves(t, i) = self.field_menu.clone() {
+                    self.tutor_learn(data, t, i, m, None);
+                }
+            }
+            Entry::Forget(slot) if matches!(self.field_menu, FieldMenu::TutorForget(..)) => {
+                if let FieldMenu::TutorForget(t, i, m) = self.field_menu.clone() {
+                    self.tutor_learn(data, t, i, m, Some(usize::from(slot)));
+                }
+            }
             Entry::Forget(slot) => {
                 if let FieldMenu::TeachForget(item, i) = self.field_menu.clone()
                     && let Some(c) = self.party.get_mut(i)
@@ -2110,6 +2282,14 @@ const NAME_GROUPS: [&str; 9] = [
     "vwxyz.'",
     "ÄÖÜäöüß",
 ];
+
+/// The moves a tutor or the reminder offers creature `c`.
+fn tutor_options(data: &GameData, tutor: &Tutor, c: &Creature) -> Vec<ContentId> {
+    match tutor {
+        Tutor::Moves { moves, .. } => monforge_inventory::tutor_moves(&data.pack, c, moves),
+        Tutor::Reminder { .. } => monforge_inventory::remindable_moves(&data.pack, c),
+    }
+}
 
 fn item_name(data: &GameData, id: &ContentId) -> String {
     data.pack

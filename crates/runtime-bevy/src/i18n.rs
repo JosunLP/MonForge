@@ -470,6 +470,31 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("ui.learn.skip", "{move} nicht lernen", "Don't learn {move}"),
     (
+        "ui.tutor.who",
+        "Wem soll ich eine Attacke beibringen?",
+        "Who should I teach a move?",
+    ),
+    (
+        "ui.tutor.remind_who",
+        "Wer soll sich an eine Attacke erinnern?",
+        "Who should remember a move?",
+    ),
+    (
+        "ui.tutor.which",
+        "Welche Attacke soll {name} lernen?  Münzen: {money}",
+        "Which move should {name} learn?  Coins: {money}",
+    ),
+    (
+        "ui.tutor.move_line",
+        "{move}  {price} M",
+        "{move}  {price} M",
+    ),
+    (
+        "ui.tutor.cost_line",
+        "{move}  (1 {item})",
+        "{move}  (1 {item})",
+    ),
+    (
         "ui.learn.replaced",
         "{name} hat {old} vergessen und {move} gelernt!",
         "{name} forgot {old} and learned {move}!",

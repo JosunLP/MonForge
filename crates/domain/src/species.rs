@@ -88,6 +88,9 @@ pub struct SpeciesDef {
     /// Moves this species can learn from move-teaching items.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub machine_moves: Vec<ContentId>,
+    /// Moves a move tutor can teach this species (concept §8.3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tutor_moves: Vec<ContentId>,
 }
 
 impl SpeciesDef {

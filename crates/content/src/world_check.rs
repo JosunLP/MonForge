@@ -283,6 +283,25 @@ fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<
             "profile {} has no breeding (daycare)",
             profile.edition
         )),
+        Step::MoveTutor { .. } if !profile.has_move_tutors() => {
+            Some(format!("profile {} has no move tutors", profile.edition))
+        }
+        Step::MoveTutor { moves, .. } => {
+            if moves.is_empty() {
+                return Some("a move tutor needs at least one move".into());
+            }
+            moves
+                .iter()
+                .find(|m| !pack.moves.contains_key(*m))
+                .map(|m| format!("unknown move `{m}`"))
+        }
+        Step::MoveReminder { .. } if !profile.has_move_reminder() => Some(format!(
+            "profile {} has no move reminder (Gen 3+)",
+            profile.edition
+        )),
+        Step::MoveReminder { cost: Some(i) } if !pack.items.contains_key(i) => {
+            Some(format!("unknown item `{i}`"))
+        }
         Step::Shop { items } => {
             if items.is_empty() {
                 return Some("a shop needs at least one item".into());

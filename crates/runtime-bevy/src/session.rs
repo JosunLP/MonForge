@@ -175,6 +175,10 @@ pub enum Entry {
     DaycareEgg,
     /// Answers a script choice.
     Answer(u8),
+    /// Move tutor: chooses the party member to teach.
+    TutorMember(u8),
+    /// Move tutor: teaches this move to the chosen member.
+    TutorMove(ContentId),
 }
 
 /// What the name entry renames.
@@ -184,6 +188,15 @@ pub enum NameTarget {
     Member(usize),
     /// A storage box.
     Box(usize),
+}
+
+/// A move tutor or the move reminder, opened by a script (concept §8.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Tutor {
+    /// Teaches these moves for `price` money each.
+    Moves { moves: Vec<ContentId>, price: u32 },
+    /// Reteaches forgotten level-up moves for one `cost` item each.
+    Reminder { cost: Option<ContentId> },
 }
 
 /// Overworld menus.
@@ -222,6 +235,13 @@ pub enum FieldMenu {
     /// A move-teaching item for party member `n`, who knows four moves:
     /// choosing the move to forget.
     TeachForget(ContentId, usize),
+    /// A move tutor: choosing the party member.
+    Tutor(Tutor),
+    /// A move tutor: choosing a move for party member `n`.
+    TutorMoves(Tutor, usize),
+    /// A move tutor: member `n` knows four moves; choosing the one to
+    /// forget for the new move.
+    TutorForget(Tutor, usize, ContentId),
     /// Rearranging the items in the bag.
     Arrange,
     /// Choosing a boxed creature to release.

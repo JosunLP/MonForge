@@ -68,6 +68,7 @@ fn dex() -> TestDex {
             egg_moves: Vec::new(),
             breed_item: None,
             machine_moves: Vec::new(),
+            tutor_moves: Vec::new(),
         },
     );
     let item = |name: &str, category, use_effect| ItemDef {
@@ -625,4 +626,66 @@ fn machines_teach_compatible_moves_and_are_used_up_before_gen_five() {
         teach_move(&p, &d, &mut bag, &id("disc"), &mut c, None),
         Err(UseError::CannotLearn)
     );
+}
+
+#[test]
+fn tutors_offer_listed_moves_and_the_reminder_offers_forgotten_ones() {
+    let mut d = dex();
+    for name in ["beam", "gust", "late"] {
+        let mut m = d.moves[&id("tackle")].clone();
+        m.id = id(name);
+        d.moves.insert(id(name), m);
+    }
+    {
+        let pup = d.species.get_mut(&id("pup")).unwrap();
+        pup.tutor_moves = vec![id("beam"), id("tackle")];
+        pup.learnset = vec![
+            (1, id("tackle")),
+            (5, id("gust")),
+            (5, id("gust")),
+            (30, id("late")),
+        ];
+    }
+    let p = RuleProfile::new(Edition::XY, Compatibility::EditionAccurate);
+    let mut c = generate(&p, &d, &id("pup"), 20, &mut Rng::from_seed(3)).unwrap();
+    c.moves.retain(|m| m.id == id("tackle"));
+    // Only listed moves the creature does not know yet; offer order kept.
+    let offered = [id("gust"), id("tackle"), id("beam")];
+    assert_eq!(tutor_moves(&d, &c, &offered), vec![id("beam")]);
+    // Level-up moves up to the current level, once each, minus known ones.
+    assert_eq!(remindable_moves(&d, &c), vec![id("gust")]);
+    assert_eq!(learn_move(&d, &mut c, &id("gust"), None), Ok(None));
+    assert_eq!(
+        learn_move(&d, &mut c, &id("gust"), None),
+        Err(UseError::NoEffect)
+    );
+    assert!(remindable_moves(&d, &c).is_empty());
+    c.level = 30;
+    assert_eq!(remindable_moves(&d, &c), vec![id("late")]);
+    while c.moves.len() < 4 {
+        let filler = c.moves[0].clone();
+        c.moves.push(filler);
+    }
+    assert_eq!(
+        learn_move(&d, &mut c, &id("late"), None),
+        Err(UseError::MovesFull)
+    );
+    assert_eq!(
+        learn_move(&d, &mut c, &id("late"), Some(3)),
+        Ok(Some(id("tackle")))
+    );
+    assert_eq!(c.moves[3].pp, c.moves[3].max_pp);
+}
+
+#[test]
+fn move_tutors_and_the_reminder_follow_the_editions() {
+    let tutors = |e| RuleProfile::new(e, Compatibility::EditionAccurate).has_move_tutors();
+    let reminder = |e| RuleProfile::new(e, Compatibility::EditionAccurate).has_move_reminder();
+    assert!(!tutors(Edition::GoldSilver));
+    assert!(tutors(Edition::Crystal));
+    assert!(!tutors(Edition::RubySapphire));
+    assert!(tutors(Edition::Emerald));
+    assert!(tutors(Edition::XY));
+    assert!(!reminder(Edition::Crystal));
+    assert!(reminder(Edition::RubySapphire));
 }

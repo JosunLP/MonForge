@@ -97,6 +97,20 @@ pub enum Step {
     /// Opens the daycare (concept §8.9); the script continues once the
     /// player leaves it.
     Daycare,
+    /// Opens a move tutor teaching these moves for `price` money each to
+    /// species that list them in `tutor_moves` (concept §8.3); the script
+    /// continues once the player leaves.
+    MoveTutor {
+        moves: Vec<ContentId>,
+        #[serde(default)]
+        price: u32,
+    },
+    /// Opens the move reminder: relearning forgotten level-up moves, each
+    /// for one `cost` item if given (concept §8.3).
+    MoveReminder {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<ContentId>,
+    },
     /// Sets a script variable.
     SetVar {
         var: String,
@@ -210,6 +224,10 @@ pub enum Op {
     Warp(ContentId, Point),
     Shop(Vec<ContentId>),
     Daycare,
+    /// A move tutor: offered moves and the price per move.
+    MoveTutor(Vec<ContentId>, u32),
+    /// The move reminder and the item it takes per move.
+    MoveReminder(Option<ContentId>),
     SetVar(String, i64),
     AddVar(String, i64),
     /// Waits for [`ScriptRunner::choose`]; repeated until answered.
@@ -344,6 +362,8 @@ impl ScriptRunner {
                     continue;
                 }
                 Step::Daycare => Op::Daycare,
+                Step::MoveTutor { moves, price } => Op::MoveTutor(moves, price),
+                Step::MoveReminder { cost } => Op::MoveReminder(cost),
                 Step::IfFlag {
                     flag,
                     then,

@@ -973,6 +973,11 @@ impl ContentPack {
             {
                 err(&s.id, format!("female_eighths {f} must be within 0..=8"));
             }
+            for mv in &s.tutor_moves {
+                if !self.moves.contains_key(mv) {
+                    err(&s.id, format!("tutor move references unknown move `{mv}`"));
+                }
+            }
             for mv in &s.machine_moves {
                 if !self.moves.contains_key(mv) {
                     err(

@@ -1523,3 +1523,83 @@ fn move_discs_ask_which_move_to_forget_when_full() {
         s.log.last()
     );
 }
+
+#[test]
+fn the_mentor_teaches_tutor_moves_for_money_and_reminds_for_a_berry() {
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("mentor");
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let starter = &mut s.party[0];
+        starter.species = id("demo:emberkit");
+        starter.level = 10;
+        let filler = starter.moves[0].clone();
+        starter.moves = vec![filler.clone(); 4];
+        s.money = 1500;
+        let w = s.world.as_mut().unwrap();
+        w.map = id("demo:hearthvale");
+        w.pos = Point::new(3, 12);
+        w.facing = Left;
+    }
+    let talk = |app: &mut App, answer: u8| {
+        send(app, Command::Interact);
+        while session(app).dialog.is_some() {
+            send(app, Command::Interact);
+        }
+        choose(app, |e| *e == Entry::Answer(answer));
+    };
+    talk(&mut app, 0);
+    choose(&mut app, |e| *e == Entry::TutorMember(0));
+    choose(&mut app, |e| *e == Entry::TutorMove(id("demo:cheer")));
+    // Four moves known: pick the one to forget; paying happens afterwards.
+    assert_eq!(session(&app).money, 1500);
+    choose(&mut app, |e| *e == Entry::Forget(2));
+    let s = session(&app);
+    assert_eq!(s.party[0].moves[2].id, id("demo:cheer"));
+    assert_eq!(s.money, 500);
+    // Nothing left to teach, and no money for more anyway.
+    assert!(
+        !s.menu
+            .iter()
+            .any(|e| matches!(e.entry, Entry::TutorMove(_)))
+    );
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    settle(&mut app);
+    assert!(session(&app).can_walk());
+
+    // The reminder offers forgotten level-up moves for one berry each.
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let cheer = s.party[0].moves[2].clone();
+        s.party[0].moves = vec![cheer];
+        s.bag.insert(id("demo:pith_berry"), 1);
+    }
+    talk(&mut app, 1);
+    choose(&mut app, |e| *e == Entry::TutorMember(0));
+    let offered: Vec<String> = session(&app)
+        .menu
+        .iter()
+        .filter_map(|e| match &e.entry {
+            Entry::TutorMove(m) => Some(m.name().to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        offered,
+        ["bump", "glare_down", "cinder_snap", "quick_dash"],
+        "level 10 emberkit"
+    );
+    choose(&mut app, |e| *e == Entry::TutorMove(id("demo:cinder_snap")));
+    let s = session(&app);
+    assert_eq!(s.party[0].moves.len(), 2);
+    assert_eq!(s.party[0].moves[1].id, id("demo:cinder_snap"));
+    assert!(!s.bag.contains_key(&id("demo:pith_berry")));
+    // Without another berry the remaining moves cannot be chosen.
+    assert!(
+        s.menu
+            .iter()
+            .filter(|e| matches!(e.entry, Entry::TutorMove(_)))
+            .all(|e| !e.enabled)
+    );
+}

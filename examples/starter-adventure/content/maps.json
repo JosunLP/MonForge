@@ -228,6 +228,57 @@
     ]
    },
    {
+    "id": "mentor",
+    "at": {
+     "x": 2,
+     "y": 12
+    },
+    "facing": "right",
+    "look": "elder",
+    "script": [
+     {
+      "op": "say",
+      "text": "text.hearthvale.mentor.1"
+     },
+     {
+      "op": "choice",
+      "text": "text.hearthvale.mentor.ask",
+      "options": [
+       {
+        "label": "text.hearthvale.mentor.teach",
+        "steps": [
+         {
+          "op": "move_tutor",
+          "moves": [
+           "demo:cheer",
+           "demo:rain_call"
+          ],
+          "price": 1000
+         }
+        ]
+       },
+       {
+        "label": "text.hearthvale.mentor.remind",
+        "steps": [
+         {
+          "op": "move_reminder",
+          "cost": "demo:pith_berry"
+         }
+        ]
+       },
+       {
+        "label": "text.common.no",
+        "steps": []
+       }
+      ]
+     },
+     {
+      "op": "say",
+      "text": "text.hearthvale.keeper.2"
+     }
+    ]
+   },
+   {
     "id": "fortune",
     "at": {
      "x": 16,

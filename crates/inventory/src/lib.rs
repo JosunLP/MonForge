@@ -423,15 +423,35 @@ pub fn teach_move(
     let Some(UseEffect::TeachMove { r#move, reusable }) = &def.use_effect else {
         return Err(UseError::NotUsable(item.clone()));
     };
-    let move_def = dex
-        .move_def(r#move)
-        .ok_or_else(|| UseError::UnknownItem(r#move.clone()))?;
     let learnable = dex
         .species(&target.species)
         .is_some_and(|s| s.machine_moves.contains(r#move));
     if !learnable {
         return Err(UseError::CannotLearn);
     }
+    let forgot = learn_move(dex, target, r#move, forget)?;
+    if !reusable && !profile.machines_reusable() {
+        remove(bag, item, 1);
+    }
+    Ok(UseOutcome::Learned {
+        r#move: r#move.clone(),
+        forgot,
+    })
+}
+
+/// Teaches `target` a move, whatever the source (item, tutor, reminder).
+/// With four known moves, `forget` names the slot to replace (otherwise
+/// [`UseError::MovesFull`]); the new move starts with full PP. Returns the
+/// forgotten move. A move already known is [`UseError::NoEffect`].
+pub fn learn_move(
+    dex: &dyn Dex,
+    target: &mut Creature,
+    r#move: &ContentId,
+    forget: Option<usize>,
+) -> Result<Option<ContentId>, UseError> {
+    let move_def = dex
+        .move_def(r#move)
+        .ok_or_else(|| UseError::UnknownItem(r#move.clone()))?;
     if target.moves.iter().any(|m| &m.id == r#move) {
         return Err(UseError::NoEffect);
     }
@@ -440,22 +460,45 @@ pub fn teach_move(
         pp: move_def.pp,
         max_pp: move_def.pp,
     };
-    let forgot = if target.moves.len() < 4 {
+    if target.moves.len() < 4 {
         target.moves.push(slot);
-        None
-    } else {
-        let i = forget
-            .filter(|i| *i < target.moves.len())
-            .ok_or(UseError::MovesFull)?;
-        Some(std::mem::replace(&mut target.moves[i], slot).id)
-    };
-    if !reusable && !profile.machines_reusable() {
-        remove(bag, item, 1);
+        return Ok(None);
     }
-    Ok(UseOutcome::Learned {
-        r#move: r#move.clone(),
-        forgot,
-    })
+    let i = forget
+        .filter(|i| *i < target.moves.len())
+        .ok_or(UseError::MovesFull)?;
+    Ok(Some(std::mem::replace(&mut target.moves[i], slot).id))
+}
+
+/// The moves of `offered` a move tutor can teach `target`: those its
+/// species lists in `tutor_moves` and it does not know yet, in offer order
+/// (concept §8.3).
+pub fn tutor_moves(dex: &dyn Dex, target: &Creature, offered: &[ContentId]) -> Vec<ContentId> {
+    let Some(species) = dex.species(&target.species) else {
+        return Vec::new();
+    };
+    offered
+        .iter()
+        .filter(|m| species.tutor_moves.contains(m))
+        .filter(|m| !target.moves.iter().any(|k| &k.id == *m))
+        .cloned()
+        .collect()
+}
+
+/// The level-up moves `target` could have learned by now but does not
+/// know: the move reminder's offer, in learnset order without duplicates
+/// (concept §8.3).
+pub fn remindable_moves(dex: &dyn Dex, target: &Creature) -> Vec<ContentId> {
+    let Some(species) = dex.species(&target.species) else {
+        return Vec::new();
+    };
+    let mut out: Vec<ContentId> = Vec::new();
+    for (level, m) in &species.learnset {
+        if *level <= target.level && !target.moves.iter().any(|k| &k.id == m) && !out.contains(m) {
+            out.push(m.clone());
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -42,7 +42,8 @@ fn broken_maps_and_trainers_are_reported() {
                   "warps": [{ "at": { "x": 1, "y": 1 }, "map": "x:gone", "to": { "x": 0, "y": 0 } }],
                   "npcs": [
                     { "id": "n", "at": { "x": 2, "y": 1 }, "trainer": "x:missing",
-                      "script": [{ "op": "give_item", "item": "x:air" }, { "op": "battle", "trainer": "x:t" }, { "op": "shop", "items": [] }] },
+                      "script": [{ "op": "give_item", "item": "x:air" }, { "op": "battle", "trainer": "x:t" }, { "op": "shop", "items": [] },
+                                 { "op": "move_tutor", "moves": ["x:gone"] }, { "op": "move_reminder" }] },
                     { "id": "n", "at": { "x": 9, "y": 9 } }
                   ],
                   "encounters": { "rate": 0, "slots": [{ "species": "x:a", "min_level": 5, "max_level": 2, "weight": 0 }] },
@@ -93,6 +94,8 @@ fn broken_maps_and_trainers_are_reported() {
         "RockSmash encounters but no cracked rock",
         "has no headbutt trees",
         "has no swarms",
+        "has no move tutors",
+        "has no move reminder",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");
     }
@@ -219,7 +222,7 @@ fn broken_breeding_data_is_reported() {
              "base_stats": { "hp": 1, "attack": 1, "defense": 1, "sp_attack": 1, "sp_defense": 1, "speed": 1 },
              "growth_rate": "fast", "base_exp": 1, "catch_rate": 1, "learnset": [],
              "egg_groups": ["field", "ditto"], "egg_cycles": 0, "egg_moves": ["x:nope"],
-             "breed_item": "x:smoke", "machine_moves": ["x:gone"] }"#,
+             "breed_item": "x:smoke", "machine_moves": ["x:gone"], "tutor_moves": ["x:gone"] }"#,
     )
     .unwrap();
     pack.add_species(species).unwrap();
@@ -236,6 +239,10 @@ fn broken_breeding_data_is_reported() {
     assert!(has("breed_item needs a species that evolves"), "{msgs:?}");
     assert!(
         has("machine move references unknown move `x:gone`"),
+        "{msgs:?}"
+    );
+    assert!(
+        has("tutor move references unknown move `x:gone`"),
         "{msgs:?}"
     );
 }

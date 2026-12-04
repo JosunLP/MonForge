@@ -277,6 +277,18 @@ impl RuleProfile {
         )
     }
 
+    /// Move tutors exist in Crystal and from Emerald/FireRed/LeafGreen on
+    /// (Ruby/Sapphire have none).
+    pub fn has_move_tutors(&self) -> bool {
+        self.edition == Edition::Crystal
+            || (self.gen_no() >= 3 && self.edition != Edition::RubySapphire)
+    }
+
+    /// The move reminder (relearning level-up moves) exists from Gen 3.
+    pub fn has_move_reminder(&self) -> bool {
+        self.gen_no() >= 3
+    }
+
     /// Move-teaching items are not used up from Gen 5.
     pub fn machines_reusable(&self) -> bool {
         self.gen_no() >= 5
