@@ -86,6 +86,8 @@ pub enum Entry {
     /// Leaves a sub-menu.
     Back,
     Run,
+    /// Battle: struggle when no move has PP left.
+    Struggle,
     Continue,
     /// Overworld: opens a party member's details.
     Member(u8),
@@ -791,6 +793,13 @@ impl Session {
                 legal.contains(&Action::mv(i as u8)),
             )
         }));
+        if legal.contains(&Action::Struggle) {
+            menu.push(entry(
+                text::t(&data.pack, "ui.menu.struggle"),
+                Entry::Struggle,
+                true,
+            ));
+        }
         menu.push(entry(
             text::t(&data.pack, "ui.menu.bag"),
             Entry::Bag,
@@ -914,6 +923,7 @@ impl Session {
             }
             Entry::Switch(party) => Action::Switch { party },
             Entry::Run => Action::Run,
+            Entry::Struggle => Action::Struggle,
             Entry::Item(id) => {
                 let def = data.pack.item(&id);
                 match item_action(
@@ -931,14 +941,6 @@ impl Session {
         if battle.validate(&data.pack, pos, &action).is_err() {
             return;
         }
-        // Struggle replaces an empty move list.
-        let action = if matches!(action, Action::Move { .. })
-            && battle.legal_actions(pos) == vec![Action::Struggle]
-        {
-            Action::Struggle
-        } else {
-            action
-        };
         self.pending.push((pos, action));
         self.submenu = Submenu::Main;
         if self.acting_position().is_some() {

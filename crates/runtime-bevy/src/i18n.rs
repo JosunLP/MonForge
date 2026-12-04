@@ -145,6 +145,7 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.menu.bag", "Tasche", "Bag"),
     ("ui.menu.team", "Team", "Team"),
     ("ui.menu.run", "Flucht", "Run"),
+    ("ui.menu.struggle", "Verzweifeln", "Struggle"),
     ("ui.menu.register", "Register", "Register"),
     ("ui.toss.menu", "Wegwerfen", "Toss"),
     ("ui.bag.arrange", "Ordnen", "Arrange"),
@@ -335,6 +336,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "ui.ev.rooted",
         "{who} schlägt Wurzeln!",
         "{who} planted its roots!",
+    ),
+    (
+        "ui.ev.shifted_to_center",
+        "{who} rückt in die Mitte!",
+        "{who} moved to the center!",
     ),
     (
         "ui.ev.focused",

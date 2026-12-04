@@ -437,6 +437,7 @@ pub fn describe(
         BattleEvent::Imprisoned { pos } => w("ui.ev.imprisoned", pos),
         BattleEvent::Rooted { pos } => w("ui.ev.rooted", pos),
         BattleEvent::Focused { pos } => w("ui.ev.focused", pos),
+        BattleEvent::ShiftedToCenter { to, .. } => w("ui.ev.shifted_to_center", to),
         BattleEvent::Charging { pos, move_id } => tf(
             dex,
             "ui.ev.charging",

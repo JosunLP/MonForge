@@ -1254,7 +1254,58 @@ impl Battle {
         if !self.is_over() {
             self.end_of_turn(dex, &mut events);
         }
+        if !self.is_over() {
+            self.shift_to_center(&mut events);
+        }
         Ok(events)
+    }
+
+    /// Triple battles: when each side has one creature left and they
+    /// cannot reach each other, both move to the center (concept §8.2).
+    fn shift_to_center(&mut self, events: &mut Vec<BattleEvent>) {
+        if self.format != BattleFormat::Triple || SIDES.iter().any(|s| self.needs_replacement(*s)) {
+            return;
+        }
+        let (mine, theirs) = (self.live_slots(0), self.live_slots(1));
+        let ([a], [b]) = (mine.as_slice(), theirs.as_slice()) else {
+            return;
+        };
+        if self.adjacent(*a, *b) {
+            return;
+        }
+        for from in [*a, *b] {
+            let to = Position::new(from.side, 1);
+            if from == to {
+                continue;
+            }
+            let side = &mut self.sides[usize::from(from.side)];
+            side.active.swap(usize::from(from.slot), 1);
+            side.pending.swap(usize::from(from.slot), 1);
+            let swap = |p: &mut Position| {
+                if *p == from {
+                    *p = to;
+                } else if *p == to {
+                    *p = from;
+                }
+            };
+            for s in &mut self.sides {
+                for c in &mut s.party {
+                    for p in [&mut c.attracted_to, &mut c.held_by, &mut c.seeded_by]
+                        .into_iter()
+                        .flatten()
+                    {
+                        swap(p);
+                    }
+                    if let Some((p, _)) = c.trapped.as_mut() {
+                        swap(p);
+                    }
+                    if let Some((_, Some(t))) = c.charging.as_mut() {
+                        swap(t);
+                    }
+                }
+            }
+            events.push(BattleEvent::ShiftedToCenter { from, to });
+        }
     }
 
     // ----------------------------------------------------------------

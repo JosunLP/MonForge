@@ -46,7 +46,10 @@ fn choose(app: &mut App, entry: impl Fn(&Entry) -> bool) {
 /// replacement after a faint.
 fn act(app: &mut App) {
     choose(app, |e| {
-        matches!(e, Entry::Move(_) | Entry::Target(_) | Entry::Replace(_))
+        matches!(
+            e,
+            Entry::Move(_) | Entry::Target(_) | Entry::Replace(_) | Entry::Struggle
+        )
     });
 }
 
@@ -137,6 +140,93 @@ fn double_battle_uses_two_player_choices_per_turn() {
     assert_eq!(session(&app).battle.as_ref().unwrap().turn, 1);
     fight(&mut app, 800);
     assert_eq!(session(&app).screen, Screen::Result);
+}
+
+#[test]
+fn triple_battle_offers_only_reachable_targets_and_three_choices() {
+    use monforge_battle::{Action, Battle, BattleFormat, BattleKind};
+    let save = save_file("triple");
+    let mut app = app(&save, false, 11);
+    choose(&mut app, |e| *e == Entry::StartDouble);
+    let data = app.world().resource::<monforge_runtime::GameData>().clone();
+    {
+        let world = app.world_mut();
+        let mut session = world.resource_mut::<Session>();
+        let b = session.battle.as_ref().unwrap();
+        let three = |side: usize| {
+            let mut v: Vec<_> = b.sides[side]
+                .party
+                .iter()
+                .map(|c| c.creature.clone())
+                .collect();
+            while v.len() < 3 {
+                v.push(v[0].clone());
+            }
+            v
+        };
+        let (mine, foes) = (three(0), three(1));
+        let (triple, _) = Battle::with_format(
+            data.profile.clone(),
+            &data.pack,
+            BattleKind::Trainer,
+            BattleFormat::Triple,
+            [("A".into(), mine), ("B".into(), foes)],
+            11,
+        )
+        .unwrap();
+        session.battle = Some(triple);
+        session.pending.clear();
+    }
+    let s = session(&app);
+    let b = s.battle.as_ref().unwrap();
+    assert_eq!(b.live_slots(0).len(), 3);
+    let first = s.acting_position().unwrap();
+    // The engine's reachable targets for an edge slot: two opponents and
+    // the neighbouring ally, never the far opponent.
+    let expected: Vec<Position> = [0u8, 1]
+        .into_iter()
+        .flat_map(|side| (0u8..3).map(move |slot| Position::new(side, slot)))
+        .filter(|t| {
+            *t != first
+                && b.validate(
+                    &data.pack,
+                    first,
+                    &Action::Move {
+                        slot: 0,
+                        target: Some(*t),
+                        switch_to: None,
+                    },
+                )
+                .is_ok()
+        })
+        .collect();
+    assert_eq!(expected.len(), 3, "{expected:?}");
+    choose(&mut app, |e| *e == Entry::Move(0));
+    let mut offered: Vec<Position> = session(&app)
+        .menu
+        .iter()
+        .filter_map(|e| match e.entry {
+            Entry::Target(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    offered.sort_by_key(|p| (p.side, p.slot));
+    assert_eq!(offered, expected);
+    choose(&mut app, |e| matches!(e, Entry::Target(_)));
+    attack(&mut app);
+    assert_eq!(session(&app).battle.as_ref().unwrap().turn, 0);
+    attack(&mut app);
+    assert_eq!(session(&app).battle.as_ref().unwrap().turn, 1);
+    fight(&mut app, 1500);
+    let s = session(&app);
+    assert_eq!(
+        s.screen,
+        Screen::Result,
+        "turn {:?}, menu {:?}, log {:?}",
+        s.battle.as_ref().map(|b| b.turn),
+        s.menu,
+        &s.log[s.log.len().saturating_sub(12)..]
+    );
 }
 
 #[test]
@@ -355,6 +445,36 @@ fn charged_moves_strike_on_the_next_turn_without_a_menu() {
     if let Some(b) = b {
         assert_eq!(b.side(0).party[b.side(0).active[0]].creature.moves[0].pp, 9);
     }
+}
+
+#[test]
+fn a_creature_without_pp_can_struggle() {
+    let save = save_file("struggle");
+    let mut app = app(&save, false, 5);
+    choose(&mut app, |e| *e == Entry::StartWild);
+    {
+        let world = app.world_mut();
+        let mut session = world.resource_mut::<Session>();
+        let b = session.battle.as_mut().unwrap();
+        let i = b.sides[0].active[0];
+        for m in &mut b.sides[0].party[i].creature.moves {
+            m.pp = 0;
+        }
+        let foe = &mut b.sides[1].party[0];
+        foe.creature.current_hp = foe.max_hp();
+    }
+    // Rebuild the menu for the changed creature.
+    choose(&mut app, |e| matches!(e, Entry::Bag | Entry::Team));
+    app.world_mut().write_message(Command::Back);
+    app.update();
+    let menu = &session(&app).menu;
+    assert!(
+        menu.iter()
+            .all(|e| !matches!(e.entry, Entry::Move(_)) || !e.enabled)
+    );
+    choose(&mut app, |e| *e == Entry::Struggle);
+    let s = session(&app);
+    assert!(s.battle.as_ref().is_none_or(|b| b.turn == 1), "{:?}", s.log);
 }
 
 #[test]

@@ -3059,6 +3059,41 @@ fn triple_battles_exist_from_generation_five() {
 }
 
 #[test]
+fn the_last_two_creatures_in_triples_move_to_the_center() {
+    let d = dex();
+    let mut b = triple(xy(), &d, 1).unwrap();
+    for (side, slots) in [(0usize, [1usize, 2]), (1, [0, 1])] {
+        for slot in slots {
+            let i = b.sides[side].active[slot];
+            b.sides[side].party[i].creature.current_hp = 0;
+        }
+    }
+    let left = b.sides[0].active[0];
+    let right = b.sides[1].active[2];
+    assert!(!b.adjacent(p(0, 0), p(1, 2)));
+    let log = b
+        .play_turn_with(&d, vec![(p(0, 0), Action::mv(0)), (p(1, 2), Action::mv(0))])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::ShiftedToCenter {
+        from: p(0, 0),
+        to: p(0, 1)
+    }));
+    assert!(log.contains(&BattleEvent::ShiftedToCenter {
+        from: p(1, 2),
+        to: p(1, 1)
+    }));
+    assert_eq!(b.live_slots(0), vec![p(0, 1)]);
+    assert_eq!(b.live_slots(1), vec![p(1, 1)]);
+    assert_eq!(b.sides[0].active[1], left);
+    assert_eq!(b.sides[1].active[1], right);
+    // Now they reach each other.
+    let log = b
+        .play_turn_with(&d, vec![(p(0, 1), Action::mv(0)), (p(1, 1), Action::mv(0))])
+        .unwrap();
+    assert!(damage_to(&log, p(1, 1)) > 0 || damage_to(&log, p(0, 1)) > 0);
+}
+
+#[test]
 fn outer_creatures_in_triples_only_reach_adjacent_ones() {
     let d = dex();
     let mut b = triple(xy(), &d, 1).unwrap();

@@ -211,6 +211,11 @@ pub enum BattleEvent {
     Pivoted {
         pos: Position,
     },
+    /// Triple battle: the creature at `from` moved to the center `to`.
+    ShiftedToCenter {
+        from: Position,
+        to: Position,
+    },
     /// `pos` charges a two-turn move; it strikes next turn.
     Charging {
         pos: Position,
