@@ -288,6 +288,15 @@ fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<
         Step::RandomVar { min, max, .. } if min > max => {
             Some(format!("random_var needs min ≤ max (got {min} > {max})"))
         }
+        Step::IfTime { .. } if profile.generation() < Generation::Gen2 => Some(format!(
+            "profile {} has no game clock (Gen 2+)",
+            profile.edition
+        )),
+        Step::IfTime {
+            times, weekdays, ..
+        } if times.is_empty() && weekdays.is_empty() => {
+            Some("if_time needs times or weekdays".into())
+        }
         Step::Wait { millis } if *millis == 0 || *millis > 60_000 => {
             Some("wait needs 1 to 60000 milliseconds".into())
         }

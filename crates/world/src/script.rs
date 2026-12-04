@@ -58,6 +58,19 @@ pub enum Step {
         #[serde(default, rename = "else")]
         otherwise: Vec<Step>,
     },
+    /// Branches on the game clock (Gen 2+): true if the time of day is
+    /// one of `times` and the weekday one of `weekdays` (an empty list
+    /// matches all).
+    IfTime {
+        #[serde(default)]
+        times: Vec<monforge_domain::TimeOfDay>,
+        #[serde(default)]
+        weekdays: Vec<crate::Weekday>,
+        #[serde(default)]
+        then: Vec<Step>,
+        #[serde(default, rename = "else")]
+        otherwise: Vec<Step>,
+    },
     /// Fully heals the party.
     Heal,
     /// Changes the friendship of the first party member by `amount`
@@ -218,6 +231,10 @@ pub trait ScriptContext {
     fn var(&self, _name: &str) -> i64 {
         0
     }
+    /// The game clock (time of day, weekday).
+    fn clock(&self) -> crate::GameClock {
+        crate::GameClock::default()
+    }
 }
 
 /// Position inside a script, including nested branches.
@@ -342,6 +359,19 @@ impl ScriptRunner {
                     self.frames.push((body, 0));
                     continue;
                 }
+                Step::IfTime {
+                    times,
+                    weekdays,
+                    then,
+                    otherwise,
+                } => {
+                    let clock = ctx.clock();
+                    let cond = (times.is_empty() || times.contains(&clock.time_of_day()))
+                        && (weekdays.is_empty() || weekdays.contains(&clock.weekday()));
+                    let body = branch(cond, then, otherwise);
+                    self.frames.push((body, 0));
+                    continue;
+                }
             });
         }
     }
@@ -359,6 +389,9 @@ pub fn walk(steps: &[Step], f: &mut dyn FnMut(&Step)) {
                 then, otherwise, ..
             }
             | Step::IfVar {
+                then, otherwise, ..
+            }
+            | Step::IfTime {
                 then, otherwise, ..
             } => {
                 walk(then, f);

@@ -18,6 +18,7 @@ struct Ctx<'a> {
     flags: &'a BTreeSet<String>,
     bag: &'a BTreeMap<ContentId, u16>,
     vars: &'a BTreeMap<String, i64>,
+    clock: GameClock,
 }
 
 impl ScriptContext for Ctx<'_> {
@@ -29,6 +30,9 @@ impl ScriptContext for Ctx<'_> {
     }
     fn var(&self, name: &str) -> i64 {
         self.vars.get(name).copied().unwrap_or(0)
+    }
+    fn clock(&self) -> GameClock {
+        self.clock
     }
 }
 
@@ -1177,6 +1181,7 @@ impl Session {
                 flags: &self.flags,
                 bag: &self.bag,
                 vars: &self.vars,
+                clock: self.clock,
             });
             let Some(op) = op else {
                 // Finished: flags may have changed what is on the map.

@@ -260,6 +260,43 @@ impl ScriptContext for Vars {
     }
 }
 
+struct At(GameClock);
+
+impl ScriptContext for At {
+    fn flag(&self, _: &str) -> bool {
+        false
+    }
+    fn has_item(&self, _: &ContentId) -> bool {
+        false
+    }
+    fn clock(&self) -> GameClock {
+        self.0
+    }
+}
+
+#[test]
+fn scripts_branch_on_time_of_day_and_weekday() {
+    let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
+        { "op": "if_time", "times": ["night"], "weekdays": ["friday", "saturday"],
+          "then": [{ "op": "say", "text": "Weekend night market!" }],
+          "else": [{ "op": "say", "text": "Closed." }] }
+    ]))
+    .unwrap();
+    let say = |clock: GameClock| {
+        let mut runner = ScriptRunner::new(None, steps.clone());
+        runner.next(&At(clock))
+    };
+    let mut clock = GameClock::at_hour(20);
+    // Day 0 is a Monday.
+    assert_eq!(say(clock), Some(Op::Say("Closed.".into())));
+    clock.advance(4 * 24 * 3_600_000, 1);
+    assert_eq!(clock.weekday(), Weekday::Friday);
+    assert_eq!(say(clock), Some(Op::Say("Weekend night market!".into())));
+    clock.advance(16 * 3_600_000, 1);
+    assert_eq!(clock.weekday(), Weekday::Saturday);
+    assert_eq!(say(clock), Some(Op::Say("Closed.".into())), "noon");
+}
+
 #[test]
 fn variables_and_choices_drive_scripts() {
     let steps: Vec<Step> = serde_json::from_value(serde_json::json!([

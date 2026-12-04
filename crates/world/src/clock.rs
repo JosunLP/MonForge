@@ -8,6 +8,32 @@ use serde::{Deserialize, Serialize};
 const HOUR: u64 = 60 * 60 * 1000;
 const DAY: u64 = 24 * HOUR;
 
+/// Day of the week (Gen 2+). Day 0 of the game clock is a Monday.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Weekday {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+impl Weekday {
+    /// Monday first.
+    pub const ALL: [Weekday; 7] = [
+        Weekday::Monday,
+        Weekday::Tuesday,
+        Weekday::Wednesday,
+        Weekday::Thursday,
+        Weekday::Friday,
+        Weekday::Saturday,
+        Weekday::Sunday,
+    ];
+}
+
 /// Game time in milliseconds since midnight of day 0.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameClock {
@@ -45,6 +71,11 @@ impl GameClock {
     pub const fn time_of_day(self) -> TimeOfDay {
         TimeOfDay::from_hour(self.hour())
     }
+
+    /// Day of the week; day 0 is a Monday.
+    pub const fn weekday(self) -> Weekday {
+        Weekday::ALL[(self.day() % 7) as usize]
+    }
 }
 
 #[cfg(test)]
@@ -65,5 +96,17 @@ mod tests {
         let mut r = GameClock::at_hour(9);
         r.advance(3_600_000, 1);
         assert_eq!(r.hour(), 10);
+    }
+
+    #[test]
+    fn weekdays_cycle_from_monday() {
+        let mut c = GameClock::at_hour(23);
+        assert_eq!(c.weekday(), Weekday::Monday);
+        c.advance(HOUR, 1);
+        assert_eq!(c.weekday(), Weekday::Tuesday);
+        c.advance(6 * DAY, 1);
+        assert_eq!(c.weekday(), Weekday::Monday);
+        c.advance(5 * DAY, 1);
+        assert_eq!(c.weekday(), Weekday::Saturday);
     }
 }
