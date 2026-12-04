@@ -1603,3 +1603,26 @@ fn the_mentor_teaches_tutor_moves_for_money_and_reminds_for_a_berry() {
             .all(|e| !e.enabled)
     );
 }
+
+#[test]
+fn changing_the_box_saves_the_game_in_early_editions() {
+    use monforge_runtime::content::GameData;
+    let mut app = with_starter("boxsave");
+    let file = save_path_of(&app);
+    for (edition, saves) in [
+        (monforge_rules::Edition::XY, false),
+        (monforge_rules::Edition::GoldSilver, true),
+    ] {
+        let _ = std::fs::remove_file(&file);
+        app.world_mut().resource_mut::<GameData>().profile = monforge_rules::RuleProfile::new(
+            edition,
+            monforge_rules::Compatibility::EditionAccurate,
+        );
+        choose(&mut app, |e| *e == Entry::Team);
+        choose(&mut app, |e| *e == Entry::Storage);
+        choose(&mut app, |e| *e == Entry::SwitchBox(true));
+        assert_eq!(file.exists(), saves, "{edition:?}");
+        send(&mut app, Command::Back);
+        send(&mut app, Command::Back);
+    }
+}

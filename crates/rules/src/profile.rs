@@ -289,6 +289,11 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// Changing the storage box saves the game in Gen 1–2.
+    pub fn box_change_saves(&self) -> bool {
+        self.gen_no() <= 2
+    }
+
     /// Move-teaching items are not used up from Gen 5.
     pub fn machines_reusable(&self) -> bool {
         self.gen_no() >= 5

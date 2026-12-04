@@ -1963,6 +1963,11 @@ impl Session {
             }
             Entry::SwitchBox(next) => {
                 self.storage.cycle(if next { 1 } else { -1 });
+                if data.profile.box_change_saves() {
+                    // Gen 1–2: changing the box writes the save.
+                    self.write_save(data, save);
+                    self.log.push(text::t(&data.pack, "ui.saved"));
+                }
                 self.overworld_menu(data);
             }
             Entry::GiveMenu => {
