@@ -1676,3 +1676,58 @@ fn save_slots_can_be_copied_and_deleted() {
     assert!(base.exists(), "the active slot stays");
     assert_eq!(session(&app).party.len(), 1);
 }
+
+#[test]
+fn flying_returns_to_visited_places_and_they_are_saved() {
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("fly");
+    let place = |app: &mut App, map: &str, at: Point| {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let w = s.world.as_mut().unwrap();
+        w.map = id(map);
+        w.pos = at;
+    };
+    // No fly move yet: the entry stays disabled.
+    let fly_enabled = |app: &App| {
+        session(app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::FlyMenu && e.enabled)
+    };
+    place(&mut app, "demo:hearthvale", Point::new(8, 6));
+    walk(&mut app, Up, 1);
+    assert!(session(&app).visited.contains(&id("demo:hearthvale")));
+    place(&mut app, "demo:route1", Point::new(12, 14));
+    walk(&mut app, Down, 1);
+    assert!(!fly_enabled(&app));
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let filler = s.party[0].moves[0].clone();
+        s.party[0].moves[0] = monforge_domain::MoveSlot {
+            id: id("demo:gale_glide"),
+            ..filler
+        };
+    }
+    // Reopening the menu refreshes it.
+    choose(&mut app, |e| *e == Entry::Team);
+    send(&mut app, Command::Back);
+    assert!(fly_enabled(&app), "{:?}", session(&app).menu);
+    choose(&mut app, |e| *e == Entry::FlyMenu);
+    // The current map is listed but cannot be chosen.
+    assert!(
+        session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::FlyTo(id("demo:route1")) && !e.enabled)
+    );
+    choose(&mut app, |e| *e == Entry::FlyTo(id("demo:hearthvale")));
+    assert_eq!(at(&app), ("demo:hearthvale".to_string(), Point::new(8, 5)));
+    assert!(session(&app).can_walk());
+
+    // Destinations survive a save and reload.
+    send(&mut app, Command::Save);
+    let save = save_path_of(&app);
+    drop(app);
+    let resumed = self::app(&save, true);
+    assert_eq!(session(&resumed).visited.len(), 2);
+}

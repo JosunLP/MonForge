@@ -459,6 +459,10 @@ pub struct MapDef {
     /// Neighbouring maps reached by walking off an edge.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub connections: Vec<Connection>,
+    /// Landing point for flying (concept §8.10): the map becomes a fly
+    /// destination once visited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fly_point: Option<Point>,
 }
 
 impl MapDef {

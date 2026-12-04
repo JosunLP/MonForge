@@ -173,6 +173,10 @@ pub enum Entry {
     TossPick(ContentId),
     /// Bag: throws this many of the chosen item away.
     Toss(u16),
+    /// Overworld: opens the list of fly destinations.
+    FlyMenu,
+    /// Fly: travels to this map's fly point.
+    FlyTo(ContentId),
     /// Overworld: opens the creature register.
     Register,
     /// Creature register: shows species `n` (index in content order).
@@ -254,6 +258,8 @@ pub enum FieldMenu {
     /// A move tutor: member `n` knows four moves; choosing the one to
     /// forget for the new move.
     TutorForget(Tutor, usize, ContentId),
+    /// Choosing a fly destination.
+    Fly,
     /// Rearranging the items in the bag.
     Arrange,
     /// Choosing a boxed creature to release.
@@ -406,6 +412,8 @@ pub struct Session {
     pub pending_moves: Vec<(usize, ContentId)>,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
+    /// Visited maps with a fly point (fly destinations, concept §8.10).
+    pub visited: BTreeSet<ContentId>,
     /// The player's item order in the bag (concept §8.12).
     pub bag_order: Vec<ContentId>,
     /// Steps towards the next friendship point (concept §8.8).
@@ -461,6 +469,7 @@ impl Session {
             menu_focus: None,
             pending_moves: Vec::new(),
             register: CreatureRegister::default(),
+            visited: BTreeSet::new(),
             bag_order: Vec::new(),
             encounter: None,
             last_repel: None,
@@ -1460,6 +1469,7 @@ impl Session {
             daycare: self.daycare.clone(),
             eggs: self.eggs.clone(),
             register: self.register.clone(),
+            visited: self.visited.clone(),
             bag_order: self.bag_order.clone(),
             settings: self.settings,
         }
@@ -1688,6 +1698,7 @@ impl Session {
         self.daycare = save.daycare;
         self.eggs = save.eggs;
         self.register = save.register;
+        self.visited = save.visited;
         self.bag_order = save.bag_order;
         self.settings = save.settings;
         self.flags = save.flags;

@@ -87,6 +87,7 @@ impl Session {
         self.submenu = Submenu::Main;
         self.field_menu = FieldMenu::Main;
         self.world_version += 1;
+        self.note_visit(data);
         if self.script.is_some() && self.dialog.is_none() {
             self.run_script(data);
         } else {
@@ -803,6 +804,24 @@ impl Session {
                 self.set_menu(prompt, menu);
                 return;
             }
+            FieldMenu::Fly => {
+                let here = self.world.as_ref().map(|w| w.map.clone());
+                let mut menu: Vec<MenuEntry> = self
+                    .fly_destinations(data)
+                    .into_iter()
+                    .map(|m| {
+                        let name = data
+                            .pack
+                            .map(&m)
+                            .map_or_else(|| m.to_string(), |d| text::tr(&data.pack, &d.name));
+                        let enabled = Some(&m) != here.as_ref();
+                        entry(name, Entry::FlyTo(m), enabled)
+                    })
+                    .collect();
+                menu.push(back());
+                self.set_menu(text::t(&data.pack, "ui.field.fly_where"), menu);
+                return;
+            }
             FieldMenu::Tutor(ref tutor) => {
                 let mut menu: Vec<MenuEntry> = self
                     .party
@@ -928,6 +947,11 @@ impl Session {
                     !self.party.is_empty(),
                 ),
                 entry(text::t(&data.pack, "ui.menu.bag"), Entry::Bag, true),
+                entry(
+                    text::t(&data.pack, "ui.field.fly_menu"),
+                    Entry::FlyMenu,
+                    self.can_fly(data),
+                ),
                 entry(
                     text::t(&data.pack, "ui.menu.register"),
                     Entry::Register,
@@ -1061,6 +1085,7 @@ impl Session {
         let outcome = world.step_with(&data.pack, dir, &check, &mut self.rng, rules);
         self.world = Some(world);
         self.world_version += 1;
+        self.note_visit(data);
         if !matches!(outcome, StepOutcome::Blocked) {
             self.breeding_step(data);
             self.friendship_step(data);
@@ -1353,6 +1378,45 @@ impl Session {
         }
     }
 
+    /// Remembers the current map as a fly destination if it has a fly
+    /// point (concept §8.10).
+    fn note_visit(&mut self, data: &GameData) {
+        if let Some(w) = &self.world
+            && data.pack.map(&w.map).is_some_and(|m| m.fly_point.is_some())
+            && !self.visited.contains(&w.map)
+        {
+            self.visited.insert(w.map.clone());
+        }
+    }
+
+    /// Visited fly destinations in content order.
+    fn fly_destinations(&self, data: &GameData) -> Vec<ContentId> {
+        data.pack
+            .maps
+            .values()
+            .filter(|m| m.fly_point.is_some() && self.visited.contains(&m.id))
+            .map(|m| m.id.clone())
+            .collect()
+    }
+
+    /// Flying is possible: outdoors, a healthy member knows a fly move,
+    /// its flag (if any) is set and another destination was visited.
+    fn can_fly(&self, data: &GameData) -> bool {
+        let Some(w) = &self.world else {
+            return false;
+        };
+        let outdoor = data.pack.map(&w.map).is_some_and(|m| m.outdoor);
+        let allowed = data
+            .start
+            .as_ref()
+            .and_then(|s| s.field_flags.get(&FieldMove::Fly))
+            .is_none_or(|f| self.flags.contains(f));
+        outdoor
+            && allowed
+            && self.field_user(data, FieldMove::Fly).is_some()
+            && self.fly_destinations(data).iter().any(|m| m != &w.map)
+    }
+
     /// The first healthy party member knowing a move with this field use.
     fn field_user(&self, data: &GameData, field: FieldMove) -> Option<String> {
         self.party
@@ -1419,6 +1483,8 @@ impl Session {
                 world.cut(&data.pack);
             }
             FieldMove::Strength => world.strength = true,
+            // Flying is chosen from the menu, not used on a faced tile.
+            FieldMove::Fly => {}
         }
         self.world_version += 1;
         self.log
@@ -1583,6 +1649,7 @@ impl Session {
                         w.enter(map, to);
                     }
                     self.world_version += 1;
+                    self.note_visit(data);
                 }
                 Op::Shop(items) => {
                     self.field_menu = FieldMenu::Shop(items);
@@ -1987,6 +2054,27 @@ impl Session {
                     self.use_field_item(data, &id);
                 } else {
                     self.open(data, FieldMenu::ItemTarget(id));
+                }
+            }
+            Entry::FlyMenu => {
+                if self.can_fly(data) {
+                    self.open(data, FieldMenu::Fly);
+                }
+            }
+            Entry::FlyTo(map) => {
+                let point = data.pack.map(&map).and_then(|m| m.fly_point);
+                if let Some(point) = point
+                    && self.can_fly(data)
+                    && self.visited.contains(&map)
+                    && let Some(name) = self.field_user(data, FieldMove::Fly)
+                    && let Some(w) = self.world.as_mut()
+                {
+                    w.enter(map, point);
+                    self.world_version += 1;
+                    self.log
+                        .push(text::tf(&data.pack, "ui.field.fly", &[("name", &name)]));
+                    self.save_on_idle = true;
+                    self.open(data, FieldMenu::Main);
                 }
             }
             Entry::TutorMember(i) => {

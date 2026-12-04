@@ -116,6 +116,17 @@
     "field": "surf"
   },
   {
+    "id": "demo:gale_glide",
+    "name": "move.gale_glide",
+    "type": "flying",
+    "category": "physical",
+    "power": 60,
+    "accuracy": 95,
+    "pp": 15,
+    "makes_contact": true,
+    "field": "fly"
+  },
+  {
     "id": "demo:tide_crash",
     "name": "move.tide_crash",
     "type": "water",

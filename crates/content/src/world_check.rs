@@ -125,6 +125,15 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
         }
     }
 
+    if let Some(p) = map.fly_point {
+        if !map.tile(p).walkable() {
+            err(format!("fly point ({}, {}) is not walkable", p.x, p.y));
+        }
+        if !map.outdoor {
+            err("a fly point needs an outdoor map".into());
+        }
+    }
+
     let mut sides = BTreeSet::new();
     for c in &map.connections {
         if !sides.insert(c.side) {

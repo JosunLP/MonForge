@@ -42,6 +42,9 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.slot.prompt", "Spielstand wählen", "Choose a save slot"),
     ("ui.slot.empty", "Platz {slot}: leer", "Slot {slot}: empty"),
     ("ui.slot.copy", "Platz kopieren …", "Copy slot …"),
+    ("ui.field.fly_menu", "Fliegen", "Fly"),
+    ("ui.field.fly_where", "Wohin fliegen?", "Fly where?"),
+    ("ui.field.fly", "{name} fliegt los!", "{name} takes off!"),
     ("ui.slot.delete", "Platz löschen …", "Delete slot …"),
     ("ui.slot.target", "Platz {slot}", "Slot {slot}"),
     (

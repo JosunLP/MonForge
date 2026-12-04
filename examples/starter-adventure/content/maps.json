@@ -3,6 +3,7 @@
   "id": "demo:hearthvale",
   "name": "map.hearthvale",
   "outdoor": true,
+  "fly_point": {"x": 8, "y": 5},
   "tiles": [
    "TTTTTTTTT,TTTTTTTTTT",
    "T........,.........T",
@@ -601,6 +602,7 @@
   "id": "demo:route1",
   "name": "map.route1",
   "outdoor": true,
+  "fly_point": {"x": 12, "y": 15},
   "tiles": [
    "TTTTTTTTTTTTTT",
    "T....TTT..O.cT",

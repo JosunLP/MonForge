@@ -48,6 +48,7 @@ fn broken_maps_and_trainers_are_reported() {
                   ],
                   "encounters": { "rate": 0, "slots": [{ "species": "x:a", "min_level": 5, "max_level": 2, "weight": 0 }] },
                   "connections": [{ "side": "up", "map": "x:void" }, { "side": "up", "map": "x:m" }],
+                  "fly_point": { "x": 0, "y": 0 },
                   "encounter_tables": [
                     { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1, "time": ["night"] }] },
                     { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1, "swarm": true }] },
@@ -95,6 +96,8 @@ fn broken_maps_and_trainers_are_reported() {
         "has no headbutt trees",
         "has no swarms",
         "has no move tutors",
+        "fly point (0, 0) is not walkable",
+        "a fly point needs an outdoor map",
         "has no move reminder",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");

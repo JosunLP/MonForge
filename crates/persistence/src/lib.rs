@@ -100,6 +100,9 @@ pub struct SaveGame {
     /// Player settings (older saves use the defaults).
     #[serde(default)]
     pub settings: Settings,
+    /// Maps with a fly point the player has visited (fly destinations).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub visited: BTreeSet<ContentId>,
 }
 
 /// Player settings stored with the save (concept §14).
@@ -504,6 +507,7 @@ mod tests {
             eggs: Vec::new(),
             language: None,
             register: Default::default(),
+            visited: Default::default(),
             bag_order: Vec::new(),
             settings: Settings::default(),
         }

@@ -277,6 +277,8 @@ pub enum FieldMove {
     /// Shakes a tree; a wild creature may fall out (Gold/Silver, Crystal,
     /// HeartGold/SoulSilver).
     Headbutt,
+    /// Flies to a visited map with a landing point; only from outdoor maps.
+    Fly,
 }
 
 const fn default_target() -> MoveTarget {
