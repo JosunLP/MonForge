@@ -957,6 +957,7 @@ impl Session {
                 .then(|| self.party.iter().find(|c| !c.is_fainted()).map(|c| c.level))
                 .flatten(),
             rate_percent: self.lead_encounter_rate(data),
+            season: self.clock.season(),
             swarm: data.profile.gen_no() >= 2
                 && self.world.as_ref().is_some_and(|w| {
                     monforge_world::swarm_map(data.pack.maps.values(), self.clock.day())

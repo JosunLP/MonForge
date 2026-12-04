@@ -66,6 +66,9 @@ pub enum Step {
         times: Vec<monforge_domain::TimeOfDay>,
         #[serde(default)]
         weekdays: Vec<crate::Weekday>,
+        /// Seasons (Black/White and Black 2/White 2 only).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        seasons: Vec<crate::Season>,
         #[serde(default)]
         then: Vec<Step>,
         #[serde(default, rename = "else")]
@@ -362,12 +365,14 @@ impl ScriptRunner {
                 Step::IfTime {
                     times,
                     weekdays,
+                    seasons,
                     then,
                     otherwise,
                 } => {
                     let clock = ctx.clock();
                     let cond = (times.is_empty() || times.contains(&clock.time_of_day()))
-                        && (weekdays.is_empty() || weekdays.contains(&clock.weekday()));
+                        && (weekdays.is_empty() || weekdays.contains(&clock.weekday()))
+                        && (seasons.is_empty() || seasons.contains(&clock.season()));
                     let body = branch(cond, then, otherwise);
                     self.frames.push((body, 0));
                     continue;

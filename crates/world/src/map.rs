@@ -212,6 +212,10 @@ pub struct EncounterSlot {
     /// Times of day the slot is active (Gen 2+); empty means always.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub time: Vec<TimeOfDay>,
+    /// Seasons the slot is active in (Black/White, Black 2/White 2); empty
+    /// means always.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seasons: Vec<crate::Season>,
     /// Only active while the map has a swarm (Gen 2+, concept §8.7).
     #[serde(default, skip_serializing_if = "is_false")]
     pub swarm: bool,
@@ -229,7 +233,9 @@ impl EncounterSlot {
 
     /// Active under these rules: time of day and swarm.
     pub fn active(&self, rules: &EncounterRules) -> bool {
-        self.active_at(rules.time) && (!self.swarm || rules.swarm)
+        self.active_at(rules.time)
+            && (!self.swarm || rules.swarm)
+            && (self.seasons.is_empty() || self.seasons.contains(&rules.season))
     }
 }
 
@@ -319,6 +325,8 @@ pub struct EncounterRules {
     pub rate_percent: u16,
     /// The map has a swarm: swarm slots are active.
     pub swarm: bool,
+    /// The current season (only seasonal slots care).
+    pub season: crate::Season,
 }
 
 impl Default for EncounterRules {
@@ -328,6 +336,7 @@ impl Default for EncounterRules {
             repel_level: None,
             rate_percent: 100,
             swarm: false,
+            season: crate::Season::Spring,
         }
     }
 }

@@ -34,6 +34,29 @@ impl Weekday {
     ];
 }
 
+/// Season (Black/White and Black 2/White 2): each month of 30 game days
+/// is one season, starting with spring (concept §8.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Season {
+    Spring,
+    Summer,
+    Autumn,
+    Winter,
+}
+
+impl Season {
+    pub const ALL: [Season; 4] = [
+        Season::Spring,
+        Season::Summer,
+        Season::Autumn,
+        Season::Winter,
+    ];
+}
+
+/// Game days per month (one season each).
+pub const DAYS_PER_SEASON: u64 = 30;
+
 /// Game time in milliseconds since midnight of day 0.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameClock {
@@ -84,6 +107,11 @@ impl GameClock {
     pub const fn weekday(self) -> Weekday {
         Weekday::ALL[(self.day() % 7) as usize]
     }
+
+    /// The season: spring for days 0–29, summer for 30–59, and so on.
+    pub const fn season(self) -> Season {
+        Season::ALL[((self.day() / DAYS_PER_SEASON) % 4) as usize]
+    }
 }
 
 #[cfg(test)]
@@ -104,6 +132,17 @@ mod tests {
         let mut r = GameClock::at_hour(9);
         r.advance(3_600_000, 1);
         assert_eq!(r.hour(), 10);
+    }
+
+    #[test]
+    fn seasons_change_every_thirty_days() {
+        let on = |day: u64| GameClock { millis: day * DAY }.season();
+        assert_eq!(on(0), Season::Spring);
+        assert_eq!(on(29), Season::Spring);
+        assert_eq!(on(30), Season::Summer);
+        assert_eq!(on(60), Season::Autumn);
+        assert_eq!(on(119), Season::Winter);
+        assert_eq!(on(120), Season::Spring);
     }
 
     #[test]

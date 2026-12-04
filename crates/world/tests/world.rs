@@ -817,3 +817,42 @@ fn swarm_slots_appear_only_on_the_swarming_map() {
     );
     assert_eq!(swarm_map([&calm], 4), None);
 }
+
+#[test]
+fn scripts_and_encounter_slots_follow_the_season() {
+    let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
+        { "op": "if_time", "seasons": ["winter"],
+          "then": [{ "op": "say", "text": "Snow!" }],
+          "else": [{ "op": "say", "text": "No snow." }] }
+    ]))
+    .unwrap();
+    let say = |day: u64| {
+        let mut clock = GameClock::at_hour(12);
+        clock.advance(day * 24 * 3_600_000, 1);
+        ScriptRunner::new(None, steps.clone()).next(&At(clock))
+    };
+    assert_eq!(say(0), Some(Op::Say("No snow.".into())));
+    assert_eq!(say(95), Some(Op::Say("Snow!".into())));
+
+    let field: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:field", "name": "Field", "tiles": ["\"\""],
+        "encounters": { "rate": 100, "slots": [
+            { "species": "t:mole", "min_level": 3, "max_level": 3, "weight": 1, "seasons": ["spring", "summer"] },
+            { "species": "t:bat", "min_level": 3, "max_level": 3, "weight": 1, "seasons": ["winter"] }
+        ] }
+    }))
+    .unwrap();
+    let table = field.table(EncounterMethod::Grass).unwrap();
+    let roll = |season| {
+        table.roll(
+            EncounterRules {
+                season,
+                ..EncounterRules::default()
+            },
+            &mut Rng::new(3, 1),
+        )
+    };
+    assert_eq!(roll(Season::Summer), Some((id("mole"), 3)));
+    assert_eq!(roll(Season::Winter), Some((id("bat"), 3)));
+    assert_eq!(roll(Season::Autumn), None);
+}

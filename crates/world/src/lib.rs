@@ -15,7 +15,7 @@ pub mod script;
 mod state;
 mod trainer;
 
-pub use clock::{GameClock, Weekday};
+pub use clock::{DAYS_PER_SEASON, GameClock, Season, Weekday};
 pub use map::{
     Connection, Direction, EncounterMethod, EncounterRules, EncounterSlot, EncounterTable, MapDef,
     NpcDef, Point, Tile, Warp, swarm_map,

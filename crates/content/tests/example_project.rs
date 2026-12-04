@@ -607,7 +607,8 @@ fn broken_random_and_wait_steps_are_reported() {
                 { "op": "wait", "millis": 0 },
                 { "op": "reset_trainer", "trainer": "x:nobody" },
                 { "op": "friendship", "amount": 0 },
-                { "op": "if_time" } ] } ] }]"#,
+                { "op": "if_time" },
+                { "op": "if_time", "seasons": ["winter"] } ] } ] }]"#,
     )])
     .unwrap();
     let messages: Vec<String> = pack
@@ -620,7 +621,8 @@ fn broken_random_and_wait_steps_are_reported() {
         .collect();
     for expected in [
         "random_var needs min ≤ max",
-        "if_time needs times or weekdays",
+        "if_time needs times, weekdays or seasons",
+        "has no seasons",
         "wait needs 1 to 60000",
         "unknown trainer `x:nobody`",
         "a friendship change must not be 0",

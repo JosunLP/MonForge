@@ -203,6 +203,12 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
             if s.weight == 0 {
                 err("encounter weight must be above 0".into());
             }
+            if !s.seasons.is_empty() && !profile.has_seasons() {
+                err(format!(
+                    "profile {} has no seasons (Black/White, Black 2/White 2)",
+                    profile.edition
+                ));
+            }
             if s.swarm && profile.generation() < Generation::Gen2 {
                 err(format!(
                     "profile {} has no swarms (Gen 2+)",
@@ -312,10 +318,19 @@ fn check_step(pack: &ContentPack, profile: &RuleProfile, step: &Step) -> Option<
             "profile {} has no game clock (Gen 2+)",
             profile.edition
         )),
+        Step::IfTime { seasons, .. } if !seasons.is_empty() && !profile.has_seasons() => {
+            Some(format!(
+                "profile {} has no seasons (Black/White, Black 2/White 2)",
+                profile.edition
+            ))
+        }
         Step::IfTime {
-            times, weekdays, ..
-        } if times.is_empty() && weekdays.is_empty() => {
-            Some("if_time needs times or weekdays".into())
+            times,
+            weekdays,
+            seasons,
+            ..
+        } if times.is_empty() && weekdays.is_empty() && seasons.is_empty() => {
+            Some("if_time needs times, weekdays or seasons".into())
         }
         Step::Wait { millis } if *millis == 0 || *millis > 60_000 => {
             Some("wait needs 1 to 60000 milliseconds".into())
