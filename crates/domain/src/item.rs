@@ -168,6 +168,8 @@ pub enum HeldEffect {
     BreedStat { stat: crate::Stat },
     /// Breeding: `count` IVs are inherited instead of three.
     BreedIvCount { count: u8 },
+    /// More experience for the holder (lucky-egg-like, Gen 2+): +percent.
+    ExpBoost { percent: u16 },
 }
 
 /// An item definition (content).

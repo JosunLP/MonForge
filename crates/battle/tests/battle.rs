@@ -419,3 +419,40 @@ fn golden_replay_is_stable_across_platforms() {
 }
 
 const GOLDEN: &str = "86e0b4e6aa18cfaa";
+
+#[test]
+fn traded_creatures_gain_more_experience() {
+    let dex = dex();
+    let gained = |trainer_id: Option<u32>| {
+        let fox = make(&dex, "fox", 15, 1);
+        let wild = make(&dex, "fish", 2, 2);
+        let (mut battle, _) = Battle::new(
+            profile(),
+            &dex,
+            BattleKind::Wild,
+            [("A".into(), vec![fox]), ("wild".into(), vec![wild])],
+            9,
+        )
+        .unwrap();
+        if let Some(id) = trainer_id {
+            battle.set_trainer_id(0, id);
+        }
+        let mut amount = 0;
+        while !battle.is_over() {
+            for e in battle
+                .play_turn(&dex, [Action::mv(1), Action::mv(0)])
+                .unwrap()
+            {
+                if let BattleEvent::ExperienceGained { amount: a, .. } = e {
+                    amount += a;
+                }
+            }
+        }
+        amount
+    };
+    let own = gained(None);
+    assert!(own > 0);
+    // The fox has trainer id 0 in its origin: same id, no bonus.
+    assert_eq!(gained(Some(0)), own);
+    assert_eq!(gained(Some(7)), own * 3 / 2);
+}

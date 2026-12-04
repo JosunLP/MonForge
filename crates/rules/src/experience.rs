@@ -74,6 +74,35 @@ pub fn exp_yield(
     }
 }
 
+/// Bonuses applied after [`exp_yield`] (concept §8.1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExpBonus {
+    /// The receiver came from another trainer.
+    pub traded: bool,
+    /// ... from a game of another language (Gen 4+).
+    pub international: bool,
+    /// Held-item bonus in percent (lucky-egg-like, Gen 2+).
+    pub held_percent: u16,
+}
+
+/// Applies trade and held-item bonuses, truncating after each factor:
+/// traded ×1.5 (all generations), from Gen 4 ×1.7 for a game of another
+/// language; then the held item (Gen 2+).
+pub fn apply_exp_bonus(profile: &RuleProfile, amount: u32, bonus: ExpBonus) -> u32 {
+    let mut a = u64::from(amount);
+    if bonus.traded {
+        a = if bonus.international && profile.gen_no() >= 4 {
+            a * 17 / 10
+        } else {
+            a * 3 / 2
+        };
+    }
+    if bonus.held_percent > 0 && profile.gen_no() >= 2 {
+        a = a * (100 + u64::from(bonus.held_percent)) / 100;
+    }
+    a.min(u64::from(u32::MAX)) as u32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +144,42 @@ mod tests {
         // 64 base, level 10, wild: 64*10/7 = 91
         assert_eq!(exp_yield(&xy, 64, 10, 5, false, 1), 91);
         assert_eq!(exp_yield(&xy, 64, 10, 5, true, 1), 137);
+    }
+
+    #[test]
+    fn trade_and_held_bonuses_follow_the_generation() {
+        let p = |e| RuleProfile::new(e, Compatibility::EditionAccurate);
+        let traded = ExpBonus {
+            traded: true,
+            ..ExpBonus::default()
+        };
+        let abroad = ExpBonus {
+            international: true,
+            ..traded
+        };
+        let egg = ExpBonus {
+            held_percent: 50,
+            ..ExpBonus::default()
+        };
+        let both = ExpBonus {
+            held_percent: 50,
+            ..abroad
+        };
+        assert_eq!(apply_exp_bonus(&p(Edition::RedBlue), 91, traded), 136);
+        assert_eq!(apply_exp_bonus(&p(Edition::RedBlue), 91, abroad), 136);
+        assert_eq!(
+            apply_exp_bonus(&p(Edition::RedBlue), 91, egg),
+            91,
+            "no held items"
+        );
+        assert_eq!(apply_exp_bonus(&p(Edition::Emerald), 91, abroad), 136);
+        assert_eq!(apply_exp_bonus(&p(Edition::DiamondPearl), 91, abroad), 154);
+        // 91 × 1.7 = 154, × 1.5 = 231.
+        assert_eq!(apply_exp_bonus(&p(Edition::XY), 91, both), 231);
+        assert_eq!(
+            apply_exp_bonus(&p(Edition::XY), 91, ExpBonus::default()),
+            91
+        );
     }
 
     #[test]

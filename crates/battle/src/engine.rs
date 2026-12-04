@@ -10,7 +10,7 @@ use monforge_rules::{
     damage::{DamageInput, WeatherModifier, calc_damage},
     escape::{Escape, escape},
     evolution::{creature_stats, friendship_on_faint, friendship_on_level_up, gain_friendship},
-    experience::{exp_for_level, exp_yield},
+    experience::{ExpBonus, apply_exp_bonus, exp_for_level, exp_yield},
     stats::{accuracy_stage, apply_stage, hit_threshold_classic},
     typechart::effectiveness,
 };
@@ -512,6 +512,10 @@ pub struct Side {
     /// Entry hazards on this side with their layers.
     #[serde(default)]
     pub hazards: Vec<(Hazard, u8)>,
+    /// The trainer's id: creatures from another id count as traded for
+    /// experience. `None`: no trade bonus.
+    #[serde(default)]
+    pub trainer_id: Option<u32>,
 }
 
 /// A screen on one side of the field.
@@ -686,6 +690,7 @@ impl Battle {
                 bag: Vec::new(),
                 screens: Vec::new(),
                 hazards: Vec::new(),
+                trainer_id: None,
             })
         };
         let sides = [build(0, n0, p0)?, build(1, n1, p1)?];
@@ -716,6 +721,11 @@ impl Battle {
             battle.on_entry(pos, &mut events);
         }
         Ok((battle, events))
+    }
+
+    /// Sets the trainer id of a side (trade experience bonus).
+    pub fn set_trainer_id(&mut self, side: SideId, id: u32) {
+        self.sides[side as usize].trainer_id = Some(id);
     }
 
     /// Gives a side a bag of items usable during the battle.
@@ -3613,6 +3623,7 @@ impl Battle {
         let profile = self.profile.clone();
 
         let side = &mut self.sides[receiver as usize];
+        let owner = side.trainer_id;
         let participants: Vec<usize> = side
             .party
             .iter()
@@ -3636,6 +3647,25 @@ impl Battle {
                 c.creature.level,
                 trainer,
                 count,
+            );
+            let traded = owner.is_some_and(|id| id != c.creature.origin.trainer_id);
+            let held_percent = c
+                .held_effects
+                .iter()
+                .map(|h| match h {
+                    HeldEffect::ExpBoost { percent } => *percent,
+                    _ => 0,
+                })
+                .max()
+                .unwrap_or(0);
+            let amount = apply_exp_bonus(
+                &profile,
+                amount,
+                ExpBonus {
+                    traded,
+                    international: traded && c.creature.origin.language.is_some(),
+                    held_percent,
+                },
             );
             c.creature.experience = c.creature.experience.saturating_add(amount);
             events.push(BattleEvent::ExperienceGained {

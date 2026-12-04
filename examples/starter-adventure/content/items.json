@@ -13,6 +13,7 @@
   {"id": "demo:echo_orb", "name": "item.echo_orb", "category": "ball", "price": 1000, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096, "bonus": [{"kind": "caught", "modifier": 12288}]}},
   {"id": "demo:cozy_orb", "name": "item.cozy_orb", "category": "ball", "price": 300, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096, "after_catch": [{"kind": "heal"}, {"kind": "friendship", "value": 200}, {"kind": "friendship_bonus", "amount": 1}]}},
   {"id": "demo:chime_charm", "name": "item.chime_charm", "category": "held", "price": 1500, "held": [{"kind": "friendship_boost", "percent": 150}]},
+  {"id": "demo:sage_shell", "name": "item.sage_shell", "category": "held", "price": 3000, "held": [{"kind": "exp_boost", "percent": 50}]},
   {"id": "demo:honey_bun", "name": "item.honey_bun", "category": "other", "price": 300, "use_effect": {"kind": "treat"}, "friendship": 10},
   {"id": "demo:moss_wrap", "name": "item.moss_wrap", "category": "held", "price": 2000, "held": [{"kind": "leftovers", "denominator": 16}]},
   {"id": "demo:ember_charm", "name": "item.ember_charm", "category": "held", "price": 1000, "held": [{"kind": "type_boost", "type": "fire", "percent": 20}]},

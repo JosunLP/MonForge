@@ -911,6 +911,9 @@ impl ContentPack {
                             profile.edition
                         ),
                     ),
+                    HeldEffect::ExpBoost { percent } if *percent == 0 => {
+                        err(&i.id, "exp boost percent must be above 0".into())
+                    }
                     HeldEffect::FriendshipBoost { percent } if *percent == 0 => {
                         err(&i.id, "friendship boost percent must be above 0".into())
                     }
