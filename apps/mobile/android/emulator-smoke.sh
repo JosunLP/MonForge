@@ -35,30 +35,40 @@ wait_drawn() {
         sleep 2
     done
     echo "the starting window is still shown" >&2
+    return 1
 }
 
 adb wait-for-device
 adb install -r "$APK"
-adb logcat -c
-# Wait until the renderer is up (software Vulkan can take a while on a
-# busy runner). A start that never reaches the renderer is retried once.
-started=no
-for attempt in 1 2; do
-    adb shell am start -W -n "$PKG/android.app.NativeActivity"
-    for _ in $(seq 1 40); do
-        if adb logcat -d | grep -qiE "wgpu|bevy_render|AdapterInfo"; then
-            started=yes
-            break
+# Start the app and wait until the renderer is up and the first frame
+# replaced the starting window (software Vulkan can take a while on a
+# busy runner, and now and then the first frame never arrives). A start
+# that gets stuck is retried from scratch.
+launch() {
+    for attempt in 1 2 3; do
+        adb logcat -c || true
+        adb shell am start -W -n "$PKG/android.app.NativeActivity" || true
+        started=no
+        for _ in $(seq 1 40); do
+            if adb logcat -d | grep -qiE "wgpu|bevy_render|AdapterInfo"; then
+                started=yes
+                break
+            fi
+            sleep 3
+        done
+        if [ "$started" = yes ]; then
+            sleep 20
+            wait_drawn && return 0
         fi
-        sleep 3
+        echo "attempt $attempt: the app did not come up, restarting it" >&2
+        adb shell am force-stop "$PKG"
+        sleep 5
     done
-    [ "$started" = yes ] && break
-    echo "attempt $attempt: renderer did not start, restarting the app" >&2
-    adb shell am force-stop "$PKG"
-    sleep 5
-done
-sleep 20
-wait_drawn
+    echo "the app never drew its first frame" >&2
+    return 1
+}
+
+launch
 adb shell pidof "$PKG" || { echo "the app is not running" >&2; exit 1; }
 adb exec-out screencap -p > "$OUT/1-title.png"
 
@@ -93,7 +103,11 @@ for attempt in 1 2 3; do
     echo "attempt $attempt: no save written, tapping again" >&2
     adb shell am start -n "$PKG/android.app.NativeActivity"
     sleep 10
-    wait_drawn
+    # A frozen app is started afresh; it then shows the title again.
+    if ! wait_drawn; then
+        adb shell am force-stop "$PKG"
+        launch
+    fi
 done
 cat "$OUT/files.txt"
 [ "$saved" = yes ] || { echo "no save was written" >&2; exit 1; }
