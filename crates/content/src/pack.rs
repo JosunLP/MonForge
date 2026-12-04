@@ -1,7 +1,7 @@
 use crate::Diagnostic;
 use monforge_domain::{
     AbilityDef, AbilityEffect, BallBonus, CatchEffect, ContentId, Dex, EggGroup, HeldEffect,
-    ItemDef, MoveCategory, MoveDef, MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
+    ItemDef, MoveCategory, MoveDef, MoveEffect, MoveTarget, SpeciesDef, UseEffect, Vanish, Weather,
 };
 use monforge_rules::RuleProfile;
 use monforge_world::{MapDef, MapSource, TrainerDef};
@@ -599,6 +599,24 @@ impl ContentPack {
                     MoveEffect::Charge { .. } if m.category == MoveCategory::Status => {
                         err(&m.id, "a charging move must deal damage".into())
                     }
+                    MoveEffect::HitsVanished { .. } if !profile.has_vanish_hits() => err(
+                        &m.id,
+                        format!(
+                            "profile {} has no moves that reach vanished creatures (Gen 2+)",
+                            profile.edition
+                        ),
+                    ),
+                    MoveEffect::Charge {
+                        vanish: Some(Vanish::Underwater),
+                        ..
+                    }
+                    | MoveEffect::HitsVanished {
+                        vanish: Vanish::Underwater,
+                        ..
+                    } if profile.gen_no() < 3 => err(
+                        &m.id,
+                        format!("profile {} has no diving (Gen 3+)", profile.edition),
+                    ),
                     MoveEffect::Pursuit if !profile.has_pursuit() => err(
                         &m.id,
                         format!("profile {} has no pursuit moves (Gen 2+)", profile.edition),
@@ -632,6 +650,7 @@ impl ContentPack {
                     | MoveEffect::WeatherPower { weather, .. }
                     | MoveEffect::Charge {
                         skip_in: Some(weather),
+                        ..
                     } => Some(weather),
                     _ => None,
                 };

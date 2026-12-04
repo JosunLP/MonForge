@@ -507,7 +507,11 @@ fn charging_moves_are_checked() {
         r#"[{ "id": "x:calm", "name": "c", "type": "normal", "category": "status",
               "power": 0, "pp": 10, "effects": [{ "kind": "charge" }] },
             { "id": "x:beam", "name": "b", "type": "grass", "category": "special",
-              "power": 120, "pp": 10, "effects": [{ "kind": "charge", "skip_in": "sun" }] }]"#,
+              "power": 120, "pp": 10, "effects": [{ "kind": "charge", "skip_in": "sun" }] },
+            { "id": "x:dive", "name": "d", "type": "water", "category": "physical",
+              "power": 80, "pp": 10, "effects": [{ "kind": "charge", "vanish": "underwater" }] },
+            { "id": "x:gust", "name": "g", "type": "flying", "category": "special",
+              "power": 40, "pp": 35, "effects": [{ "kind": "hits_vanished", "vanish": "air", "double": true }] }]"#,
     )])
     .unwrap();
     let messages = |e| -> Vec<String> {
@@ -530,6 +534,13 @@ fn charging_moves_are_checked() {
         rb.iter().any(|m| m.contains("weather Sun does not exist")),
         "{rb:?}"
     );
+    assert!(
+        rb.iter().any(|m| m.contains("reach vanished creatures")),
+        "{rb:?}"
+    );
+    let gs = messages(monforge_rules::Edition::GoldSilver);
+    assert!(gs.iter().any(|m| m.contains("no diving")), "{gs:?}");
+    assert!(!gs.iter().any(|m| m.contains("reach vanished")), "{gs:?}");
 }
 
 #[test]

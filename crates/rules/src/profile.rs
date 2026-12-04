@@ -379,6 +379,11 @@ impl RuleProfile {
         self.gen_no() >= 5
     }
 
+    /// Moves that reach vanished creatures exist from Gen 2.
+    pub fn has_vanish_hits(&self) -> bool {
+        self.gen_no() >= 2
+    }
+
     /// Hazard-clearing attacks (rapid-spin-like) exist from Gen 2.
     pub fn has_hazard_clearing(&self) -> bool {
         self.gen_no() >= 2

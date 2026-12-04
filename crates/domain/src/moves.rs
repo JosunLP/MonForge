@@ -57,6 +57,19 @@ const fn hundred() -> u8 {
     100
 }
 
+/// Where a charging creature is out of reach (fly-, dig- and dive-like,
+/// concept §8.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Vanish {
+    /// High in the air.
+    Air,
+    /// Underground.
+    Underground,
+    /// Under water (Gen 3+).
+    Underwater,
+}
+
 /// Reusable effect building blocks (concept §8.4). Special mechanics are
 /// implemented by dedicated handlers in the battle crate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +136,17 @@ pub enum MoveEffect {
     Charge {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         skip_in: Option<crate::Weather>,
+        /// While charging, the user is out of reach: moves miss it unless
+        /// they reach that place (`hits_vanished`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        vanish: Option<Vanish>,
+    },
+    /// Reaches creatures vanished to `vanish` (Gen 2+), with doubled
+    /// power if `double` (gust-against-fly-like).
+    HitsVanished {
+        vanish: Vanish,
+        #[serde(default)]
+        double: bool,
     },
     /// Raises the user's critical-hit chance until it leaves the field
     /// (focus-energy-like): Gen 1 4× the threshold (quartered instead

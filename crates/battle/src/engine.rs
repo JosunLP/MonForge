@@ -2,7 +2,7 @@ use crate::{BattleEvent, MoveBlock};
 use monforge_domain::{
     AbilityEffect, BallBonus, BattleSetting, BattleStat, CatchEffect, ContentId, Creature, Dex,
     Hazard, HeldEffect, MoveCategory, MoveDef, MoveEffect, MoveSlot, MoveTarget, NonVolatileStatus,
-    Screen, StatBlock, Type, UseEffect, Volatile, Weather,
+    Screen, StatBlock, Type, UseEffect, Vanish, Volatile, Weather,
 };
 use monforge_rules::{
     CritStages, Effectiveness, Rng, RuleProfile,
@@ -245,6 +245,9 @@ pub struct Combatant {
     /// strike next turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charging: Option<(u8, Option<Position>)>,
+    /// Out of reach while charging (fly-, dig-, dive-like).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vanished: Option<Vanish>,
     /// Focus energy is active: higher critical-hit chance.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub focused: bool,
@@ -319,6 +322,7 @@ impl Combatant {
             rooted: false,
             focused: false,
             charging: None,
+            vanished: None,
             pivot_ready: false,
             held_by: None,
             item_knocked_off: false,
@@ -452,6 +456,7 @@ impl Combatant {
         self.rooted = false;
         self.focused = false;
         self.charging = None;
+        self.vanished = None;
         self.held_by = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
@@ -1979,6 +1984,7 @@ impl Battle {
         }
         // The strike of a charged move (an interrupted charge is lost).
         let striking = self.combatant_mut(user).charging.take().is_some();
+        self.combatant_mut(user).vanished = None;
         if !self.can_act(user, events) {
             // Confusion may have knocked the user out.
             self.check_faint(dex, user, events);
@@ -2017,16 +2023,18 @@ impl Battle {
                     pos: user,
                     move_id: def.id.clone(),
                 });
-                let skip = def.effects.iter().find_map(|e| match e {
-                    MoveEffect::Charge { skip_in } => Some(*skip_in),
+                let charge = def.effects.iter().find_map(|e| match e {
+                    MoveEffect::Charge { skip_in, vanish } => Some((*skip_in, *vanish)),
                     _ => None,
                 });
                 let weather = self.weather.map(|(w, _)| w);
-                if let Some(skip_in) = skip
+                if let Some((skip_in, vanish)) = charge
                     && !striking
                     && (skip_in.is_none() || skip_in != weather)
                 {
-                    self.combatant_mut(user).charging = Some((slot, chosen));
+                    let c = self.combatant_mut(user);
+                    c.charging = Some((slot, chosen));
+                    c.vanished = vanish;
                     events.push(BattleEvent::Charging {
                         pos: user,
                         move_id: def.id.clone(),
@@ -2057,7 +2065,7 @@ impl Battle {
                 continue;
             }
             if target != user {
-                if !self.accuracy_check(user, target, &mv) {
+                if !self.reaches(target, &mv) || !self.accuracy_check(user, target, &mv) {
                     events.push(BattleEvent::Missed { pos: user, target });
                     continue;
                 }
@@ -2113,6 +2121,19 @@ impl Battle {
         for pos in targets.into_iter().chain([user]) {
             self.check_faint(dex, pos, events);
         }
+    }
+
+    /// The move can reach `target`: it is not vanished, or the move
+    /// reaches its hiding place (Gen 2+).
+    fn reaches(&self, target: Position, mv: &MoveDef) -> bool {
+        let Some(v) = self.combatant(target).vanished else {
+            return true;
+        };
+        self.profile.has_vanish_hits()
+            && mv
+                .effects
+                .iter()
+                .any(|e| matches!(e, MoveEffect::HitsVanished { vanish, .. } if *vanish == v))
     }
 
     /// Switches the user out after a pivot move hit (concept §8.3).
@@ -2348,6 +2369,14 @@ impl Battle {
         } else {
             self.modified_power(user, mv)
         };
+        if let Some(v) = self.combatant(target).vanished
+            && mv.effects.contains(&MoveEffect::HitsVanished {
+                vanish: v,
+                double: true,
+            })
+        {
+            power = power.saturating_mul(2);
+        }
         if self.profile.has_pursuit()
             && mv.effects.contains(&MoveEffect::Pursuit)
             && self.switching.contains(&target)

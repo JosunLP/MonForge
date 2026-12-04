@@ -290,9 +290,27 @@ fn dex() -> TestDex {
         MoveDef {
             effects: vec![MoveEffect::Charge {
                 skip_in: Some(Weather::Sun),
+                vanish: None,
             }],
             accuracy: Some(100),
             ..mv("beam", Type::Grass, Special, 120, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::Charge {
+                skip_in: None,
+                vanish: Some(Vanish::Air),
+            }],
+            accuracy: Some(100),
+            makes_contact: true,
+            ..mv("soar", Type::Flying, Physical, 90, Opponent)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::HitsVanished {
+                vanish: Vanish::Air,
+                double: true,
+            }],
+            accuracy: Some(100),
+            ..mv("gust", Type::Flying, Special, 40, Opponent)
         },
         MoveDef {
             effects: vec![MoveEffect::FocusEnergy],
@@ -751,6 +769,8 @@ fn dex() -> TestDex {
         sp("basker", vec![Type::Normal], 80, &["tackle"], "raindish"),
         sp("frosty", vec![Type::Normal], 80, &["tackle"], "icebody"),
         sp("charger", vec![Type::Grass], 80, &["beam", "tackle"], ""),
+        sp("flyer", vec![Type::Normal], 150, &["soar", "tackle"], ""),
+        sp("gusty", vec![Type::Normal], 50, &["tackle", "gust"], ""),
         sp("pumper", vec![Type::Normal], 100, &["strike", "pump"], ""),
         sp("chaser", vec![Type::Normal], 40, &["chase"], ""),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
@@ -1464,6 +1484,48 @@ fn charging_moves_strike_on_the_next_turn_or_at_once_in_their_weather() {
             .any(|e| matches!(e, BattleEvent::Charging { .. }))
     );
     assert!(damage_to(&log, p(1, 0)) > 0);
+}
+
+#[test]
+fn vanished_creatures_are_only_reached_by_matching_moves() {
+    let d = dex();
+    let first_turn = |profile: RuleProfile, foe_move: u8| {
+        let mut b = battle_in(
+            profile,
+            &d,
+            vec![make(&d, "flyer", 50, 1)],
+            vec![make(&d, "gusty", 50, 2)],
+            1,
+        );
+        b.play_turn(&d, [Action::mv(0), Action::mv(foe_move)])
+            .unwrap()
+    };
+    // Tackle misses the creature up in the air.
+    let log = first_turn(xy(), 0);
+    assert!(log.contains(&BattleEvent::Missed {
+        pos: p(1, 0),
+        target: p(0, 0)
+    }));
+    // Gust reaches it with doubled power.
+    let log = first_turn(xy(), 1);
+    let vanished = damage_to(&log, p(0, 0));
+    assert!(vanished > 0);
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "flyer", 50, 1)],
+        vec![make(&d, "gusty", 50, 2)],
+        1,
+    );
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(1)]).unwrap();
+    let normal = damage_to(&log, p(0, 0));
+    assert!(vanished * 10 >= normal * 17, "{vanished} vs {normal}");
+    // Gen 1: nothing reaches it.
+    let log = first_turn(edition(Edition::RedBlue), 1);
+    assert!(log.contains(&BattleEvent::Missed {
+        pos: p(1, 0),
+        target: p(0, 0)
+    }));
 }
 
 #[test]

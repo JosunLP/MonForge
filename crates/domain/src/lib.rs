@@ -33,7 +33,7 @@ pub use item::{
     BallBonus, BattleSetting, CatchEffect, HeldEffect, ItemCategory, ItemDef, Rod, UseEffect,
 };
 pub use moves::{
-    FieldMove, MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance,
+    FieldMove, MoveCategory, MoveDef, MoveEffect, MoveTarget, StatChange, StatusChance, Vanish,
 };
 pub use register::CreatureRegister;
 pub use species::{EggGroup, GrowthRate, SpeciesDef};
