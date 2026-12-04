@@ -94,6 +94,44 @@ pub struct SaveGame {
     /// listed follow in id order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bag_order: Vec<ContentId>,
+    /// Player settings (older saves use the defaults).
+    #[serde(default)]
+    pub settings: Settings,
+}
+
+/// Player settings stored with the save (concept §14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    /// Music volume in percent (0–100).
+    #[serde(default = "full_volume")]
+    pub music_volume: u8,
+    /// Sound effect volume in percent (0–100).
+    #[serde(default = "full_volume")]
+    pub effects_volume: u8,
+}
+
+fn full_volume() -> u8 {
+    100
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            music_volume: 100,
+            effects_volume: 100,
+        }
+    }
+}
+
+impl Settings {
+    /// The next volume step: 100 → 75 → 50 → 25 → 0 → 100.
+    pub fn next_volume(v: u8) -> u8 {
+        if v == 0 {
+            100
+        } else {
+            v.saturating_sub(25).min(75)
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -444,6 +482,7 @@ mod tests {
             language: None,
             register: Default::default(),
             bag_order: Vec::new(),
+            settings: Settings::default(),
         }
     }
 
@@ -532,6 +571,24 @@ mod tests {
     fn roundtrip() {
         let s = sample();
         assert_eq!(decode(&encode(&s).unwrap()).unwrap(), s);
+    }
+
+    #[test]
+    fn settings_roundtrip_and_default_for_older_saves() {
+        let mut s = sample();
+        s.settings.music_volume = 25;
+        let back = decode(&encode(&s).unwrap()).unwrap();
+        assert_eq!(back.settings.music_volume, 25);
+        assert_eq!(back.settings.effects_volume, 100);
+        // A save written before settings existed.
+        let mut v = serde_json::to_value(sample()).unwrap();
+        v.as_object_mut().unwrap().remove("settings");
+        let old: SaveGame = serde_json::from_value(v).unwrap();
+        assert_eq!(old.settings, Settings::default());
+        let steps: Vec<u8> = std::iter::successors(Some(100), |v| Some(Settings::next_volume(*v)))
+            .take(6)
+            .collect();
+        assert_eq!(steps, vec![100, 75, 50, 25, 0, 100]);
     }
 
     #[test]

@@ -135,6 +135,10 @@ pub enum Entry {
     Sell(ContentId),
     /// Title: switches to the next content language.
     Language,
+    /// Title: steps the music volume.
+    MusicVolume,
+    /// Title: steps the sound effect volume.
+    EffectsVolume,
     /// Title: opens the save-slot menu.
     Slots,
     /// Save-slot menu: loads this slot (1-based) or starts it empty.
@@ -342,6 +346,8 @@ pub struct Session {
     pub slot: u8,
     /// A loaded save asks for this content language.
     pub(crate) language_wanted: Option<String>,
+    /// Player settings such as volumes (stored with the save).
+    pub settings: monforge_persistence::Settings,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
     /// The player's item order in the bag (concept §8.12).
@@ -395,6 +401,7 @@ impl Session {
             script_wait_ms: 0,
             slot: 1,
             language_wanted: None,
+            settings: monforge_persistence::Settings::default(),
             register: CreatureRegister::default(),
             bag_order: Vec::new(),
             encounter: None,
@@ -454,6 +461,24 @@ impl Session {
                     &[("language", &text::language_name(language))],
                 ),
                 entry: Entry::Language,
+                enabled: true,
+            });
+        }
+        for (key, entry, value) in [
+            (
+                "ui.title.music_volume",
+                Entry::MusicVolume,
+                self.settings.music_volume,
+            ),
+            (
+                "ui.title.effects_volume",
+                Entry::EffectsVolume,
+                self.settings.effects_volume,
+            ),
+        ] {
+            menu.push(MenuEntry {
+                label: text::tf(&data.pack, key, &[("percent", &value)]),
+                entry,
                 enabled: true,
             });
         }
@@ -1136,6 +1161,18 @@ impl Session {
                     (Screen::Result, Entry::Continue) => self.after_result(data),
                     (Screen::Title, Entry::NewAdventure) => self.new_adventure(data),
                     (Screen::Title, Entry::Language) => self.language_requested = true,
+                    (Screen::Title, kind @ (Entry::MusicVolume | Entry::EffectsVolume)) => {
+                        let v = if kind == Entry::MusicVolume {
+                            &mut self.settings.music_volume
+                        } else {
+                            &mut self.settings.effects_volume
+                        };
+                        *v = monforge_persistence::Settings::next_volume(*v);
+                        let running = self.battle.is_some();
+                        self.title_menu(data, running);
+                        // Stored with existing progress (an empty game has no save).
+                        self.write_save(data, save);
+                    }
                     (Screen::Title, Entry::ContinueAdventure) => self.enter_overworld(data),
                     (Screen::Title, Entry::Slots) => self.slot_menu(data, save),
                     (Screen::Title, Entry::Slot(n)) => self.switch_slot(data, save, n),
@@ -1330,6 +1367,7 @@ impl Session {
             eggs: self.eggs.clone(),
             register: self.register.clone(),
             bag_order: self.bag_order.clone(),
+            settings: self.settings,
         }
     }
 
@@ -1447,6 +1485,7 @@ impl Session {
         self.eggs = save.eggs;
         self.register = save.register;
         self.bag_order = save.bag_order;
+        self.settings = save.settings;
         self.flags = save.flags;
         self.wins = save.variables.get("wins").copied().unwrap_or(0) as u32;
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;

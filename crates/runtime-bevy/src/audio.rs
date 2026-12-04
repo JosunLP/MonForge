@@ -5,7 +5,7 @@
 //! path (decoding, mixing, output device, suspend/resume) on every
 //! platform without third-party assets.
 
-use crate::session::Presented;
+use crate::session::{Presented, Session};
 use bevy::audio::{AudioSink, AudioSinkPlayback, Volume};
 use bevy::prelude::*;
 use bevy::window::AppLifecycle;
@@ -173,16 +173,47 @@ fn setup(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>) {
     let music = sources.add(source(synth(&melody, Triangle, 220)));
     commands.spawn((
         AudioPlayer::new(music),
-        PlaybackSettings::LOOP.with_volume(Volume::Linear(0.35)),
+        PlaybackSettings::LOOP.with_volume(Volume::Linear(MUSIC_LEVEL)),
         Music,
     ));
     commands.insert_resource(Sounds { sfx });
 }
 
-fn play(mut commands: Commands, mut requests: MessageReader<PlaySfx>, sounds: Res<Sounds>) {
+/// Base music level before the player's volume setting.
+const MUSIC_LEVEL: f32 = 0.35;
+
+/// Linear gain for a volume setting in percent.
+fn gain(percent: u8) -> f32 {
+    f32::from(percent.min(100)) / 100.0
+}
+
+fn play(
+    mut commands: Commands,
+    mut requests: MessageReader<PlaySfx>,
+    sounds: Res<Sounds>,
+    session: Option<Res<Session>>,
+) {
+    let percent = session.map_or(100, |s| s.settings.effects_volume);
     for PlaySfx(kind) in requests.read() {
+        if percent == 0 {
+            continue;
+        }
         if let Some((_, handle)) = sounds.sfx.iter().find(|(k, _)| k == kind) {
-            commands.spawn((AudioPlayer::new(handle.clone()), PlaybackSettings::DESPAWN));
+            commands.spawn((
+                AudioPlayer::new(handle.clone()),
+                PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gain(percent))),
+            ));
+        }
+    }
+}
+
+/// Follows the music volume setting.
+fn music_volume(session: Option<Res<Session>>, mut music: Query<&mut AudioSink, With<Music>>) {
+    let percent = session.map_or(100, |s| s.settings.music_volume);
+    let wanted = Volume::Linear(MUSIC_LEVEL * gain(percent));
+    for mut sink in &mut music {
+        if sink.volume() != wanted {
+            sink.set_volume(wanted);
         }
     }
 }
@@ -224,7 +255,10 @@ impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<PlaySfx>()
             .add_systems(Startup, setup)
-            .add_systems(Update, (event_sounds, play, lifecycle).chain());
+            .add_systems(
+                Update,
+                (event_sounds, play, lifecycle, music_volume).chain(),
+            );
     }
 }
 

@@ -1418,3 +1418,30 @@ fn an_evolution_can_add_an_extra_creature_for_a_ball() {
     assert_eq!(s.bag.get(&id("demo:snare_orb")).copied().unwrap_or(0), 0);
     assert!(s.log.last().unwrap().contains("Team"), "{:?}", s.log.last());
 }
+
+#[test]
+fn volume_settings_step_on_the_title_and_are_saved() {
+    let save = save_file("volume");
+    let mut app = app(&save, false);
+    let label = |app: &App, kind: Entry| {
+        session(app)
+            .menu
+            .iter()
+            .find(|e| e.entry == kind)
+            .map(|e| e.label.clone())
+            .expect("volume entry")
+    };
+    assert_eq!(label(&app, Entry::MusicVolume), "Musik: 100 %");
+    choose(&mut app, |e| *e == Entry::MusicVolume);
+    choose(&mut app, |e| *e == Entry::MusicVolume);
+    choose(&mut app, |e| *e == Entry::EffectsVolume);
+    assert_eq!(label(&app, Entry::MusicVolume), "Musik: 50 %");
+    assert_eq!(label(&app, Entry::EffectsVolume), "Effekte: 75 %");
+    // Settings are stored with progress.
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    send(&mut app, Command::Save);
+    let resumed = self::app(&save, true);
+    let s = session(&resumed);
+    assert_eq!(s.settings.music_volume, 50);
+    assert_eq!(s.settings.effects_volume, 75);
+}

@@ -64,6 +64,16 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "Sprache / Language: {language}",
         "Language / Sprache: {language}",
     ),
+    (
+        "ui.title.music_volume",
+        "Musik: {percent} %",
+        "Music: {percent}%",
+    ),
+    (
+        "ui.title.effects_volume",
+        "Effekte: {percent} %",
+        "Effects: {percent}%",
+    ),
     ("ui.player", "Spieler", "Player"),
     ("ui.back", "Zurück", "Back"),
     ("ui.next", "Weiter", "Next"),
