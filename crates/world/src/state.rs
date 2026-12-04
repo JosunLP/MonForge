@@ -111,7 +111,7 @@ impl WorldState {
     pub fn faced_obstacle(&self, maps: &dyn MapSource) -> Option<Tile> {
         let map = maps.map(&self.map)?;
         let t = self.tile(map, self.pos.step(self.facing));
-        matches!(t, Tile::Cuttable | Tile::Boulder).then_some(t)
+        matches!(t, Tile::Cuttable | Tile::Boulder | Tile::Smashable).then_some(t)
     }
 
     /// Cuts down the faced small tree. Returns whether there was one.
@@ -121,6 +121,37 @@ impl WorldState {
         }
         self.set_tile(self.pos.step(self.facing), Tile::Floor);
         true
+    }
+
+    /// Smashes the faced cracked rock and rolls the map's rock smash table
+    /// (the table rate is the chance per rock; repels do not apply). `None`
+    /// when no rock is faced, `Some(None)` when nothing hid behind it.
+    pub fn smash(
+        &mut self,
+        maps: &dyn MapSource,
+        rules: EncounterRules,
+        rng: &mut Rng,
+    ) -> Option<Option<(ContentId, u8)>> {
+        if self.faced_obstacle(maps) != Some(Tile::Smashable) {
+            return None;
+        }
+        self.set_tile(self.pos.step(self.facing), Tile::Floor);
+        let Some(table) = maps
+            .map(&self.map)
+            .and_then(|m| m.table(EncounterMethod::RockSmash))
+        else {
+            return Some(None);
+        };
+        if !rng.percent(u32::from(table.rate)) {
+            return Some(None);
+        }
+        Some(table.roll(
+            EncounterRules {
+                repel_level: None,
+                ..rules
+            },
+            rng,
+        ))
     }
 
     /// Gets on or off the bike. Only possible on outdoor maps and not

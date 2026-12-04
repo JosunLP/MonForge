@@ -1116,6 +1116,7 @@ impl Session {
         } else {
             match world.faced_obstacle(&data.pack) {
                 Some(Tile::Cuttable) => (FieldMove::Cut, "ui.field.tree", "ui.field.cut"),
+                Some(Tile::Smashable) => (FieldMove::RockSmash, "ui.field.rock", "ui.field.smash"),
                 Some(Tile::Boulder) if !world.strength => {
                     (FieldMove::Strength, "ui.field.boulder", "ui.field.strength")
                 }
@@ -1133,12 +1134,17 @@ impl Session {
                 .push(text::tf(&data.pack, "ui.field.locked", &[("name", &name)]));
             return true;
         }
+        let rules = self.encounter_rules(data);
         let Some(world) = self.world.as_mut() else {
             return false;
         };
+        let mut found = None;
         match field {
             FieldMove::Surf => {
                 world.start_surf(&data.pack, &check);
+            }
+            FieldMove::RockSmash => {
+                found = world.smash(&data.pack, rules, &mut self.rng).flatten();
             }
             FieldMove::Cut => {
                 world.cut(&data.pack);
@@ -1148,6 +1154,9 @@ impl Session {
         self.world_version += 1;
         self.log
             .push(text::tf(&data.pack, done, &[("name", &name)]));
+        if let Some((species, level)) = found {
+            self.start_wild(data, &species, level, Some(EncounterMethod::RockSmash));
+        }
         true
     }
 

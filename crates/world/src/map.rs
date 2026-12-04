@@ -70,6 +70,8 @@ pub enum Tile {
     Counter,
     Cuttable,
     Boulder,
+    /// A cracked rock, broken by rock smash.
+    Smashable,
 }
 
 impl Tile {
@@ -85,6 +87,7 @@ impl Tile {
             '=' => Tile::Counter,
             'c' => Tile::Cuttable,
             'O' => Tile::Boulder,
+            'r' => Tile::Smashable,
             _ => return None,
         })
     }
@@ -231,6 +234,8 @@ pub enum EncounterMethod {
     OldRod,
     GoodRod,
     SuperRod,
+    /// Behind a smashed rock (Gen 2+); the rate is the chance per rock.
+    RockSmash,
 }
 
 impl EncounterMethod {

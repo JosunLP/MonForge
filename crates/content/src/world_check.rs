@@ -211,8 +211,15 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
             }
         }
         let has = |c: char| map.tiles.iter().any(|r| r.contains(c));
+        if method == EncounterMethod::RockSmash && profile.generation() < Generation::Gen2 {
+            err(format!(
+                "profile {} has no rock smash encounters (Gen 2+)",
+                profile.edition
+            ));
+        }
         let (needed, tile) = match method {
             EncounterMethod::Grass => (has('"'), "tall grass"),
+            EncounterMethod::RockSmash => (has('r'), "cracked rock"),
             EncounterMethod::Cave => (has('.') || has(','), "floor or path"),
             _ => (has('~'), "water"),
         };

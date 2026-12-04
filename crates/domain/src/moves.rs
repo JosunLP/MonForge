@@ -272,6 +272,8 @@ pub enum FieldMove {
     Cut,
     /// Lets the player push boulders until the map changes.
     Strength,
+    /// Breaks cracked rocks; a wild creature may hide behind one (Gen 2+).
+    RockSmash,
 }
 
 const fn default_target() -> MoveTarget {

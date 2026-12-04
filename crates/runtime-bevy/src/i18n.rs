@@ -74,6 +74,16 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "Effekte: {percent} %",
         "Effects: {percent}%",
     ),
+    (
+        "ui.field.rock",
+        "Ein rissiger Felsen. Eine Kreatur könnte ihn zertrümmern.",
+        "A cracked rock. A creature could smash it.",
+    ),
+    (
+        "ui.field.smash",
+        "{name} zertrümmert den Felsen!",
+        "{name} smashed the rock!",
+    ),
     ("ui.player", "Spieler", "Player"),
     ("ui.back", "Zurück", "Back"),
     ("ui.next", "Weiter", "Next"),

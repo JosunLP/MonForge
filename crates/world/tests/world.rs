@@ -691,3 +691,53 @@ fn resetting_a_trainer_clears_its_defeat_flag() {
     );
     assert_eq!(runner.next(&vars), None);
 }
+
+#[test]
+fn smashed_rocks_open_the_way_and_may_hide_a_creature() {
+    let quarry: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:quarry", "name": "Quarry",
+        "tiles": ["#####", "#.rr#", "#####"],
+        "encounter_tables": [
+            { "method": "rock_smash", "rate": 50,
+              "slots": [{ "species": "t:mole", "min_level": 7, "max_level": 7, "weight": 1 }] }
+        ]
+    }))
+    .unwrap();
+    let maps = Maps([(quarry.id.clone(), quarry)].into());
+    let mut found = 0;
+    let mut nothing = 0;
+    for seed in 0..40 {
+        let mut rng = Rng::new(seed, 1);
+        let mut w = WorldState::new(id("quarry"), Point::new(1, 1));
+        w.facing = Direction::Right;
+        assert_eq!(w.faced_obstacle(&maps), Some(Tile::Smashable));
+        assert_eq!(
+            w.step(&maps, Direction::Right, &no_flags, &mut rng),
+            StepOutcome::Blocked
+        );
+        let rules = EncounterRules {
+            repel_level: Some(99),
+            ..EncounterRules::default()
+        };
+        match w.smash(&maps, rules, &mut rng) {
+            Some(Some((species, level))) => {
+                assert_eq!((species, level), (id("mole"), 7), "repels do not apply");
+                found += 1;
+            }
+            Some(None) => nothing += 1,
+            None => panic!("a rock was faced"),
+        }
+        assert_eq!(
+            w.step(&maps, Direction::Right, &no_flags, &mut rng),
+            StepOutcome::Moved
+        );
+    }
+    assert!(found > 0 && nothing > 0, "{found} / {nothing}");
+    // Nothing to smash on open floor.
+    let mut w = WorldState::new(id("quarry"), Point::new(1, 1));
+    w.facing = Direction::Left;
+    assert_eq!(
+        w.smash(&maps, EncounterRules::default(), &mut Rng::new(1, 1)),
+        None
+    );
+}
