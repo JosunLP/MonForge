@@ -89,6 +89,10 @@ pub enum Entry {
     /// Battle: struggle when no move has PP left.
     Struggle,
     Continue,
+    /// After a battle: forgets the move in this slot for the new one.
+    Forget(u8),
+    /// After a battle: does not learn the new move.
+    KeepMoves,
     /// Overworld: opens a party member's details.
     Member(u8),
     /// Overworld: makes the selected member the lead.
@@ -362,6 +366,9 @@ pub struct Session {
     /// Entry the cursor starts on in the current menu (default: the first
     /// enabled one).
     pub menu_focus: Option<usize>,
+    /// Moves party members could not learn with four known moves
+    /// (party index, move); asked about after the battle.
+    pub pending_moves: Vec<(usize, ContentId)>,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
     /// The player's item order in the bag (concept §8.12).
@@ -417,6 +424,7 @@ impl Session {
             language_wanted: None,
             settings: monforge_persistence::Settings::default(),
             menu_focus: None,
+            pending_moves: Vec::new(),
             register: CreatureRegister::default(),
             bag_order: Vec::new(),
             encounter: None,
@@ -1175,6 +1183,14 @@ impl Session {
                     (Screen::Title, Entry::Resume) => self.resume(data, save),
                     (Screen::Battle, e) => self.choose_in_battle(data, e),
                     (Screen::Result, Entry::Continue) => self.after_result(data),
+                    (Screen::Result, Entry::Forget(slot)) => {
+                        self.resolve_new_move(data, Some(usize::from(slot)));
+                        self.after_result(data);
+                    }
+                    (Screen::Result, Entry::KeepMoves) => {
+                        self.resolve_new_move(data, None);
+                        self.after_result(data);
+                    }
                     (Screen::Title, Entry::NewAdventure) => self.new_adventure(data),
                     (Screen::Title, Entry::Language) => self.language_requested = true,
                     (Screen::Title, kind @ (Entry::MusicVolume | Entry::EffectsVolume)) => {
@@ -1247,6 +1263,15 @@ impl Session {
     pub fn present_next(&mut self, data: &GameData) -> Option<BattleEvent> {
         let event = self.queue.pop_front()?;
         self.apply_view(data, &event);
+        if let BattleEvent::MoveNotLearned {
+            side: 0,
+            party,
+            move_id,
+        } = &event
+        {
+            self.pending_moves
+                .push((usize::from(*party), move_id.clone()));
+        }
         if let Some(line) = text::describe(&event, &self.field, &data.pack) {
             self.log.push(line);
             let excess = self.log.len().saturating_sub(64);

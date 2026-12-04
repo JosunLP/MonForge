@@ -493,3 +493,77 @@ fn rest_heals_the_team() {
         assert!(c.moves.iter().all(|m| m.pp == m.max_pp));
     }
 }
+
+#[test]
+fn a_fifth_move_asks_which_one_to_forget() {
+    let save = save_file("forget");
+    let mut app = app(&save, false, 1);
+    choose(&mut app, |e| *e == Entry::StartWild);
+    fight(&mut app, 400);
+    assert_eq!(session(&app).screen, Screen::Result);
+    // The same move pending twice for a member with four moves.
+    let new_move = monforge_domain::ContentId::new("demo:sun_lance").unwrap();
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let c = &mut s.party[0];
+        while c.moves.len() < 4 {
+            let mut extra = c.moves[0].clone();
+            extra.id = monforge_domain::ContentId::new(
+                [
+                    "demo:bump",
+                    "demo:quick_dash",
+                    "demo:glare_down",
+                    "demo:bristle",
+                ][c.moves.len()],
+            )
+            .unwrap();
+            c.moves.push(extra);
+        }
+        s.pending_moves = vec![(0, new_move.clone()), (0, new_move.clone())];
+    }
+    choose(&mut app, |e| *e == Entry::Continue);
+    let s = session(&app);
+    assert_eq!(s.screen, Screen::Result);
+    assert!(s.prompt.contains("Sonnenlanze"), "{}", s.prompt);
+    assert_eq!(s.menu.len(), 5, "four moves and 'don't learn'");
+    choose(&mut app, |e| *e == Entry::Forget(1));
+    let s = session(&app);
+    assert_eq!(s.party[0].moves[1].id, new_move);
+    assert!(
+        s.log.last().unwrap().contains("Sonnenlanze"),
+        "{:?}",
+        s.log.last()
+    );
+    // The second entry is dropped: the move is known now.
+    assert_eq!(s.screen, Screen::Title);
+    assert!(s.pending_moves.is_empty());
+}
+
+#[test]
+fn a_new_move_can_be_skipped() {
+    let save = save_file("skipmove");
+    let mut app = app(&save, false, 2);
+    choose(&mut app, |e| *e == Entry::StartWild);
+    fight(&mut app, 400);
+    let new_move = monforge_domain::ContentId::new("demo:sun_lance").unwrap();
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let c = &mut s.party[0];
+        while c.moves.len() < 4 {
+            let extra = c.moves[0].clone();
+            c.moves.push(extra);
+        }
+        s.pending_moves = vec![(0, new_move.clone())];
+    }
+    let before = session(&app).party[0].moves.clone();
+    choose(&mut app, |e| *e == Entry::Continue);
+    choose(&mut app, |e| *e == Entry::KeepMoves);
+    let s = session(&app);
+    assert_eq!(s.party[0].moves, before);
+    assert!(
+        s.log.last().unwrap().contains("nicht gelernt"),
+        "{:?}",
+        s.log.last()
+    );
+    assert_eq!(s.screen, Screen::Title);
+}

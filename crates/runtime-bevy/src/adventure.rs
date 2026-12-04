@@ -1485,6 +1485,9 @@ impl Session {
 
     /// "Weiter" on the result screen.
     pub(crate) fn after_result(&mut self, data: &GameData) {
+        if self.ask_new_move(data) {
+            return;
+        }
         let origin = self.origin.take();
         if matches!(origin, None | Some(BattleOrigin::Practice)) || self.world.is_none() {
             self.lost = false;
@@ -1497,6 +1500,84 @@ impl Session {
             return;
         }
         self.enter_overworld(data);
+    }
+
+    /// Asks which move to forget for the first pending new move (concept
+    /// §8.3). Returns whether a question is shown.
+    fn ask_new_move(&mut self, data: &GameData) -> bool {
+        // Members that left the party (or already know the move) are skipped.
+        self.pending_moves.retain(|(i, mv)| {
+            self.party
+                .get(*i)
+                .is_some_and(|c| c.moves.len() >= 4 && !c.moves.iter().any(|m| &m.id == mv))
+        });
+        let Some((i, mv)) = self.pending_moves.first().cloned() else {
+            return false;
+        };
+        let c = &self.party[i];
+        let prompt = text::tf(
+            &data.pack,
+            "ui.learn.forget_which",
+            &[
+                ("name", &text::creature_name(&data.pack, c)),
+                ("move", &text::move_name(&data.pack, &mv)),
+            ],
+        );
+        let mut menu: Vec<MenuEntry> = c
+            .moves
+            .iter()
+            .enumerate()
+            .map(|(slot, m)| MenuEntry {
+                label: text::move_name(&data.pack, &m.id),
+                entry: Entry::Forget(slot as u8),
+                enabled: true,
+            })
+            .collect();
+        menu.push(MenuEntry {
+            label: text::tf(
+                &data.pack,
+                "ui.learn.skip",
+                &[("move", &text::move_name(&data.pack, &mv))],
+            ),
+            entry: Entry::KeepMoves,
+            enabled: true,
+        });
+        self.set_menu(prompt, menu);
+        true
+    }
+
+    /// Answers the pending new move: forget `slot` for it, or skip it.
+    pub(crate) fn resolve_new_move(&mut self, data: &GameData, slot: Option<usize>) {
+        if self.pending_moves.is_empty() {
+            return;
+        }
+        let (i, mv) = self.pending_moves.remove(0);
+        let Some(c) = self.party.get_mut(i) else {
+            return;
+        };
+        let name = text::creature_name(&data.pack, c);
+        let new = text::move_name(&data.pack, &mv);
+        match (slot, data.pack.move_def(&mv)) {
+            (Some(s), Some(def)) if s < c.moves.len() => {
+                let old = text::move_name(&data.pack, &c.moves[s].id);
+                c.moves[s] = MoveSlot {
+                    id: mv.clone(),
+                    pp: def.pp,
+                    max_pp: def.pp,
+                };
+                self.log.push(text::tf(
+                    &data.pack,
+                    "ui.learn.replaced",
+                    &[("name", &name), ("old", &old), ("move", &new)],
+                ));
+            }
+            _ => self.log.push(text::tf(
+                &data.pack,
+                "ui.learn.skipped",
+                &[("name", &name), ("move", &new)],
+            )),
+        }
+        self.save_on_idle = true;
     }
 
     /// After a lost battle the player wakes up at home, healed.

@@ -448,6 +448,22 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{name} joined the team!",
     ),
     ("ui.result.continue", "Weiter", "Continue"),
+    (
+        "ui.learn.forget_which",
+        "{name} möchte {move} lernen, kennt aber schon vier Attacken. Welche soll vergessen werden?",
+        "{name} wants to learn {move} but already knows four moves. Which one should be forgotten?",
+    ),
+    ("ui.learn.skip", "{move} nicht lernen", "Don't learn {move}"),
+    (
+        "ui.learn.replaced",
+        "{name} hat {old} vergessen und {move} gelernt!",
+        "{name} forgot {old} and learned {move}!",
+    ),
+    (
+        "ui.learn.skipped",
+        "{name} hat {move} nicht gelernt.",
+        "{name} did not learn {move}.",
+    ),
     // Battle events
     ("ui.ev.switched_in", "{who} erscheint!", "{who} appears!"),
     (
