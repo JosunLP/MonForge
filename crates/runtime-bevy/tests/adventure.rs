@@ -1626,3 +1626,53 @@ fn changing_the_box_saves_the_game_in_early_editions() {
         send(&mut app, Command::Back);
     }
 }
+
+#[test]
+fn save_slots_can_be_copied_and_deleted() {
+    let mut app = with_starter("slotcopy");
+    let base = save_path_of(&app);
+    let second = monforge_persistence::slot_path(&base, 2);
+    let _ = monforge_persistence::delete(&second);
+    choose(&mut app, |e| *e == Entry::ToTitle);
+    choose(&mut app, |e| *e == Entry::Slots);
+    // Nothing to delete yet: only the active slot is used.
+    assert!(
+        !session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::SlotDeleteMenu && e.enabled)
+    );
+    choose(&mut app, |e| *e == Entry::SlotCopyMenu);
+    // The active slot is not a target.
+    assert!(
+        !session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::SlotCopy(1))
+    );
+    choose(&mut app, |e| *e == Entry::SlotCopy(2));
+    assert_eq!(monforge_persistence::peek(&second).unwrap().party.len(), 1);
+    // Copying over a used slot asks first; "no" keeps it.
+    choose(&mut app, |e| *e == Entry::SlotCopyMenu);
+    choose(&mut app, |e| *e == Entry::SlotCopy(2));
+    assert!(
+        session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::SlotCopyYes(2))
+    );
+    choose(&mut app, |e| *e == Entry::Slots);
+    // Deleting asks for confirmation, then removes the slot.
+    choose(&mut app, |e| *e == Entry::SlotDeleteMenu);
+    assert!(
+        !session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::SlotDelete(3) && e.enabled)
+    );
+    choose(&mut app, |e| *e == Entry::SlotDelete(2));
+    choose(&mut app, |e| *e == Entry::SlotDeleteYes(2));
+    assert!(!second.exists());
+    assert!(base.exists(), "the active slot stays");
+    assert_eq!(session(&app).party.len(), 1);
+}

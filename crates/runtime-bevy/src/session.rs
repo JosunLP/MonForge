@@ -149,6 +149,18 @@ pub enum Entry {
     Slots,
     /// Save-slot menu: loads this slot (1-based) or starts it empty.
     Slot(u8),
+    /// Save-slot menu: lists the slots to copy the active one to.
+    SlotCopyMenu,
+    /// Save-slot menu: lists the slots that can be deleted.
+    SlotDeleteMenu,
+    /// Copies the active slot to this slot (asks first if it is used).
+    SlotCopy(u8),
+    /// Asks to confirm deleting this slot.
+    SlotDelete(u8),
+    /// Copies the active slot over this used slot.
+    SlotCopyYes(u8),
+    /// Deletes this slot.
+    SlotDeleteYes(u8),
     /// Bag: opens the menu to rearrange items.
     ArrangeMenu,
     /// Bag: moves the item one place up in its pocket.
@@ -1232,6 +1244,15 @@ impl Session {
                     (Screen::Title, Entry::ContinueAdventure) => self.enter_overworld(data),
                     (Screen::Title, Entry::Slots) => self.slot_menu(data, save),
                     (Screen::Title, Entry::Slot(n)) => self.switch_slot(data, save, n),
+                    (
+                        Screen::Title,
+                        e @ (Entry::SlotCopyMenu
+                        | Entry::SlotDeleteMenu
+                        | Entry::SlotCopy(_)
+                        | Entry::SlotDelete(_)
+                        | Entry::SlotCopyYes(_)
+                        | Entry::SlotDeleteYes(_)),
+                    ) => self.slot_action(data, save, e),
                     (Screen::Title, Entry::Back) => {
                         let running = self.battle.is_some();
                         self.title_menu(data, running);
@@ -1493,12 +1514,121 @@ impl Session {
                 enabled: true,
             });
         }
+        let others_used =
+            (1..=monforge_persistence::DEFAULT_SLOTS).any(|n| n != self.slot && slot_used(base, n));
+        menu.push(MenuEntry {
+            label: text::t(&data.pack, "ui.slot.copy"),
+            entry: Entry::SlotCopyMenu,
+            enabled: self.has_progress(),
+        });
+        menu.push(MenuEntry {
+            label: text::t(&data.pack, "ui.slot.delete"),
+            entry: Entry::SlotDeleteMenu,
+            enabled: others_used,
+        });
         menu.push(MenuEntry {
             label: text::t(&data.pack, "ui.back"),
             entry: Entry::Back,
             enabled: true,
         });
         self.set_menu(text::t(&data.pack, "ui.slot.prompt"), menu);
+    }
+
+    /// Progress worth saving exists (an empty game writes no save).
+    fn has_progress(&self) -> bool {
+        !self.party.is_empty() || self.world.is_some()
+    }
+
+    /// Copying and deleting save slots (concept §13). The active slot
+    /// cannot be deleted; copying saves the active slot first.
+    fn slot_action(&mut self, data: &GameData, base: &SavePath, entry: Entry) {
+        let path = |n: u8| monforge_persistence::slot_path(&base.0, n);
+        let others = (1..=monforge_persistence::DEFAULT_SLOTS).filter(|n| *n != self.slot);
+        let yes_no = |yes: Entry, prompt: String| {
+            let menu = vec![
+                MenuEntry {
+                    label: text::t(&data.pack, "ui.yes"),
+                    entry: yes,
+                    enabled: true,
+                },
+                MenuEntry {
+                    label: text::t(&data.pack, "ui.no"),
+                    entry: Entry::Slots,
+                    enabled: true,
+                },
+            ];
+            (prompt, menu)
+        };
+        match entry {
+            Entry::SlotCopyMenu | Entry::SlotDeleteMenu => {
+                let copy = entry == Entry::SlotCopyMenu;
+                let mut menu: Vec<MenuEntry> = others
+                    .map(|n| MenuEntry {
+                        label: text::tf(&data.pack, "ui.slot.target", &[("slot", &n)]),
+                        entry: if copy {
+                            Entry::SlotCopy(n)
+                        } else {
+                            Entry::SlotDelete(n)
+                        },
+                        enabled: copy || slot_used(base, n),
+                    })
+                    .collect();
+                menu.push(MenuEntry {
+                    label: text::t(&data.pack, "ui.back"),
+                    entry: Entry::Slots,
+                    enabled: true,
+                });
+                let key = if copy {
+                    "ui.slot.copy_to"
+                } else {
+                    "ui.slot.delete_which"
+                };
+                self.set_menu(text::t(&data.pack, key), menu);
+            }
+            Entry::SlotCopy(n) if slot_used(base, n) => {
+                let (prompt, menu) = yes_no(
+                    Entry::SlotCopyYes(n),
+                    text::tf(&data.pack, "ui.slot.overwrite", &[("slot", &n)]),
+                );
+                self.set_menu(prompt, menu);
+            }
+            Entry::SlotDelete(n) => {
+                let (prompt, menu) = yes_no(
+                    Entry::SlotDeleteYes(n),
+                    text::tf(&data.pack, "ui.slot.delete_confirm", &[("slot", &n)]),
+                );
+                self.set_menu(prompt, menu);
+            }
+            Entry::SlotCopy(n) | Entry::SlotCopyYes(n) if n != self.slot && self.has_progress() => {
+                self.write_save(data, base);
+                match monforge_persistence::copy(&self.save_file(base), &path(n)) {
+                    Ok(()) => self.log.push(text::tf(
+                        &data.pack,
+                        "ui.slot.copied",
+                        &[("from", &self.slot), ("slot", &n)],
+                    )),
+                    Err(e) => {
+                        self.log
+                            .push(text::tf(&data.pack, "ui.save_failed", &[("error", &e)]))
+                    }
+                }
+                self.slot_menu(data, base);
+            }
+            Entry::SlotDeleteYes(n) if n != self.slot => {
+                match monforge_persistence::delete(&path(n)) {
+                    Ok(()) => {
+                        self.log
+                            .push(text::tf(&data.pack, "ui.slot.deleted", &[("slot", &n)]))
+                    }
+                    Err(e) => {
+                        self.log
+                            .push(text::tf(&data.pack, "ui.save_failed", &[("error", &e)]))
+                    }
+                }
+                self.slot_menu(data, base);
+            }
+            _ => self.slot_menu(data, base),
+        }
     }
 
     /// Makes `slot` the active slot: saves the current progress, then
@@ -2003,4 +2133,10 @@ impl Session {
         ));
         self.party.push(c);
     }
+}
+
+/// Whether save slot `n` holds a save (or its backup).
+fn slot_used(base: &SavePath, n: u8) -> bool {
+    let path = monforge_persistence::slot_path(&base.0, n);
+    path.exists() || monforge_persistence::backup_path(&path).exists()
 }

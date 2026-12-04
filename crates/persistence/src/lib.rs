@@ -324,6 +324,25 @@ pub fn load(path: &Path) -> Result<SaveGame, SaveError> {
     }
 }
 
+/// Deletes a save and its backup (concept §13). A missing file is fine.
+pub fn delete(path: &Path) -> Result<(), SaveError> {
+    for p in [path.to_path_buf(), backup_path(path)] {
+        match std::fs::remove_file(&p) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(&p)(e)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Copies the save at `from` to `to` (concept §13). The source must load
+/// (falling back to its backup); the target is written like any save, so
+/// a valid previous target becomes its backup.
+pub fn copy(from: &Path, to: &Path) -> Result<(), SaveError> {
+    let save = load(from)?;
+    write(to, &save)
+}
+
 /// Number of save slots a game offers by default (concept §13).
 pub const DEFAULT_SLOTS: u8 = 3;
 
@@ -500,6 +519,32 @@ mod tests {
             Path::new("/x/game-2.sav")
         );
         assert_eq!(slot_path(Path::new("/x/game"), 2), Path::new("/x/game-2"));
+    }
+
+    #[test]
+    fn slots_can_be_copied_and_deleted() {
+        let dir = tempdir("copy");
+        let one = dir.join("slot1.sav");
+        let two = slot_path(&one, 2);
+        let mut save = sample();
+        save.player.money = 1234;
+        write(&one, &save).unwrap();
+        // Copying to an empty slot, then over it again (keeps a backup).
+        copy(&one, &two).unwrap();
+        assert_eq!(load(&two).unwrap().player.money, 1234);
+        save.player.money = 99;
+        write(&one, &save).unwrap();
+        copy(&one, &two).unwrap();
+        assert_eq!(load(&two).unwrap().player.money, 99);
+        assert!(backup_path(&two).exists());
+        // Deleting removes the save and its backup; repeating is fine.
+        delete(&two).unwrap();
+        assert!(!two.exists() && !backup_path(&two).exists());
+        delete(&two).unwrap();
+        assert!(load(&two).is_err());
+        // A missing source cannot be copied.
+        assert!(copy(&slot_path(&one, 3), &two).is_err());
+        assert!(!two.exists());
     }
 
     #[test]

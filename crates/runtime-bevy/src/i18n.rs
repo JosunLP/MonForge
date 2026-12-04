@@ -41,6 +41,39 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("ui.slot.prompt", "Spielstand wählen", "Choose a save slot"),
     ("ui.slot.empty", "Platz {slot}: leer", "Slot {slot}: empty"),
+    ("ui.slot.copy", "Platz kopieren …", "Copy slot …"),
+    ("ui.slot.delete", "Platz löschen …", "Delete slot …"),
+    ("ui.slot.target", "Platz {slot}", "Slot {slot}"),
+    (
+        "ui.slot.copy_to",
+        "Wohin soll der aktuelle Spielstand kopiert werden?",
+        "Copy the current save to which slot?",
+    ),
+    (
+        "ui.slot.delete_which",
+        "Welcher Platz soll gelöscht werden?",
+        "Delete which slot?",
+    ),
+    (
+        "ui.slot.overwrite",
+        "Platz {slot} ist belegt. Überschreiben?",
+        "Slot {slot} is in use. Overwrite it?",
+    ),
+    (
+        "ui.slot.delete_confirm",
+        "Platz {slot} wirklich löschen? Das lässt sich nicht rückgängig machen.",
+        "Really delete slot {slot}? This cannot be undone.",
+    ),
+    (
+        "ui.slot.copied",
+        "Platz {from} wurde nach Platz {slot} kopiert.",
+        "Slot {from} was copied to slot {slot}.",
+    ),
+    (
+        "ui.slot.deleted",
+        "Platz {slot} wurde gelöscht.",
+        "Slot {slot} was deleted.",
+    ),
     (
         "ui.slot.damaged",
         "Platz {slot}: beschädigt",
