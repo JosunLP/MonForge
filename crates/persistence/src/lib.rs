@@ -103,6 +103,10 @@ pub struct SaveGame {
     /// Maps with a fly point the player has visited (fly destinations).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub visited: BTreeSet<ContentId>,
+    /// Where the player last healed the team by script (return point after
+    /// a lost battle and for teleporting; none: the start point).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub respawn: Option<(ContentId, monforge_world::Point)>,
 }
 
 /// Player settings stored with the save (concept §14).
@@ -508,6 +512,7 @@ mod tests {
             language: None,
             register: Default::default(),
             visited: Default::default(),
+            respawn: None,
             bag_order: Vec::new(),
             settings: Settings::default(),
         }

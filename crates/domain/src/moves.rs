@@ -279,6 +279,8 @@ pub enum FieldMove {
     Headbutt,
     /// Flies to a visited map with a landing point; only from outdoor maps.
     Fly,
+    /// Returns to the last healing place; only from outdoor maps.
+    Teleport,
 }
 
 const fn default_target() -> MoveTarget {

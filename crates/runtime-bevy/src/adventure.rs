@@ -953,6 +953,11 @@ impl Session {
                     self.can_fly(data),
                 ),
                 entry(
+                    text::t(&data.pack, "ui.field.teleport_menu"),
+                    Entry::Teleport,
+                    self.can_teleport(data),
+                ),
+                entry(
                     text::t(&data.pack, "ui.menu.register"),
                     Entry::Register,
                     true,
@@ -1417,6 +1422,25 @@ impl Session {
             && self.fly_destinations(data).iter().any(|m| m != &w.map)
     }
 
+    /// Teleporting is possible: outdoors, a healthy member knows a
+    /// teleport move and its flag (if any) is set.
+    fn can_teleport(&self, data: &GameData) -> bool {
+        let outdoor = self
+            .world
+            .as_ref()
+            .and_then(|w| data.pack.map(&w.map))
+            .is_some_and(|m| m.outdoor);
+        let allowed = data
+            .start
+            .as_ref()
+            .and_then(|s| s.field_flags.get(&FieldMove::Teleport))
+            .is_none_or(|f| self.flags.contains(f));
+        outdoor
+            && allowed
+            && self.return_point(data).is_some()
+            && self.field_user(data, FieldMove::Teleport).is_some()
+    }
+
     /// The first healthy party member knowing a move with this field use.
     fn field_user(&self, data: &GameData, field: FieldMove) -> Option<String> {
         self.party
@@ -1483,8 +1507,8 @@ impl Session {
                 world.cut(&data.pack);
             }
             FieldMove::Strength => world.strength = true,
-            // Flying is chosen from the menu, not used on a faced tile.
-            FieldMove::Fly => {}
+            // Chosen from the menu, not used on a faced tile.
+            FieldMove::Fly | FieldMove::Teleport => {}
         }
         self.world_version += 1;
         self.log
@@ -1633,7 +1657,12 @@ impl Session {
                 Op::ClearFlag(f) => {
                     self.flags.remove(&f);
                 }
-                Op::Heal => self.rest(data),
+                Op::Heal => {
+                    self.rest(data);
+                    if let Some(w) = &self.world {
+                        self.respawn = Some((w.map.clone(), w.pos));
+                    }
+                }
                 Op::Friendship(amount) => {
                     if let Some(lead) = self.party.first_mut() {
                         monforge_rules::evolution::gain_friendship(
@@ -1912,15 +1941,22 @@ impl Session {
         self.save_on_idle = true;
     }
 
-    /// After a lost battle the player wakes up at home, healed.
+    /// The last healing place, or the start point.
+    fn return_point(&self, data: &GameData) -> Option<(ContentId, Point)> {
+        self.respawn.clone().or_else(|| {
+            data.start
+                .as_ref()
+                .map(|s| (s.start_map.clone(), Point::new(s.start[0], s.start[1])))
+        })
+    }
+
+    /// After a lost battle the player wakes up at the last healing place
+    /// (or at home), healed.
     fn black_out(&mut self, data: &GameData) {
         self.script = None;
         self.rest(data);
-        if let (Some(start), Some(w)) = (&data.start, &mut self.world) {
-            w.enter(
-                start.start_map.clone(),
-                Point::new(start.start[0], start.start[1]),
-            );
+        if let (Some((map, at)), Some(w)) = (self.return_point(data), &mut self.world) {
+            w.enter(map, at);
             w.facing = Direction::Down;
         }
         self.money /= 2;
@@ -2075,6 +2111,25 @@ impl Session {
                         .push(text::tf(&data.pack, "ui.field.fly", &[("name", &name)]));
                     self.save_on_idle = true;
                     self.open(data, FieldMenu::Main);
+                }
+            }
+            Entry::Teleport => {
+                if self.can_teleport(data)
+                    && let Some(name) = self.field_user(data, FieldMove::Teleport)
+                    && let Some((map, at)) = self.return_point(data)
+                    && let Some(w) = self.world.as_mut()
+                {
+                    w.enter(map, at);
+                    w.facing = Direction::Down;
+                    self.world_version += 1;
+                    self.log.push(text::tf(
+                        &data.pack,
+                        "ui.field.teleport",
+                        &[("name", &name)],
+                    ));
+                    self.save_on_idle = true;
+                    self.note_visit(data);
+                    self.overworld_menu(data);
                 }
             }
             Entry::TutorMember(i) => {

@@ -18,7 +18,8 @@
     "accuracy": 100,
     "pp": 20,
     "makes_contact": true,
-    "effects": [{"kind": "pivot"}]
+    "effects": [{"kind": "pivot"}],
+    "field": "teleport"
   },
   {
     "id": "demo:bump",

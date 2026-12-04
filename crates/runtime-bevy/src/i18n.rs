@@ -43,6 +43,12 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.slot.empty", "Platz {slot}: leer", "Slot {slot}: empty"),
     ("ui.slot.copy", "Platz kopieren …", "Copy slot …"),
     ("ui.field.fly_menu", "Fliegen", "Fly"),
+    ("ui.field.teleport_menu", "Teleport", "Teleport"),
+    (
+        "ui.field.teleport",
+        "{name} bringt dich zum letzten Rastplatz zurück!",
+        "{name} takes you back to the last resting place!",
+    ),
     ("ui.field.fly_where", "Wohin fliegen?", "Fly where?"),
     ("ui.field.fly", "{name} fliegt los!", "{name} takes off!"),
     ("ui.slot.delete", "Platz löschen …", "Delete slot …"),
@@ -1009,8 +1015,8 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "ui.world.blackout",
-        "Du eilst nach Hause. Dein Team erholt sich.",
-        "You hurry home. Your team recovers.",
+        "Du eilst zum letzten Rastplatz. Dein Team erholt sich.",
+        "You hurry back to the last resting place. Your team recovers.",
     ),
     (
         "ui.shop.buy_line",

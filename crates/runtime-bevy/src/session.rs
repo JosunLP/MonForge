@@ -177,6 +177,8 @@ pub enum Entry {
     FlyMenu,
     /// Fly: travels to this map's fly point.
     FlyTo(ContentId),
+    /// Overworld: teleports back to the last healing place.
+    Teleport,
     /// Overworld: opens the creature register.
     Register,
     /// Creature register: shows species `n` (index in content order).
@@ -414,6 +416,8 @@ pub struct Session {
     pub register: CreatureRegister,
     /// Visited maps with a fly point (fly destinations, concept §8.10).
     pub visited: BTreeSet<ContentId>,
+    /// The last healing place: map and player position (concept §8.10).
+    pub respawn: Option<(ContentId, monforge_world::Point)>,
     /// The player's item order in the bag (concept §8.12).
     pub bag_order: Vec<ContentId>,
     /// Steps towards the next friendship point (concept §8.8).
@@ -470,6 +474,7 @@ impl Session {
             pending_moves: Vec::new(),
             register: CreatureRegister::default(),
             visited: BTreeSet::new(),
+            respawn: None,
             bag_order: Vec::new(),
             encounter: None,
             last_repel: None,
@@ -1470,6 +1475,7 @@ impl Session {
             eggs: self.eggs.clone(),
             register: self.register.clone(),
             visited: self.visited.clone(),
+            respawn: self.respawn.clone(),
             bag_order: self.bag_order.clone(),
             settings: self.settings,
         }
@@ -1699,6 +1705,7 @@ impl Session {
         self.eggs = save.eggs;
         self.register = save.register;
         self.visited = save.visited;
+        self.respawn = save.respawn;
         self.bag_order = save.bag_order;
         self.settings = save.settings;
         self.flags = save.flags;

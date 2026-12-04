@@ -206,7 +206,10 @@ fn losing_a_battle_sends_the_player_home() {
     walk(&mut app, Up, 5);
     // Walk into the hiker's sight; the battle is lost.
     let lines = walk(&mut app, Up, 3);
-    assert!(lines.iter().any(|l| l.contains("nach Hause")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.contains("letzten Rastplatz")),
+        "{lines:?}"
+    );
     assert_eq!(at(&app).0, "demo:home");
     let s = session(&app);
     assert!(!s.flag("trainer:demo:hiker_ilse"));
@@ -1730,4 +1733,58 @@ fn flying_returns_to_visited_places_and_they_are_saved() {
     drop(app);
     let resumed = self::app(&save, true);
     assert_eq!(session(&resumed).visited.len(), 2);
+}
+
+#[test]
+fn healing_sets_the_return_point_for_teleport_and_black_outs() {
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("teleport");
+    let place = |app: &mut App, map: &str, at: Point, facing: Direction| {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let w = s.world.as_mut().unwrap();
+        w.map = id(map);
+        w.pos = at;
+        w.facing = facing;
+    };
+    // Mother heals the team at home: that becomes the return point.
+    place(&mut app, "demo:home", Point::new(5, 3), Up);
+    send(&mut app, Command::Interact);
+    settle(&mut app);
+    assert_eq!(
+        session(&app).respawn,
+        Some((id("demo:home"), Point::new(5, 3)))
+    );
+    place(&mut app, "demo:route1", Point::new(12, 15), Down);
+    choose(&mut app, |e| *e == Entry::Team);
+    send(&mut app, Command::Back);
+    let teleport = |app: &App| {
+        session(app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::Teleport && e.enabled)
+    };
+    assert!(!teleport(&app), "no teleport move yet");
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let slot = s.party[0].moves[0].clone();
+        s.party[0].moves[0] = monforge_domain::MoveSlot {
+            id: id("demo:flit_back"),
+            ..slot
+        };
+    }
+    choose(&mut app, |e| *e == Entry::Team);
+    send(&mut app, Command::Back);
+    choose(&mut app, |e| *e == Entry::Teleport);
+    assert_eq!(at(&app), ("demo:home".to_string(), Point::new(5, 3)));
+    // Indoors it cannot be used.
+    assert!(!teleport(&app));
+    // The return point is saved.
+    send(&mut app, Command::Save);
+    let save = save_path_of(&app);
+    drop(app);
+    let resumed = self::app(&save, true);
+    assert_eq!(
+        session(&resumed).respawn,
+        Some((id("demo:home"), Point::new(5, 3)))
+    );
 }
