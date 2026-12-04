@@ -477,6 +477,30 @@ fn volatile_moves_are_rejected_before_their_generation() {
 }
 
 #[test]
+fn weather_heal_abilities_are_checked() {
+    let pack = ContentPack::from_documents(&[(
+        "abilities.json",
+        r#"[{ "id": "x:dish", "name": "d", "effects": [
+              { "kind": "weather_heal", "weather": "rain", "denominator": 0 } ] }]"#,
+    )])
+    .unwrap();
+    let messages: Vec<String> = pack
+        .validate(&monforge_rules::RuleProfile::new(
+            monforge_rules::Edition::XY,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("weather heal denominator must not be 0")),
+        "{messages:?}"
+    );
+}
+
+#[test]
 fn field_clearing_needs_generation_four() {
     let pack = ContentPack::from_documents(&[(
         "moves.json",

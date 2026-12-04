@@ -297,6 +297,20 @@ fn dex() -> TestDex {
         d.moves.insert(m.id.clone(), m);
     }
     let abilities = vec![
+        (
+            "raindish",
+            vec![AbilityEffect::WeatherHeal {
+                weather: Weather::Rain,
+                denominator: 16,
+            }],
+        ),
+        (
+            "icebody",
+            vec![AbilityEffect::WeatherHeal {
+                weather: Weather::Hail,
+                denominator: 16,
+            }],
+        ),
         ("holdfast", vec![AbilityEffect::HoldFast]),
         (
             "intimidate",
@@ -712,6 +726,8 @@ fn dex() -> TestDex {
         ),
         sp("slug", vec![Type::Poison], 60, &["tackle"], ""),
         sp("clinger", vec![Type::Normal], 250, &["strike"], "holdfast"),
+        sp("basker", vec![Type::Normal], 80, &["tackle"], "raindish"),
+        sp("frosty", vec![Type::Normal], 80, &["tackle"], "icebody"),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
         sp("fogger", vec![Type::Normal], 60, &["fog", "spikes"], ""),
         sp(
@@ -1117,6 +1133,52 @@ fn status_immunity_ability_blocks_poison() {
 // ---------------------------------------------------------------------
 // Weather
 // ---------------------------------------------------------------------
+
+#[test]
+fn weather_healing_abilities_restore_hp_and_ignore_their_weather() {
+    let d = dex();
+    for (name, weather) in [("basker", Weather::Rain), ("frosty", Weather::Hail)] {
+        let mut b = battle_in(
+            xy(),
+            &d,
+            vec![make(&d, name, 50, 1)],
+            vec![make(&d, "pup", 50, 2)],
+            3,
+        );
+        b.weather = Some((weather, Some(5)));
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        let max = b.active(0).max_hp();
+        assert!(log.contains(&BattleEvent::AbilityActivated {
+            pos: p(0, 0),
+            ability: id(if weather == Weather::Rain {
+                "raindish"
+            } else {
+                "icebody"
+            }),
+        }));
+        assert!(
+            log.iter().any(|e| matches!(
+                e,
+                BattleEvent::Healed { pos, amount, .. } if *pos == p(0, 0) && *amount == max / 16
+            )),
+            "{name}: {log:?}"
+        );
+        assert!(!log.iter().any(|e| matches!(
+            e,
+            BattleEvent::WeatherDamage { pos, .. } if *pos == p(0, 0)
+        )));
+        // Without the weather nothing happens.
+        let mut b = battle_in(
+            xy(),
+            &d,
+            vec![make(&d, name, 50, 1)],
+            vec![make(&d, "pup", 50, 2)],
+            3,
+        );
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert!(!log.iter().any(|e| matches!(e, BattleEvent::Healed { .. })));
+    }
+}
 
 #[test]
 fn drizzle_sets_rain_and_rain_boosts_water_moves() {

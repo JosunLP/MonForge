@@ -674,8 +674,12 @@ impl ContentPack {
                     {
                         err(&a.id, format!("stat change of {stages} stages is invalid"))
                     }
+                    AbilityEffect::WeatherHeal { denominator: 0, .. } => {
+                        err(&a.id, "weather heal denominator must not be 0".into())
+                    }
                     AbilityEffect::EntryWeather { weather }
                     | AbilityEffect::WeatherSpeed { weather }
+                    | AbilityEffect::WeatherHeal { weather, .. }
                         if !weather_ok(*weather) =>
                     {
                         err(

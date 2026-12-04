@@ -3050,8 +3050,10 @@ impl Battle {
                 } else {
                     &[Type::Ice]
                 };
-                let immune = c.types.iter().any(|t| immune_types.contains(t))
-                    || c.ability(|a| matches!(a, AbilityEffect::WeatherImmunity));
+                let immune = c.types.iter().any(|t| immune_types.contains(t)) || c.ability(|a| {
+                    matches!(a, AbilityEffect::WeatherImmunity)
+                        || matches!(a, AbilityEffect::WeatherHeal { weather, .. } if *weather == w)
+                });
                 if !immune && !c.is_fainted() {
                     let amount = (u32::from(c.max_hp()) / 16).max(1);
                     let c = self.combatant_mut(pos);
@@ -3061,6 +3063,31 @@ impl Battle {
                         pos,
                         weather: w,
                         amount: dealt,
+                        hp,
+                    });
+                }
+            }
+            // Weather healing abilities.
+            if let Some((w, _)) = self.weather {
+                let c = self.combatant(pos);
+                let den = c.ability_effects.iter().find_map(|a| match a {
+                    AbilityEffect::WeatherHeal {
+                        weather,
+                        denominator,
+                    } if *weather == w => Some(*denominator),
+                    _ => None,
+                });
+                if let Some(d) = den
+                    && !c.is_fainted()
+                    && c.hp() < c.max_hp()
+                {
+                    self.announce_ability(pos, events);
+                    let c = self.combatant_mut(pos);
+                    let healed = c.heal((u32::from(c.max_hp()) / u32::from(d.max(1))).max(1));
+                    let hp = c.hp();
+                    events.push(BattleEvent::Healed {
+                        pos,
+                        amount: healed,
                         hp,
                     });
                 }

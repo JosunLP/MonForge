@@ -58,6 +58,10 @@ pub enum AbilityEffect {
     Technician { max_power: u16 },
     /// Doubles speed in the given weather.
     WeatherSpeed { weather: Weather },
+    /// Heals `1/denominator` of max HP at the end of each turn in the
+    /// given weather and takes no damage from it (rain-dish- and
+    /// ice-body-like, concept §8.3).
+    WeatherHeal { weather: Weather, denominator: u8 },
     /// No recoil damage from the user's own moves.
     RockHead,
     /// Survives a hit from full HP with 1 HP (generation 5+ behaviour).
