@@ -337,6 +337,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} planted its roots!",
     ),
     (
+        "ui.ev.focused",
+        "{who} konzentriert sich!",
+        "{who} is getting pumped!",
+    ),
+    (
         "ui.ev.root_heal",
         "{who} nimmt über seine Wurzeln Nährstoffe auf.",
         "{who} absorbed nutrients with its roots!",

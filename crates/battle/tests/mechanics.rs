@@ -288,6 +288,10 @@ fn dex() -> TestDex {
             ..mv("fog", Type::Flying, Status, 0, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::FocusEnergy],
+            ..mv("pump", Type::Normal, Status, 0, User)
+        },
+        MoveDef {
             effects: vec![MoveEffect::Pursuit],
             makes_contact: true,
             ..mv("chase", Type::Normal, Physical, 40, Opponent)
@@ -404,6 +408,12 @@ fn dex() -> TestDex {
         friendship: 0,
     };
     let items = vec![
+        item(
+            "drops",
+            ItemCategory::Battle,
+            Some(UseEffect::Focus),
+            vec![],
+        ),
         item(
             "potion",
             ItemCategory::Medicine,
@@ -733,6 +743,7 @@ fn dex() -> TestDex {
         sp("clinger", vec![Type::Normal], 250, &["strike"], "holdfast"),
         sp("basker", vec![Type::Normal], 80, &["tackle"], "raindish"),
         sp("frosty", vec![Type::Normal], 80, &["tackle"], "icebody"),
+        sp("pumper", vec![Type::Normal], 100, &["strike", "pump"], ""),
         sp("chaser", vec![Type::Normal], 40, &["chase"], ""),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
         sp("fogger", vec![Type::Normal], 60, &["fog", "spikes"], ""),
@@ -1399,6 +1410,30 @@ fn status_berry_cures_immediately() {
 // ---------------------------------------------------------------------
 
 #[test]
+fn focus_items_work_like_focus_energy() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "pumper", 50, 1)],
+        vec![make(&d, "wall", 50, 2)],
+        1,
+    );
+    b.set_bag(0, vec![(id("drops"), 2)]);
+    let drops = Action::UseItem {
+        item: id("drops"),
+        party: None,
+    };
+    let log = b.play_turn(&d, [drops.clone(), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::Focused { pos: p(0, 0) }));
+    let log = b.play_turn(&d, [drops, Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(0, 0) }));
+    // Pump move after the item fails as well.
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(0, 0) }));
+}
+
+#[test]
 fn potion_heals_and_is_removed_from_the_bag() {
     let d = dex();
     let mut pup = make(&d, "pup", 40, 1);
@@ -1681,6 +1716,66 @@ fn gen1_strikes(compat: Compatibility, turns: u32) -> (u32, u32) {
         }
     }
     (misses, crits)
+}
+
+/// Critical hits of a base-speed-100 striker over `turns` hits, with or
+/// without focus energy used first.
+fn focused_crits(profile: RuleProfile, focus: bool, turns: u32) -> u32 {
+    let d = dex();
+    let mut crits = 0;
+    let mut played = 0;
+    let mut seed = 0;
+    while played < turns {
+        let mut b = battle_in(
+            profile.clone(),
+            &d,
+            vec![make(&d, "pumper", 50, 1)],
+            vec![make(&d, "wall", 50, 2)],
+            seed,
+        );
+        seed += 1;
+        if focus {
+            let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+            assert!(log.contains(&BattleEvent::Focused { pos: p(0, 0) }));
+            // A second use fails.
+            let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+            assert!(log.contains(&BattleEvent::StatusFailed { pos: p(0, 0) }));
+        }
+        for _ in 0..20 {
+            if b.is_over() || played >= turns {
+                break;
+            }
+            let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+            played += 1;
+            crits += log
+                .iter()
+                .filter(|e| {
+                    matches!(e, BattleEvent::Damaged { target, critical: true, .. } if target.side == 1)
+                })
+                .count() as u32;
+        }
+    }
+    crits
+}
+
+#[test]
+fn focus_energy_raises_critical_hits_per_generation() {
+    let n = 1000;
+    // Gen 6: +2 stages → 1/2 instead of 1/16.
+    let (on, off) = (focused_crits(xy(), true, n), focused_crits(xy(), false, n));
+    assert!((420..=580).contains(&on), "{on}");
+    assert!(off < 100, "{off}");
+    // Gen 2: +1 stage → 1/8.
+    let gs = edition(Edition::GoldSilver);
+    let on = focused_crits(gs, true, n);
+    assert!((85..=170).contains(&on), "{on}");
+    // Gen 1: T = 50 → 200/256 intended, 12/256 with the bug.
+    let rb = RuleProfile::new(Edition::RedBlue, Compatibility::EditionAccurate);
+    let on = focused_crits(rb, true, n);
+    assert!((720..=840).contains(&on), "{on}");
+    let bug = RuleProfile::new(Edition::RedBlue, Compatibility::HistoricExtended);
+    let on = focused_crits(bug, true, n);
+    assert!(on < 90, "{on}");
 }
 
 #[test]

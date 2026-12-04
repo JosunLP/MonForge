@@ -211,6 +211,10 @@ pub enum BattleEvent {
     Pivoted {
         pos: Position,
     },
+    /// `pos` is getting pumped: higher critical-hit chance.
+    Focused {
+        pos: Position,
+    },
     /// `pos` planted its roots.
     Rooted {
         pos: Position,

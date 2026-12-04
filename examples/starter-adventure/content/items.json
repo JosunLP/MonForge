@@ -4,6 +4,7 @@
   {"id": "demo:cure_all", "name": "item.cure_all", "category": "medicine", "price": 600, "usable_in_battle": true, "use_effect": {"kind": "cure_status"}},
   {"id": "demo:rekindle", "name": "item.rekindle", "category": "medicine", "price": 1500, "usable_in_battle": true, "use_effect": {"kind": "revive", "denominator": 2}},
   {"id": "demo:focus_draught", "name": "item.focus_draught", "category": "battle", "price": 500, "usable_in_battle": true, "use_effect": {"kind": "stat_boost", "stat": "attack", "stages": 1}},
+  {"id": "demo:keen_drops", "name": "item.keen_drops", "category": "battle", "price": 650, "usable_in_battle": true, "use_effect": {"kind": "focus"}},
   {"id": "demo:snare_orb", "name": "item.snare_orb", "category": "ball", "price": 200, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096}},
   {"id": "demo:snare_orb_plus", "name": "item.snare_orb_plus", "category": "ball", "price": 600, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 6144}},
   {"id": "demo:tide_orb", "name": "item.tide_orb", "category": "ball", "price": 1000, "usable_in_battle": true, "use_effect": {"kind": "ball", "modifier": 4096, "bonus": [{"kind": "target_type", "types": ["water"], "modifier": 12288}]}},

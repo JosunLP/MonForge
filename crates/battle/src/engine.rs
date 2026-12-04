@@ -241,6 +241,9 @@ pub struct Combatant {
     /// Rooted: heals each turn, cannot switch, flee or be forced out.
     #[serde(default)]
     pub rooted: bool,
+    /// Focus energy is active: higher critical-hit chance.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub focused: bool,
     /// A pivot move hit this action; the user switches out after it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pivot_ready: bool,
@@ -310,6 +313,7 @@ impl Combatant {
             cursed: false,
             imprisoning: false,
             rooted: false,
+            focused: false,
             pivot_ready: false,
             held_by: None,
             item_knocked_off: false,
@@ -441,6 +445,7 @@ impl Combatant {
         self.cursed = false;
         self.imprisoning = false;
         self.rooted = false;
+        self.focused = false;
         self.held_by = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
@@ -1046,7 +1051,7 @@ impl Battle {
                 }
                 Ok(())
             }
-            UseEffect::StatBoost { .. } => Ok(()),
+            UseEffect::StatBoost { .. } | UseEffect::Focus => Ok(()),
             UseEffect::HealHp { .. } => match member() {
                 Some(c) if !c.is_fainted() && c.hp() < c.max_hp() => Ok(()),
                 _ => bad(),
@@ -1560,6 +1565,14 @@ impl Battle {
             | UseEffect::Bike
             | UseEffect::Treat => {}
             UseEffect::StatBoost { stat, stages } => self.change_stage(pos, stat, stages, events),
+            UseEffect::Focus => {
+                if self.combatant(pos).focused {
+                    events.push(BattleEvent::StatusFailed { pos });
+                } else {
+                    self.combatant_mut(pos).focused = true;
+                    events.push(BattleEvent::Focused { pos });
+                }
+            }
             UseEffect::HealHp { amount } => {
                 let Some(i) = member else { return };
                 let c = &mut self.sides[side].party[i];
@@ -2266,7 +2279,12 @@ impl Battle {
             + u8::from(
                 self.combatant(user)
                     .held(|h| matches!(h, HeldEffect::ScopeLens)),
-            );
+            )
+            + if self.combatant(user).focused {
+                self.profile.focus_energy_stages()
+            } else {
+                0
+            };
         let mut power = if typeless {
             mv.power
         } else {
@@ -2449,11 +2467,15 @@ impl Battle {
             } else {
                 c.stats.speed
             });
-            let chance = if stage > 0 {
-                (speed * 8 / 2).min(255)
-            } else {
-                speed / 2
-            };
+            let mut chance = if stage > 0 { speed * 8 / 2 } else { speed / 2 };
+            if c.focused {
+                chance = if self.profile.gen1_focus_energy_bug() {
+                    chance / 4
+                } else {
+                    chance * 4
+                };
+            }
+            let chance = chance.min(255);
             return self.rng.below(256) < chance;
         }
         let (n, d) = self.profile.crit_chance(stage);
@@ -2568,6 +2590,14 @@ impl Battle {
                     } else {
                         self.combatant_mut(user).imprisoning = true;
                         events.push(BattleEvent::Imprisoned { pos: user });
+                    }
+                }
+                MoveEffect::FocusEnergy => {
+                    if self.combatant(user).focused {
+                        events.push(BattleEvent::StatusFailed { pos: user });
+                    } else {
+                        self.combatant_mut(user).focused = true;
+                        events.push(BattleEvent::Focused { pos: user });
                     }
                 }
                 MoveEffect::Root => {

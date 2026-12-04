@@ -340,6 +340,7 @@ pub fn use_on_in(
         Some(
             UseEffect::Ball { .. }
             | UseEffect::StatBoost { .. }
+            | UseEffect::Focus
             | UseEffect::Fish { .. }
             | UseEffect::Repel { .. }
             | UseEffect::Bike,

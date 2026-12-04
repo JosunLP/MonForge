@@ -117,6 +117,11 @@ pub enum MoveEffect {
     /// `stat_change` for the evasion drop, listed first so mist still
     /// blocks the drop (concept §8.4).
     ClearField,
+    /// Raises the user's critical-hit chance until it leaves the field
+    /// (focus-energy-like): Gen 1 4× the threshold (quartered instead
+    /// with the historic-extended bug), Gen 2 +1 stage, Gen 3+ +2 stages
+    /// (concept §8.3).
+    FocusEnergy,
     /// Strikes a target that is switching out before it leaves, with
     /// doubled power (Gen 2+, pursuit-like, concept §8.3).
     Pursuit,

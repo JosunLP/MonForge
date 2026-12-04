@@ -32,6 +32,9 @@ pub enum UseEffect {
     Revive { denominator: u8 },
     /// Restores PP of every move.
     RestorePp { amount: u8 },
+    /// Raises the active creature's critical-hit chance like focus energy
+    /// (dire-hit-like, battle only).
+    Focus,
     /// Raises a stat stage of the active creature (battle only).
     StatBoost { stat: BattleStat, stages: i8 },
     /// A capture device. `modifier` in 4096ths (4096 = 1×); `None` always

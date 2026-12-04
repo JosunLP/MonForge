@@ -1524,7 +1524,7 @@ fn item_action(
     party_index: usize,
 ) -> Option<Action> {
     let party = match effect? {
-        UseEffect::Ball { .. } | UseEffect::StatBoost { .. } => None,
+        UseEffect::Ball { .. } | UseEffect::StatBoost { .. } | UseEffect::Focus => None,
         UseEffect::Evolve | UseEffect::Fish { .. } | UseEffect::Repel { .. } | UseEffect::Bike => {
             return None;
         }

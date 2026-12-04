@@ -384,6 +384,22 @@ impl RuleProfile {
         self.gen_no() >= 2
     }
 
+    /// Critical-hit stages added by focus energy (Gen 2: 1, Gen 3+: 2;
+    /// Gen 1 scales the threshold instead, see `roll_crit` in battle).
+    pub fn focus_energy_stages(&self) -> u8 {
+        match self.gen_no() {
+            1 => 0,
+            2 => 1,
+            _ => 2,
+        }
+    }
+
+    /// Gen 1 quirk (historic-extended only): focus energy quarters the
+    /// critical-hit threshold instead of quadrupling it.
+    pub fn gen1_focus_energy_bug(&self) -> bool {
+        self.gen_no() == 1 && self.compatibility == Compatibility::HistoricExtended
+    }
+
     /// Moves that strike switching targets first (pursuit-like) exist
     /// from Gen 2.
     pub fn has_pursuit(&self) -> bool {
