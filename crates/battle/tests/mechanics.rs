@@ -708,6 +708,20 @@ fn dex() -> TestDex {
         ),
         sp("growler", vec![Type::Normal], 60, &["growl", "tackle"], ""),
         sp("monolith", vec![Type::Rock], 80, &["tackle"], "bedrock"),
+        sp(
+            "kite",
+            vec![Type::Grass, Type::Flying],
+            120,
+            &["root", "tackle"],
+            "",
+        ),
+        sp(
+            "floater",
+            vec![Type::Grass],
+            120,
+            &["root", "tackle"],
+            "levitate",
+        ),
     ];
     for s in species {
         d.species.insert(s.id.clone(), s);
@@ -2794,6 +2808,33 @@ fn pivot_moves_switch_the_user_out_after_hitting() {
     let log = b.play_turn(&d, [zip(None), Action::mv(0)]).unwrap();
     assert!(!log.contains(&BattleEvent::Pivoted { pos: p(0, 0) }));
     assert_eq!(b.side(0).active, vec![0]);
+}
+
+#[test]
+fn roots_ground_flying_and_levitating_creatures_from_generation_four() {
+    let d = dex();
+    for species in ["kite", "floater"] {
+        for (ed, grounded) in [(Edition::XY, true), (Edition::Emerald, false)] {
+            let mut b = battle_in(
+                edition(ed),
+                &d,
+                vec![make(&d, species, 50, 1)],
+                vec![make(&d, "mole", 50, 2)],
+                1,
+            );
+            // Before rooting, the quake has no effect.
+            let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+            assert_eq!(damage_to(&log, p(0, 0)), 0, "{species} {ed:?}");
+            // The faster creature roots first, then the quake comes.
+            let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+            assert!(log.contains(&BattleEvent::Rooted { pos: p(0, 0) }));
+            assert_eq!(
+                damage_to(&log, p(0, 0)) > 0,
+                grounded,
+                "{species} {ed:?}: {log:?}"
+            );
+        }
+    }
 }
 
 #[test]

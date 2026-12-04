@@ -2046,6 +2046,12 @@ impl Battle {
         self.check_faint(dex, user, events);
     }
 
+    /// Rooted creatures are grounded from Gen 4: ground moves hit them
+    /// despite a flying type or a ground-immunity ability.
+    fn rooted_to_ground(&self, pos: Position) -> bool {
+        self.profile.gen_no() >= 4 && self.combatant(pos).rooted
+    }
+
     /// The current ability of `pos` cannot be changed by moves.
     fn ability_fixed(&self, dex: &dyn Dex, pos: Position) -> bool {
         self.combatant(pos)
@@ -2070,6 +2076,7 @@ impl Battle {
             events.push(BattleEvent::NoEffect { target });
             return true;
         }
+        let grounded = self.rooted_to_ground(target);
         let found = self
             .combatant(target)
             .ability_effects
@@ -2078,7 +2085,7 @@ impl Battle {
                 AbilityEffect::TypeImmunity {
                     ty,
                     heal_denominator,
-                } if *ty == mv.ty => Some(*heal_denominator),
+                } if *ty == mv.ty && !(grounded && *ty == Type::Ground) => Some(*heal_denominator),
                 _ => None,
             });
         let Some(heal) = found else { return false };
@@ -2207,6 +2214,20 @@ impl Battle {
         } = *hit;
         let eff = if typeless {
             Effectiveness::NEUTRAL
+        } else if mv.ty == Type::Ground && self.rooted_to_ground(target) {
+            // Roots pull flying creatures down (Gen 4+).
+            let types: Vec<Type> = self
+                .combatant(target)
+                .types
+                .iter()
+                .copied()
+                .filter(|t| *t != Type::Flying)
+                .collect();
+            if types.is_empty() {
+                Effectiveness::NEUTRAL
+            } else {
+                effectiveness(&self.profile, mv.ty, &types)
+            }
         } else {
             effectiveness(&self.profile, mv.ty, &self.combatant(target).types)
         };
