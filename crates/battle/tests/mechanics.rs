@@ -450,6 +450,20 @@ fn dex() -> TestDex {
             vec![],
         ),
         item(
+            "antiburn",
+            ItemCategory::Medicine,
+            Some(UseEffect::CureStatus {
+                status: Some(NonVolatileStatus::Burn),
+            }),
+            vec![],
+        ),
+        item(
+            "fullcure",
+            ItemCategory::Medicine,
+            Some(UseEffect::CureStatus { status: None }),
+            vec![],
+        ),
+        item(
             "potion",
             ItemCategory::Medicine,
             Some(UseEffect::HealHp { amount: Some(20) }),
@@ -2626,6 +2640,47 @@ fn smart_ai_heals_at_low_hp_with_its_bag() {
     // The bag is empty now: back to attacking.
     let a = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
     assert!(!matches!(a[0].1, Action::UseItem { .. }));
+}
+
+#[test]
+fn smart_ai_cures_its_status_with_the_most_specific_item() {
+    let d = dex();
+    let mut burned = make(&d, "pup", 40, 2);
+    burned.status = Some(NonVolatileStatus::Burn);
+    let (mut battle, _) = trainer(
+        &d,
+        BattleFormat::Single,
+        vec![make(&d, "rock", 5, 1)],
+        vec![burned],
+        1,
+    );
+    let mut rng = Rng::from_seed(5);
+    battle.set_bag(1, vec![(id("fullcure"), 1), (id("antiburn"), 1)]);
+    let a = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    let cure = Action::UseItem {
+        item: id("antiburn"),
+        party: Some(0),
+    };
+    assert_eq!(a, vec![(p(1, 0), cure.clone())]);
+    battle.play_turn(&d, [Action::mv(0), cure]).unwrap();
+    assert_eq!(battle.active(1).creature.status, None);
+    // Healthy again: it attacks.
+    let a = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    assert!(matches!(a[0].1, Action::Move { .. }));
+    // Greedy trainers do not use items.
+    let i = battle.sides[1].active[0];
+    battle.sides[1].party[i].creature.status = Some(NonVolatileStatus::Paralysis);
+    let a = choose_actions(&battle, &d, 1, AiPolicy::Greedy, &mut rng);
+    assert!(matches!(a[0].1, Action::Move { .. }));
+    // Only the full cure helps against paralysis.
+    let a = choose_actions(&battle, &d, 1, AiPolicy::Smart, &mut rng);
+    assert_eq!(
+        a[0].1,
+        Action::UseItem {
+            item: id("fullcure"),
+            party: Some(0)
+        }
+    );
 }
 
 #[test]

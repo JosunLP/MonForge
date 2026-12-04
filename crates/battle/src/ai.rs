@@ -111,6 +111,9 @@ fn choose_planned(
         if let Some(a) = heal_action(battle, dex, pos, plan) {
             return Some(a);
         }
+        if let Some(a) = cure_action(battle, dex, pos, plan) {
+            return Some(a);
+        }
         if let Some(a) = switch_action(battle, dex, pos, plan) {
             return Some(a);
         }
@@ -167,6 +170,38 @@ fn heal_action(battle: &Battle, dex: &dyn Dex, pos: Position, plan: &mut Plan) -
         })
         .filter_map(|(id, _)| heal(id).map(|h| (h, id)))
         .max_by_key(|(h, id)| (*h, std::cmp::Reverse((*id).clone())))
+        .map(|(_, id)| id.clone())?;
+    let action = Action::UseItem {
+        item: item.clone(),
+        party: Some(party),
+    };
+    battle.validate(dex, pos, &action).ok()?;
+    plan.items.push(item);
+    Some(action)
+}
+
+/// Cures the active creature's status with a bag item, preferring an
+/// item for exactly that status over one that cures everything.
+fn cure_action(battle: &Battle, dex: &dyn Dex, pos: Position, plan: &mut Plan) -> Option<Action> {
+    let c = battle.combatant(pos);
+    let status = c.creature.status?;
+    if c.hp() == 0 {
+        return None;
+    }
+    let side = battle.side(pos.side);
+    let party = side.active[usize::from(pos.slot)] as u8;
+    let item = side
+        .bag
+        .iter()
+        .filter(|(id, n)| usize::from(*n) > plan.items.iter().filter(|i| *i == id).count())
+        .filter_map(
+            |(id, _)| match dex.item(id).and_then(|d| d.use_effect.as_ref()) {
+                Some(UseEffect::CureStatus { status: Some(s) }) if *s == status => Some((0, id)),
+                Some(UseEffect::CureStatus { status: None }) => Some((1, id)),
+                _ => None,
+            },
+        )
+        .min_by_key(|(rank, id)| (*rank, (*id).clone()))
         .map(|(_, id)| id.clone())?;
     let action = Action::UseItem {
         item: item.clone(),
