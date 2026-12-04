@@ -107,6 +107,30 @@ pub fn generate(
     })
 }
 
+/// Extra shiny rolls (generation 4+): parents from games of different
+/// languages add 4 (generation 4) or 5 (generation 5+); the shiny charm adds
+/// 2 from Black 2/White 2.
+pub fn extra_shiny_rolls(profile: &RuleProfile, masuda: bool, charm: bool) -> u32 {
+    let mut extra = 0;
+    if masuda && profile.gen_no() >= 4 {
+        extra += if profile.gen_no() == 4 { 4 } else { 5 };
+    }
+    if charm && profile.has_charms() {
+        extra += 2;
+    }
+    extra
+}
+
+/// Rolls the shiny chance `extra` more times for a creature that is not
+/// shiny yet (generation 3+; generation 2 shininess follows the DVs).
+pub fn reroll_shiny(profile: &RuleProfile, c: &mut Creature, extra: u32, rng: &mut Rng) {
+    if profile.gen_no() < 3 || c.identity.shiny {
+        return;
+    }
+    let (n, d) = profile.shiny_chance();
+    c.identity.shiny = (0..extra).any(|_| rng.ratio(n, d));
+}
+
 /// Gen 2 shininess is derived from DVs: Defense, Speed and Special 10;
 /// Attack 2, 3, 6, 7, 10, 11, 14 or 15.
 pub fn gen2_shiny_dvs(dvs: &StatBlock) -> bool {

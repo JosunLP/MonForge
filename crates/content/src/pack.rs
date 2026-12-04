@@ -750,11 +750,11 @@ impl ContentPack {
             if i.usable_in_battle && i.use_effect.is_none() {
                 err(&i.id, "usable_in_battle requires a use_effect".into());
             }
-            if i.charms.contains(&monforge_domain::Charm::Eggs) && !profile.has_egg_charm() {
+            if !i.charms.is_empty() && !profile.has_charms() {
                 err(
                     &i.id,
                     format!(
-                        "the egg charm is not supported by profile {} (Black 2/White 2+)",
+                        "charms are not supported by profile {} (Black 2/White 2+)",
                         profile.edition
                     ),
                 );

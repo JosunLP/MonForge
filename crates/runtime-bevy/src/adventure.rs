@@ -984,7 +984,19 @@ impl Session {
         }
         self.encounter = method;
         match generate(&data.profile, &data.pack, species, level, &mut self.rng) {
-            Ok(wild) => {
+            Ok(mut wild) => {
+                let charms = monforge_breeding::bag_charms(&data.pack, self.bag.keys());
+                let extra = monforge_rules::factory::extra_shiny_rolls(
+                    &data.profile,
+                    false,
+                    charms.contains(&monforge_domain::Charm::Shiny),
+                );
+                monforge_rules::factory::reroll_shiny(
+                    &data.profile,
+                    &mut wild,
+                    extra,
+                    &mut self.rng,
+                );
                 let intro = text::tf(
                     &data.pack,
                     "ui.battle.wild_appears_named",
@@ -1886,12 +1898,12 @@ impl Session {
     /// Daycare and egg progress for one step of the player.
     fn breeding_step(&mut self, data: &GameData) {
         if !self.daycare.boarders.is_empty() {
-            let charm = monforge_breeding::carries_egg_charm(&data.pack, self.bag.keys());
+            let charms = monforge_breeding::bag_charms(&data.pack, self.bag.keys());
             let events = monforge_breeding::step(
                 &data.profile,
                 &data.pack,
                 &mut self.daycare,
-                charm,
+                &charms,
                 &mut self.rng,
             );
             if events.contains(&monforge_breeding::DaycareEvent::EggFound) {

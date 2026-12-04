@@ -195,11 +195,13 @@ pub struct ItemDef {
 }
 
 /// A passive effect of carrying an item in the bag (concept §8.9).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Charm {
     /// Raises the daycare egg chance (oval-charm-like, Black 2/White 2+).
     Eggs,
+    /// Two extra shiny rolls for wild creatures and eggs (Black 2/White 2+).
+    Shiny,
 }
 
 fn is_zero(n: &i16) -> bool {

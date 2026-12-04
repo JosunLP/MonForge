@@ -446,7 +446,7 @@ fn the_daycare_raises_boarders_finds_eggs_and_charges() {
     let mut found = false;
     let mut levels = 0;
     for _ in 0..(256 * 10) {
-        for e in step(&p, &d, &mut care, false, &mut rng) {
+        for e in step(&p, &d, &mut care, &[], &mut rng) {
             match e {
                 DaycareEvent::EggFound => found = true,
                 DaycareEvent::LevelUp { boarder: 0, .. } => levels += 1,
@@ -525,8 +525,11 @@ fn the_egg_charm_raises_the_chance_from_black2_white2() {
             charms: vec![monforge_domain::Charm::Eggs],
         },
     );
-    assert!(carries_egg_charm(&d, [&id("charm")]));
-    assert!(!carries_egg_charm(&d, [&id("knot")]));
+    assert_eq!(
+        bag_charms(&d, [&id("charm"), &id("charm"), &id("knot")]),
+        vec![monforge_domain::Charm::Eggs]
+    );
+    assert!(bag_charms(&d, [&id("knot")]).is_empty());
 }
 
 #[test]
@@ -542,4 +545,69 @@ fn the_mother_passes_her_ball_from_generation_six() {
         let expected = inherited.then(|| id("lure"));
         assert_eq!(egg.creature.origin.ball, expected, "{edition:?}");
     }
+}
+
+#[test]
+fn parents_from_other_languages_and_the_shiny_charm_add_shiny_rolls() {
+    use monforge_rules::factory::extra_shiny_rolls;
+    let rolls = |e, masuda, charm| extra_shiny_rolls(&profile(e), masuda, charm);
+    assert_eq!(rolls(Edition::Emerald, true, true), 0);
+    assert_eq!(rolls(Edition::Platinum, true, false), 4);
+    assert_eq!(rolls(Edition::BlackWhite, true, true), 5);
+    assert_eq!(rolls(Edition::Black2White2, true, true), 7);
+    assert_eq!(rolls(Edition::XY, false, true), 2);
+
+    // Over 3000 eggs (1/4096 per roll) the five extra rolls show up; without
+    // extra rolls the eggs stay as they were.
+    let p = profile(Edition::XY);
+    let d = dex();
+    let f = make(&p, &d, "cat", Gender::Female, 1);
+    let mut m = make(&p, &d, "cat", Gender::Male, 2);
+    let plain = |f: &Creature, m: &Creature, seed| {
+        make_egg(&p, &d, f, m, &mut Rng::from_seed(seed))
+            .unwrap()
+            .creature
+            .identity
+            .shiny
+    };
+    let shiny_eggs = |f: &Creature, m: &Creature| (0..3000).filter(|s| plain(f, m, *s)).count();
+    let base = shiny_eggs(&f, &m);
+    let mut f2 = f.clone();
+    f2.origin.language = Some("de".into());
+    m.origin.language = Some("en".into());
+    let masuda = shiny_eggs(&f2, &m);
+    assert!(masuda > base, "{masuda} <= {base}");
+    // Same language: no bonus, same eggs as without languages.
+    let mut m_de = m.clone();
+    m_de.origin.language = Some("de".into());
+    assert_eq!(shiny_eggs(&f2, &m_de), base);
+}
+
+#[test]
+fn shiny_rerolls_follow_the_chance_and_skip_generation_two() {
+    use monforge_rules::factory::reroll_shiny;
+    let p = profile(Edition::XY);
+    let d = dex();
+    let base = make(&p, &d, "cat", Gender::Female, 1);
+    let mut plain = base.clone();
+    plain.identity.shiny = false;
+    let hits = |extra| {
+        (0..20_000u64)
+            .filter(|s| {
+                let mut c = plain.clone();
+                reroll_shiny(&p, &mut c, extra, &mut Rng::from_seed(*s));
+                c.identity.shiny
+            })
+            .count()
+    };
+    assert_eq!(hits(0), 0);
+    let six = hits(6);
+    // Expected 20000 × 6 / 4096 ≈ 29.
+    assert!((10..80).contains(&six), "{six}");
+    let gs = profile(Edition::GoldSilver);
+    let mut c = plain.clone();
+    let mut rng = Rng::from_seed(1);
+    let before = rng.clone();
+    reroll_shiny(&gs, &mut c, 6, &mut rng);
+    assert_eq!(rng, before, "generation 2 does not reroll");
 }

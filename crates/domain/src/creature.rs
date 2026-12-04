@@ -36,6 +36,10 @@ pub struct Origin {
     pub met_location: Option<ContentId>,
     pub met_level: u8,
     pub ball: Option<ContentId>,
+    /// Language of the game the creature comes from (Masuda-like breeding
+    /// bonus, generation 4+); `None` for the player's own game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// Individual identity bits that never change after creation.

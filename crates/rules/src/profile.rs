@@ -293,8 +293,8 @@ impl RuleProfile {
         self.gen_no() >= 2
     }
 
-    /// The egg charm (oval-charm-like key item) exists from Black 2/White 2.
-    pub fn has_egg_charm(&self) -> bool {
+    /// Passive bag charms (egg and shiny charm) exist from Black 2/White 2.
+    pub fn has_charms(&self) -> bool {
         self.edition == Edition::Black2White2 || self.gen_no() >= 6
     }
 

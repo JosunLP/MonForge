@@ -815,7 +815,7 @@ fn egg_charms_need_black2_white2() {
         .collect()
     };
     let bw = messages(monforge_rules::Edition::BlackWhite);
-    assert!(bw.iter().any(|m| m.contains("egg charm")), "{bw:?}");
+    assert!(bw.iter().any(|m| m.contains("charms are not")), "{bw:?}");
     let b2 = messages(monforge_rules::Edition::Black2White2);
-    assert!(!b2.iter().any(|m| m.contains("egg charm")), "{b2:?}");
+    assert!(!b2.iter().any(|m| m.contains("charms are not")), "{b2:?}");
 }

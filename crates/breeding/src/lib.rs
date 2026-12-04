@@ -16,12 +16,12 @@
 //! | Egg moves | father | father | father | father | both parents |
 
 use monforge_domain::{
-    AbilityEffect, ContentId, Creature, Dex, EggGroup, Gender, HeldEffect, MoveSlot, Nature,
+    AbilityEffect, Charm, ContentId, Creature, Dex, EggGroup, Gender, HeldEffect, MoveSlot, Nature,
     SpeciesDef, Stat,
 };
 use monforge_rules::evolution::creature_stats;
 use monforge_rules::experience::exp_for_level;
-use monforge_rules::factory::{gen2_shiny_dvs, generate};
+use monforge_rules::factory::{extra_shiny_rolls, gen2_shiny_dvs, generate, reroll_shiny};
 use monforge_rules::{Edition, Rng, RuleProfile};
 use serde::{Deserialize, Serialize};
 
@@ -141,7 +141,7 @@ pub fn compatibility(dex: &dyn Dex, a: &Creature, b: &Creature) -> u8 {
 /// 20 → 40, 50 → 80, 70 → 88 percent. Without the charm, or before the
 /// charm exists, the chance is unchanged.
 pub fn egg_chance(profile: &RuleProfile, base: u8, charm: bool) -> u8 {
-    if !charm || !profile.has_egg_charm() {
+    if !charm || !profile.has_charms() {
         return base;
     }
     match base {
@@ -152,15 +152,16 @@ pub fn egg_chance(profile: &RuleProfile, base: u8, charm: bool) -> u8 {
     }
 }
 
-/// Whether the bag holds an item with the egg charm.
-pub fn carries_egg_charm<'a>(
-    dex: &dyn Dex,
-    items: impl IntoIterator<Item = &'a ContentId>,
-) -> bool {
-    items.into_iter().any(|i| {
-        dex.item(i)
-            .is_some_and(|d| d.charms.contains(&monforge_domain::Charm::Eggs))
-    })
+/// The charms of the items in the bag, sorted and without duplicates.
+pub fn bag_charms<'a>(dex: &dyn Dex, items: impl IntoIterator<Item = &'a ContentId>) -> Vec<Charm> {
+    let mut charms: Vec<Charm> = items
+        .into_iter()
+        .filter_map(|i| dex.item(i))
+        .flat_map(|d| d.charms.iter().copied())
+        .collect();
+    charms.sort();
+    charms.dedup();
+    charms
 }
 
 /// Leaves a creature at the daycare.
@@ -207,7 +208,7 @@ pub fn step(
     profile: &RuleProfile,
     dex: &dyn Dex,
     daycare: &mut Daycare,
-    egg_charm: bool,
+    charms: &[Charm],
     rng: &mut Rng,
 ) -> Vec<DaycareEvent> {
     let mut events = Vec::new();
@@ -228,11 +229,11 @@ pub fn step(
             let chance = egg_chance(
                 profile,
                 compatibility(dex, &a.creature, &b.creature),
-                egg_charm,
+                charms.contains(&Charm::Eggs),
             );
             if chance > 0
                 && rng.percent(u32::from(chance))
-                && let Ok(egg) = make_egg(profile, dex, &a.creature, &b.creature, rng)
+                && let Ok(egg) = make_egg_with(profile, dex, &a.creature, &b.creature, charms, rng)
             {
                 daycare.egg = Some(egg);
                 events.push(DaycareEvent::EggFound);
@@ -319,6 +320,18 @@ pub fn make_egg(
     b: &Creature,
     rng: &mut Rng,
 ) -> Result<Egg, BreedError> {
+    make_egg_with(profile, dex, a, b, &[], rng)
+}
+
+/// Like [`make_egg`], with the charms in the player's bag.
+pub fn make_egg_with(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    a: &Creature,
+    b: &Creature,
+    charms: &[Charm],
+    rng: &mut Rng,
+) -> Result<Egg, BreedError> {
     if !profile.has_breeding() {
         return Err(BreedError::NotAvailable);
     }
@@ -384,6 +397,12 @@ pub fn make_egg(
     } else {
         None
     };
+    let masuda = matches!(
+        (&a.origin.language, &b.origin.language),
+        (Some(x), Some(y)) if x != y
+    );
+    let extra = extra_shiny_rolls(profile, masuda, charms.contains(&Charm::Shiny));
+    reroll_shiny(profile, &mut child, extra, rng);
     child.friendship = HATCH_FRIENDSHIP;
     child.origin.met_level = level;
     child.experience = exp_for_level(offspring_def.growth_rate, level);
