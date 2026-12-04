@@ -248,6 +248,17 @@ fn dex() -> TestDex {
             }],
             ..mv("shards", Type::Rock, Status, 0, Field)
         },
+        MoveDef {
+            effects: vec![MoveEffect::SetHazard {
+                hazard: Hazard::ToxicSpikes,
+            }],
+            ..mv("thorns", Type::Poison, Status, 0, Field)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::ClearHazards],
+            makes_contact: true,
+            ..mv("spin", Type::Normal, Physical, 20, Opponent)
+        },
     ];
     for m in moves {
         d.moves.insert(m.id.clone(), m);
@@ -656,6 +667,15 @@ fn dex() -> TestDex {
             "",
         ),
         sp("wall", vec![Type::Normal], 250, &["strike"], ""),
+        sp(
+            "thorner",
+            vec![Type::Normal],
+            200,
+            &["thorns", "tackle"],
+            "",
+        ),
+        sp("slug", vec![Type::Poison], 60, &["tackle"], ""),
+        sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
     ];
     for s in species {
         d.species.insert(s.id.clone(), s);
@@ -1794,6 +1814,83 @@ fn generation_one_reflect_lasts_until_the_user_leaves() {
         side: 0,
         screen: Screen::Reflect
     }));
+}
+
+#[test]
+fn toxic_spikes_poison_on_entry_and_poison_types_absorb_them() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "thorner", 50, 1)],
+        vec![
+            make(&d, "pup", 50, 2),
+            make(&d, "pup", 50, 3),
+            make(&d, "bat", 50, 4),
+            make(&d, "slug", 50, 5),
+        ],
+        1,
+    );
+    for layers in 1..=2 {
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::HazardSet {
+            side: 1,
+            hazard: Hazard::ToxicSpikes,
+            layers
+        }));
+    }
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::NoTarget { pos: p(0, 0) }));
+    // Two layers: badly poisoned.
+    b.play_turn(&d, [Action::mv(1), Action::Switch { party: 1 }])
+        .unwrap();
+    assert_eq!(
+        b.active(1).creature.status,
+        Some(NonVolatileStatus::BadPoison)
+    );
+    // Flying creatures float over them.
+    b.play_turn(&d, [Action::mv(1), Action::Switch { party: 2 }])
+        .unwrap();
+    assert_eq!(b.active(1).creature.status, None);
+    // A poison type absorbs them.
+    let log = b
+        .play_turn(&d, [Action::mv(1), Action::Switch { party: 3 }])
+        .unwrap();
+    assert!(log.contains(&BattleEvent::HazardCleared {
+        side: 1,
+        hazard: Hazard::ToxicSpikes
+    }));
+    assert_eq!(b.side(1).hazard(Hazard::ToxicSpikes), 0);
+    assert_eq!(b.active(1).creature.status, None);
+}
+
+#[test]
+fn clearing_moves_remove_hazards_on_the_users_side() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "builder", 50, 1)],
+        vec![make(&d, "spinner", 50, 2)],
+        1,
+    );
+    // The faster builder lays spikes, then the spin clears them.
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    let set = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::HazardSet { side: 1, .. }))
+        .unwrap();
+    let cleared = log
+        .iter()
+        .position(|e| {
+            *e == BattleEvent::HazardCleared {
+                side: 1,
+                hazard: Hazard::Spikes,
+            }
+        })
+        .unwrap();
+    assert!(set < cleared);
+    assert!(b.side(1).hazards.is_empty());
 }
 
 #[test]

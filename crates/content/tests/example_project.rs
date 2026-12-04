@@ -102,6 +102,9 @@ fn broken_abilities_and_items_are_reported() {
         ("moves.json", r#"[{ "id": "x:rocks", "name": "r", "type": "rock", "category": "status",
               "pp": 20, "target": "field",
               "effects": [{ "kind": "set_hazard", "hazard": "stealth_rock" }] },
+            { "id": "x:thorns", "name": "th", "type": "poison", "category": "status",
+              "pp": 20, "target": "field",
+              "effects": [{ "kind": "set_hazard", "hazard": "toxic_spikes" }] },
             { "id": "x:trick", "name": "t", "type": "psychic", "category": "status",
               "pp": 10, "effects": [{ "kind": "swap_items" }] },
             { "id": "x:gastro", "name": "g", "type": "poison", "category": "status",
@@ -130,6 +133,7 @@ fn broken_abilities_and_items_are_reported() {
     assert!(has("unknown ability `x:missing`"), "{msgs:?}");
     assert!(has("has no abilities"), "{msgs:?}");
     assert!(has("has no hazard StealthRock"), "{msgs:?}");
+    assert!(has("has no hazard ToxicSpikes"), "{msgs:?}");
     assert!(has("cannot remove or swap items"), "{msgs:?}");
     assert!(has("cannot overwrite abilities"), "{msgs:?}");
 }
@@ -433,7 +437,9 @@ fn volatile_moves_are_rejected_before_their_generation() {
             { "id": "x:imprison", "name": "i", "type": "psychic", "category": "status",
               "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "imprison" }] },
             { "id": "x:root", "name": "r", "type": "grass", "category": "status",
-              "power": 0, "pp": 20, "target": "user", "effects": [{ "kind": "root" }] }]"#,
+              "power": 0, "pp": 20, "target": "user", "effects": [{ "kind": "root" }] },
+            { "id": "x:spin", "name": "s", "type": "normal", "category": "physical",
+              "power": 20, "pp": 40, "effects": [{ "kind": "clear_hazards" }] }]"#,
     )])
     .unwrap();
     let messages = |e| -> Vec<String> {
@@ -452,6 +458,7 @@ fn volatile_moves_are_rejected_before_their_generation() {
         "no curse",
         "no imprison",
         "no rooting",
+        "no hazard clearing",
         "no escape blocking",
     ] {
         assert!(

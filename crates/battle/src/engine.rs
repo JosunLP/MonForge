@@ -1347,18 +1347,40 @@ impl Battle {
                 return;
             }
             let max = u32::from(c.max_hp());
+            let grounded = !c.types.contains(&Type::Flying)
+                && !c.ability(|a| {
+                    matches!(
+                        a,
+                        AbilityEffect::TypeImmunity {
+                            ty: Type::Ground,
+                            ..
+                        }
+                    )
+                });
             let amount = match hazard {
-                Hazard::Spikes => {
-                    let grounded = !c.types.contains(&Type::Flying)
-                        && !c.ability(|a| {
-                            matches!(
-                                a,
-                                AbilityEffect::TypeImmunity {
-                                    ty: Type::Ground,
-                                    ..
-                                }
-                            )
+                Hazard::ToxicSpikes => {
+                    if !grounded {
+                        continue;
+                    }
+                    if c.types.contains(&Type::Poison) {
+                        self.sides[usize::from(pos.side)]
+                            .hazards
+                            .retain(|(h, _)| *h != hazard);
+                        events.push(BattleEvent::HazardCleared {
+                            side: pos.side,
+                            hazard,
                         });
+                    } else {
+                        let status = if layers >= 2 {
+                            NonVolatileStatus::BadPoison
+                        } else {
+                            NonVolatileStatus::Poison
+                        };
+                        self.inflict(pos, status, events);
+                    }
+                    continue;
+                }
+                Hazard::Spikes => {
                     if !grounded {
                         continue;
                     }
@@ -2624,6 +2646,20 @@ impl Battle {
                 return;
             }
             match effect {
+                MoveEffect::ClearHazards if self.profile.has_hazard_clearing() => {
+                    let side = user.side;
+                    let cleared = std::mem::take(&mut self.sides[usize::from(side)].hazards);
+                    for (hazard, _) in cleared {
+                        events.push(BattleEvent::HazardCleared { side, hazard });
+                    }
+                    let c = self.combatant_mut(user);
+                    if c.trapped.take().is_some() {
+                        events.push(BattleEvent::TrapEnded { pos: user });
+                    }
+                    if c.seeded_by.take().is_some() {
+                        events.push(BattleEvent::SeedCleared { pos: user });
+                    }
+                }
                 MoveEffect::StatChange(sc) if sc.to_user => {
                     if self.rng.percent(u32::from(sc.chance)) {
                         self.change_stage(user, sc.stat, sc.stages, events);

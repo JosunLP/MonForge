@@ -107,6 +107,10 @@ pub enum MoveEffect {
     SetHazard {
         hazard: Hazard,
     },
+    /// After hitting, removes the entry hazards on the user's side and
+    /// frees the user from partial traps and leech seed (Gen 2+,
+    /// rapid-spin-like).
+    ClearHazards,
     /// Knocks off the target's held item for the rest of the battle
     /// (Gen 3+; Gen 6+ with 1.5× power when there is an item).
     KnockOff,

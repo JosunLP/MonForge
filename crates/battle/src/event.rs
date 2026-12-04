@@ -284,6 +284,15 @@ pub enum BattleEvent {
         hazard: Hazard,
         layers: u8,
     },
+    /// The hazard was removed from the side.
+    HazardCleared {
+        side: u8,
+        hazard: Hazard,
+    },
+    /// The leech seed on `pos` was removed.
+    SeedCleared {
+        pos: Position,
+    },
     /// A creature was hurt by a hazard when entering the field.
     HazardDamage {
         pos: Position,

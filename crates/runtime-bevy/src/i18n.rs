@@ -562,6 +562,17 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "Schwebesplitter",
         "Floating Shards",
     ),
+    ("ui.hazard.toxic_spikes", "Giftdornen", "Venom Thorns"),
+    (
+        "ui.ev.hazard_cleared",
+        "Die {hazard} bei {side} sind verschwunden!",
+        "The {hazard} around {side} are gone!",
+    ),
+    (
+        "ui.ev.seed_cleared",
+        "{who} hat sich vom Samen befreit!",
+        "{who} shook off the seed!",
+    ),
     ("ui.side.own", "dein Team", "your team"),
     ("ui.side.foe", "das gegnerische Team", "the opposing team"),
     (

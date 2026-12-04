@@ -581,6 +581,13 @@ impl ContentPack {
                         &m.id,
                         format!("profile {} has no held items", profile.edition),
                     ),
+                    MoveEffect::ClearHazards if !profile.has_hazard_clearing() => err(
+                        &m.id,
+                        format!(
+                            "profile {} has no hazard clearing (Gen 2+)",
+                            profile.edition
+                        ),
+                    ),
                     MoveEffect::SetHazard { hazard } if profile.hazard_layers(*hazard) == 0 => err(
                         &m.id,
                         format!("profile {} has no hazard {hazard:?}", profile.edition),

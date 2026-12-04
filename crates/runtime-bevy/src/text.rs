@@ -179,6 +179,7 @@ fn hazard_name(dex: &dyn Dex, h: Hazard) -> String {
         match h {
             Hazard::Spikes => "ui.hazard.spikes",
             Hazard::StealthRock => "ui.hazard.stealth_rock",
+            Hazard::ToxicSpikes => "ui.hazard.toxic_spikes",
         },
     )
 }
@@ -507,6 +508,15 @@ pub fn describe(
                 ("side", &side_name(dex, *side)),
             ],
         ),
+        BattleEvent::HazardCleared { side, hazard } => tf(
+            dex,
+            "ui.ev.hazard_cleared",
+            &[
+                ("hazard", &hazard_name(dex, *hazard)),
+                ("side", &side_name(dex, *side)),
+            ],
+        ),
+        BattleEvent::SeedCleared { pos } => w("ui.ev.seed_cleared", pos),
         BattleEvent::HazardDamage { pos, hazard, .. } => tf(
             dex,
             "ui.ev.hazard_damage",

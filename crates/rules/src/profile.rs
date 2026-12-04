@@ -229,6 +229,7 @@ impl RuleProfile {
             Hazard::Spikes if self.gen_no() >= 3 => 3,
             Hazard::Spikes if self.gen_no() == 2 => 1,
             Hazard::StealthRock if self.gen_no() >= 4 => 1,
+            Hazard::ToxicSpikes if self.gen_no() >= 4 => 2,
             _ => 0,
         }
     }
@@ -365,6 +366,11 @@ impl RuleProfile {
     /// From Gen 5, the game offers another repel when one wears off.
     pub fn repel_prompt(&self) -> bool {
         self.gen_no() >= 5
+    }
+
+    /// Hazard-clearing attacks (rapid-spin-like) exist from Gen 2.
+    pub fn has_hazard_clearing(&self) -> bool {
+        self.gen_no() >= 2
     }
 
     /// Switch-out attacks (u-turn-like) exist from Gen 4.

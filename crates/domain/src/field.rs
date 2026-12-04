@@ -29,4 +29,7 @@ pub enum Hazard {
     Spikes,
     /// Gen 4+: rock-type damage on entry, scaled by effectiveness.
     StealthRock,
+    /// Gen 4+: poisons grounded creatures on entry (badly with two
+    /// layers); a grounded poison type entering absorbs them.
+    ToxicSpikes,
 }
