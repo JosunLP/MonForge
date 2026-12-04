@@ -2838,6 +2838,42 @@ fn roots_ground_flying_and_levitating_creatures_from_generation_four() {
 }
 
 #[test]
+fn the_smart_ai_picks_who_comes_in_after_a_pivot_move() {
+    let d = dex();
+    let b = battle_in(
+        xy(),
+        &d,
+        vec![
+            make(&d, "darter", 40, 1),
+            make(&d, "seal", 40, 2),
+            make(&d, "pup", 40, 3),
+        ],
+        vec![make(&d, "sprout", 40, 4)],
+        1,
+    );
+    let mut rng = Rng::from_seed(1);
+    let smart = choose_actions(&b, &d, 0, AiPolicy::Smart, &mut rng);
+    // The pup's ember beats the seal's water moves against the grass foe.
+    assert_eq!(
+        smart[0].1,
+        Action::Move {
+            slot: 0,
+            target: Some(p(1, 0)),
+            switch_to: Some(2),
+        }
+    );
+    let greedy = choose_actions(&b, &d, 0, AiPolicy::Greedy, &mut rng);
+    assert!(matches!(
+        greedy[0].1,
+        Action::Move {
+            slot: 0,
+            switch_to: None,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn rooted_creatures_heal_and_stay_on_the_field() {
     let d = dex();
     let mut b = battle_in(

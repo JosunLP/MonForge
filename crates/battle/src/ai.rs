@@ -4,7 +4,9 @@
 //! creatures and the visible species/types of the opposing creatures.
 
 use crate::{Action, Battle, Position, SideId};
-use monforge_domain::{ContentId, Dex, MoveCategory, MoveDef, MoveTarget, Type, UseEffect};
+use monforge_domain::{
+    ContentId, Dex, MoveCategory, MoveDef, MoveEffect, MoveTarget, Type, UseEffect,
+};
 use monforge_rules::{Rng, typechart::effectiveness};
 use serde::{Deserialize, Serialize};
 
@@ -130,7 +132,8 @@ fn choose_planned(
         }
     };
     let action = if policy == AiPolicy::Smart {
-        spread_target(battle, dex, pos, action, plan)
+        let action = spread_target(battle, dex, pos, action, plan);
+        pivot_target(battle, dex, pos, action, plan)
     } else {
         action
     };
@@ -206,6 +209,46 @@ fn switch_action(battle: &Battle, dex: &dyn Dex, pos: Position, plan: &mut Plan)
     battle.validate(dex, pos, &action).ok()?;
     plan.reserves.push(party);
     Some(action)
+}
+
+/// For a pivot move, picks the reserve with the best damage score that
+/// no partner plans to send in.
+fn pivot_target(
+    battle: &Battle,
+    dex: &dyn Dex,
+    pos: Position,
+    action: Action,
+    plan: &mut Plan,
+) -> Action {
+    let Action::Move { slot, target, .. } = action else {
+        return action;
+    };
+    let pivot = battle
+        .combatant(pos)
+        .creature
+        .moves
+        .get(usize::from(slot))
+        .and_then(|m| dex.move_def(&m.id))
+        .is_some_and(|mv| mv.effects.contains(&MoveEffect::Pivot));
+    if !pivot || !battle.profile.has_pivot_moves() {
+        return action;
+    }
+    let pick = battle
+        .side(pos.side)
+        .reserves()
+        .into_iter()
+        .filter(|i| !plan.reserves.contains(&(*i as u8)))
+        .map(|i| (best_score(battle, dex, pos.side, i), i as u8))
+        .max_by_key(|(s, i)| (*s, std::cmp::Reverse(*i)))
+        .map(|(_, i)| i);
+    if let Some(i) = pick {
+        plan.reserves.push(i);
+    }
+    Action::Move {
+        slot,
+        target,
+        switch_to: pick,
+    }
 }
 
 /// Retargets a single-target move to a foe the partner does not attack
