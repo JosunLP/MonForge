@@ -151,6 +151,64 @@ pub fn pocket(bag: &Bag, dex: &dyn Dex, category: ItemCategory) -> Vec<(ContentI
         .collect()
 }
 
+/// Items of one pocket in the player's order (concept §8.12): items named
+/// in `order` come first, in that order; the rest follow in id order.
+pub fn pocket_in_order(
+    bag: &Bag,
+    dex: &dyn Dex,
+    category: ItemCategory,
+    order: &[ContentId],
+) -> Vec<(ContentId, u16)> {
+    let mut items = pocket(bag, dex, category);
+    items.sort_by_key(|(id, _)| order.iter().position(|o| o == id).unwrap_or(usize::MAX));
+    items
+}
+
+/// Stores the given pocket sequence in `order`, keeping other pockets.
+fn store_pocket(order: &mut Vec<ContentId>, items: &[(ContentId, u16)]) {
+    order.retain(|o| !items.iter().any(|(id, _)| id == o));
+    order.extend(items.iter().map(|(id, _)| id.clone()));
+}
+
+/// Moves `item` one place up within its pocket (wrapping to the end).
+/// Returns false if the item is not in the bag. Items can be rearranged
+/// in every generation.
+pub fn move_up(bag: &Bag, dex: &dyn Dex, order: &mut Vec<ContentId>, item: &ContentId) -> bool {
+    if !bag.contains_key(item) {
+        return false;
+    }
+    let category = dex.item(item).map_or(ItemCategory::Other, |d| d.category);
+    let mut items = pocket_in_order(bag, dex, category, order);
+    let Some(i) = items.iter().position(|(id, _)| id == item) else {
+        return false;
+    };
+    if i == 0 {
+        let first = items.remove(0);
+        items.push(first);
+    } else {
+        items.swap(i - 1, i);
+    }
+    store_pocket(order, &items);
+    true
+}
+
+/// Sorts every pocket by the localised item name (ties by id).
+pub fn sort_by_name(bag: &Bag, dex: &dyn Dex, order: &mut Vec<ContentId>) {
+    for category in POCKETS {
+        let mut items = pocket(bag, dex, category);
+        items.sort_by_cached_key(|(id, _)| {
+            let name = dex.item(id).map_or_else(
+                || id.to_string(),
+                |d| dex.text(&d.name).unwrap_or(&d.name).to_lowercase(),
+            );
+            (name, id.clone())
+        });
+        store_pocket(order, &items);
+    }
+    // Forget items that are no longer in the bag.
+    order.retain(|o| bag.contains_key(o));
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UseError {
     #[error("unknown item `{0}`")]

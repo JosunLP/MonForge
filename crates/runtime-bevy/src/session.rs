@@ -131,6 +131,12 @@ pub enum Entry {
     Slots,
     /// Save-slot menu: loads this slot (1-based) or starts it empty.
     Slot(u8),
+    /// Bag: opens the menu to rearrange items.
+    ArrangeMenu,
+    /// Bag: moves the item one place up in its pocket.
+    ArrangeUp(ContentId),
+    /// Bag: sorts every pocket by name.
+    SortByName,
     /// Bag: choose an item to throw away.
     TossMenu,
     /// Bag: asks how many of the item to throw away.
@@ -186,6 +192,8 @@ pub enum FieldMenu {
     /// Entering a nickname for party member `n`: text so far and the open
     /// letter group.
     Nickname(usize, String, Option<u8>),
+    /// Rearranging the items in the bag.
+    Arrange,
     /// Choosing an item to throw away.
     TossPick,
     /// Choosing how many of an item to throw away.
@@ -324,6 +332,8 @@ pub struct Session {
     pub(crate) language_wanted: Option<String>,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
+    /// The player's item order in the bag (concept §8.12).
+    pub bag_order: Vec<ContentId>,
     /// Steps towards the next friendship point (concept §8.8).
     pub friendship_steps: u32,
     /// The repel item used last (offered again when it wears off).
@@ -374,6 +384,7 @@ impl Session {
             slot: 1,
             language_wanted: None,
             register: CreatureRegister::default(),
+            bag_order: Vec::new(),
             encounter: None,
             last_repel: None,
             friendship_steps: 0,
@@ -1294,6 +1305,7 @@ impl Session {
             daycare: self.daycare.clone(),
             eggs: self.eggs.clone(),
             register: self.register.clone(),
+            bag_order: self.bag_order.clone(),
         }
     }
 
@@ -1410,6 +1422,7 @@ impl Session {
         self.daycare = save.daycare;
         self.eggs = save.eggs;
         self.register = save.register;
+        self.bag_order = save.bag_order;
         self.flags = save.flags;
         self.wins = save.variables.get("wins").copied().unwrap_or(0) as u32;
         self.captures = save.variables.get("captures").copied().unwrap_or(0) as u32;

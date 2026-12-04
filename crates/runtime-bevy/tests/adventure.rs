@@ -1213,6 +1213,58 @@ fn items_can_be_thrown_away_but_key_items_stay() {
 }
 
 #[test]
+fn bag_items_can_be_rearranged_and_the_order_is_saved() {
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("arrange");
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        s.bag.clear();
+        s.bag.insert(id("demo:tonic"), 2);
+        s.bag.insert(id("demo:cure_all"), 1);
+    }
+    let items = |app: &App| -> Vec<ContentId> {
+        session(app)
+            .menu
+            .iter()
+            .filter_map(|e| match &e.entry {
+                Entry::Item(i) | Entry::ArrangeUp(i) => Some(i.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    choose(&mut app, |e| *e == Entry::Bag);
+    assert_eq!(items(&app), [id("demo:cure_all"), id("demo:tonic")]);
+    choose(&mut app, |e| *e == Entry::ArrangeMenu);
+    choose(&mut app, |e| *e == Entry::ArrangeUp(id("demo:tonic")));
+    assert_eq!(items(&app), [id("demo:tonic"), id("demo:cure_all")]);
+    send(&mut app, Command::Back);
+    assert_eq!(items(&app), [id("demo:tonic"), id("demo:cure_all")]);
+    send(&mut app, Command::Back);
+    let save = save_path_of(&app);
+    send(&mut app, Command::Save);
+    let again = app_with(&save);
+    assert_eq!(
+        session(&again).bag_order,
+        [id("demo:tonic"), id("demo:cure_all")]
+    );
+    // Sorting by name follows the shown (localised) labels.
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(&mut app, |e| *e == Entry::ArrangeMenu);
+    choose(&mut app, |e| *e == Entry::SortByName);
+    let sorted = items(&app);
+    let mut by_name = sorted.clone();
+    by_name.sort_by_key(|i| {
+        let d = session(&app)
+            .menu
+            .iter()
+            .find(|e| e.entry == Entry::ArrangeUp(i.clone()));
+        d.unwrap().label.to_lowercase()
+    });
+    assert_eq!(sorted, by_name);
+}
+
+#[test]
 fn walking_builds_friendship_and_the_step_count_is_saved() {
     let mut app = with_starter("friendship");
     let before = session(&app).party[0].friendship;

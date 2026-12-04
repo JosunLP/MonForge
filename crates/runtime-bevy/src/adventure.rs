@@ -381,7 +381,12 @@ impl Session {
             FieldMenu::Bag => {
                 let mut menu = Vec::new();
                 for category in monforge_inventory::POCKETS {
-                    for (id, n) in monforge_inventory::pocket(&self.bag, &data.pack, category) {
+                    for (id, n) in monforge_inventory::pocket_in_order(
+                        &self.bag,
+                        &data.pack,
+                        category,
+                        &self.bag_order,
+                    ) {
                         let usable = data.pack.item(&id).is_some_and(|d| {
                             matches!(
                                 d.use_effect,
@@ -409,6 +414,11 @@ impl Session {
                         ));
                     }
                 }
+                menu.push(entry(
+                    text::t(&data.pack, "ui.bag.arrange"),
+                    Entry::ArrangeMenu,
+                    self.bag.len() > 1,
+                ));
                 menu.push(entry(
                     text::t(&data.pack, "ui.toss.menu"),
                     Entry::TossMenu,
@@ -438,6 +448,35 @@ impl Session {
                         entry(text::t(&data.pack, "ui.no"), Entry::Back, true),
                     ],
                 );
+                return;
+            }
+            FieldMenu::Arrange => {
+                let mut menu = Vec::new();
+                for category in monforge_inventory::POCKETS {
+                    for (id, n) in monforge_inventory::pocket_in_order(
+                        &self.bag,
+                        &data.pack,
+                        category,
+                        &self.bag_order,
+                    ) {
+                        menu.push(entry(
+                            format!(
+                                "{} x{n}  ({})",
+                                item_name(data, &id),
+                                text::pocket_name(&data.pack, category)
+                            ),
+                            Entry::ArrangeUp(id),
+                            true,
+                        ));
+                    }
+                }
+                menu.push(entry(
+                    text::t(&data.pack, "ui.bag.sort_name"),
+                    Entry::SortByName,
+                    true,
+                ));
+                menu.push(back());
+                self.set_menu(text::t(&data.pack, "ui.bag.arrange_prompt"), menu);
                 return;
             }
             FieldMenu::TossPick => {
@@ -744,7 +783,7 @@ impl Session {
             } => FieldMenu::Sell(shop),
             FieldMenu::DaycareLeave => FieldMenu::Daycare,
             FieldMenu::Register(Some(_)) => FieldMenu::Register(None),
-            FieldMenu::TossPick => FieldMenu::Bag,
+            FieldMenu::TossPick | FieldMenu::Arrange => FieldMenu::Bag,
             FieldMenu::Toss(_) => FieldMenu::TossPick,
             // A choice must be answered.
             m @ FieldMenu::Choice(..) => m,
@@ -1370,6 +1409,15 @@ impl Session {
             Entry::Team => self.open(data, FieldMenu::Team),
             Entry::Bag => self.open(data, FieldMenu::Bag),
             Entry::Register => self.open(data, FieldMenu::Register(None)),
+            Entry::ArrangeMenu => self.open(data, FieldMenu::Arrange),
+            Entry::ArrangeUp(item) => {
+                monforge_inventory::move_up(&self.bag, &data.pack, &mut self.bag_order, &item);
+                self.open(data, FieldMenu::Arrange);
+            }
+            Entry::SortByName => {
+                monforge_inventory::sort_by_name(&self.bag, &data.pack, &mut self.bag_order);
+                self.open(data, FieldMenu::Arrange);
+            }
             Entry::TossMenu => self.open(data, FieldMenu::TossPick),
             Entry::TossPick(item) => self.open(data, FieldMenu::Toss(item)),
             Entry::Toss(n) => {

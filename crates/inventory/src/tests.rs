@@ -465,3 +465,47 @@ fn treats_and_medicine_change_friendship() {
     ));
     assert_eq!(c.friendship, 250);
 }
+
+#[test]
+fn pockets_follow_the_players_order() {
+    let mut d = dex();
+    d.items.get_mut(&id("ether")).unwrap().name = "zest".into();
+    let mut bag = Bag::new();
+    for i in ["potion", "antidote", "revive", "ether", "ball"] {
+        add(&mut bag, &id(i), 1);
+    }
+    let names = |bag: &Bag, order: &[ContentId]| -> Vec<String> {
+        pocket_in_order(bag, &d, ItemCategory::Medicine, order)
+            .into_iter()
+            .map(|(i, _)| i.name().to_string())
+            .collect()
+    };
+    let mut order = Vec::new();
+    // Without an order: id order.
+    assert_eq!(
+        names(&bag, &order),
+        ["antidote", "ether", "potion", "revive"]
+    );
+    // Moving up swaps with the item above; the first wraps to the end.
+    assert!(move_up(&bag, &d, &mut order, &id("potion")));
+    assert_eq!(
+        names(&bag, &order),
+        ["antidote", "potion", "ether", "revive"]
+    );
+    assert!(move_up(&bag, &d, &mut order, &id("antidote")));
+    assert_eq!(
+        names(&bag, &order),
+        ["potion", "ether", "revive", "antidote"]
+    );
+    assert!(!move_up(&bag, &d, &mut order, &id("key")));
+    // Other pockets are unaffected.
+    assert_eq!(
+        pocket_in_order(&bag, &d, ItemCategory::Ball, &order),
+        vec![(id("ball"), 1)]
+    );
+    // Sorting by name ("zest" goes last) and forgetting used-up items.
+    remove(&mut bag, &id("revive"), 1);
+    sort_by_name(&bag, &d, &mut order);
+    assert_eq!(names(&bag, &order), ["antidote", "potion", "ether"]);
+    assert!(!order.contains(&id("revive")));
+}

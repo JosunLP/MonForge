@@ -90,6 +90,10 @@ pub struct SaveGame {
     /// records owned creatures on load).
     #[serde(default)]
     pub register: CreatureRegister,
+    /// The player's item order in the bag (concept §8.12); items not
+    /// listed follow in id order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bag_order: Vec<ContentId>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -439,6 +443,7 @@ mod tests {
             eggs: Vec::new(),
             language: None,
             register: Default::default(),
+            bag_order: Vec::new(),
         }
     }
 
@@ -475,6 +480,7 @@ mod tests {
         let id = |s: &str| ContentId::new(s).unwrap();
         let mut save = sample();
         save.inventory.insert(id("demo:tonic"), 2);
+        save.bag_order = vec![id("demo:tonic"), id("demo:potion")];
         save.register.catch(&id("demo:old_pup"));
         save.register.see(&id("demo:pup"));
         save.flags.insert(TrainerDefFlag::flag("demo:old_hiker"));
@@ -488,6 +494,7 @@ mod tests {
         ]);
         let out = apply_aliases(save, &aliases).unwrap();
         assert_eq!(out.inventory, BTreeMap::from([(id("demo:tonic"), 5)]));
+        assert_eq!(out.bag_order, vec![id("demo:tonic"), id("demo:tonic")]);
         assert!(out.flags.contains(&TrainerDefFlag::flag("demo:hiker")));
         assert!(!out.flags.contains(&TrainerDefFlag::flag("demo:old_hiker")));
         assert!(out.flags.contains("starter_received"));

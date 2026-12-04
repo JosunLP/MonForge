@@ -147,6 +147,13 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.menu.run", "Flucht", "Run"),
     ("ui.menu.register", "Register", "Register"),
     ("ui.toss.menu", "Wegwerfen", "Toss"),
+    ("ui.bag.arrange", "Ordnen", "Arrange"),
+    (
+        "ui.bag.arrange_prompt",
+        "Welches Item soll eine Stelle nach oben?",
+        "Move which item up one place?",
+    ),
+    ("ui.bag.sort_name", "Nach Name sortieren", "Sort by name"),
     (
         "ui.use.friendlier",
         "{name} schaut dich zufrieden an.",
