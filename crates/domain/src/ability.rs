@@ -61,6 +61,10 @@ pub enum AbilityEffect {
     /// five levels below it are avoided half of the time
     /// (intimidate-/keen-eye-like, Emerald and Gen 4+, concept §8.7).
     EncounterAvoidWeak,
+    /// Outside battle, as the first party member: scales the chance that
+    /// something bites when fishing (percent, 100 = unchanged;
+    /// sticky-hold-/suction-cups-like, Emerald and Gen 4+, concept §8.7).
+    FishingBite { percent: u16 },
     /// Outside battle, as the first party member: half of the wild
     /// encounters are picked among the area's creatures of this type
     /// (static-/magnet-pull-like, Emerald and Gen 4+, concept §8.7).

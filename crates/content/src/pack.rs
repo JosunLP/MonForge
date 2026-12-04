@@ -714,6 +714,9 @@ impl ContentPack {
                     {
                         err(&a.id, format!("stat change of {stages} stages is invalid"))
                     }
+                    AbilityEffect::FishingBite { percent: 0 } => {
+                        err(&a.id, "a fishing bite change must not be 0 %".into())
+                    }
                     AbilityEffect::EncounterRate { percent: 0 } => {
                         err(&a.id, "encounter rate percent must be > 0".into())
                     }

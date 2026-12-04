@@ -347,6 +347,9 @@ pub struct EncounterRules {
     /// species of one type). When the table has active slots of them, half
     /// of the encounters are picked among those slots only.
     pub favored: Vec<ContentId>,
+    /// Fishing bite chance in percent of the table's rate (100 = as is),
+    /// e.g. from the lead creature's ability; capped at 100 %.
+    pub bite_percent: u16,
 }
 
 impl Default for EncounterRules {
@@ -360,6 +363,7 @@ impl Default for EncounterRules {
             lead: LeadEncounter::None,
             lead_level: 0,
             favored: Vec::new(),
+            bite_percent: 100,
         }
     }
 }
@@ -369,6 +373,12 @@ impl EncounterRules {
     /// `rate_percent` (integer, capped at 100).
     pub fn step_chance(&self, rate: u8) -> u32 {
         (u32::from(rate) * u32::from(self.rate_percent) / 100).min(100)
+    }
+
+    /// Chance in percent that something bites for a fishing table rate,
+    /// scaled by `bite_percent` (integer, capped at 100).
+    pub fn bite_chance(&self, rate: u8) -> u32 {
+        (u32::from(rate) * u32::from(self.bite_percent) / 100).min(100)
     }
 }
 

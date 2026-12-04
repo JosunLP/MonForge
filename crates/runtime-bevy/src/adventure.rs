@@ -1145,6 +1145,7 @@ impl Session {
             lead: self.lead_encounter(data),
             lead_level: self.party.first().map_or(0, |c| c.level),
             favored: self.lead_favored_species(data),
+            bite_percent: self.lead_bite_percent(data),
             season: self.clock.season(),
             swarm: data.profile.gen_no() >= 2
                 && self.world.as_ref().is_some_and(|w| {
@@ -1192,6 +1193,25 @@ impl Session {
                 })
             })
             .unwrap_or_default()
+    }
+
+    /// The first party member's ability scales the fishing bite chance
+    /// (Emerald and Gen 4+).
+    fn lead_bite_percent(&self, data: &GameData) -> u16 {
+        if !data.profile.has_lead_encounter_abilities() {
+            return 100;
+        }
+        self.party
+            .first()
+            .and_then(|c| c.ability.as_ref())
+            .and_then(|a| data.pack.ability(a))
+            .and_then(|def| {
+                def.effects.iter().find_map(|e| match e {
+                    AbilityEffect::FishingBite { percent } => Some(*percent),
+                    _ => None,
+                })
+            })
+            .unwrap_or(100)
     }
 
     /// Species of the type the first party member's ability attracts

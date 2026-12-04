@@ -929,3 +929,28 @@ fn the_leads_ability_attracts_creatures_of_its_type() {
     // Favored species absent from the table: no extra roll, same results.
     assert_eq!(volts(vec![id("absent")]), volts(Vec::new()));
 }
+
+#[test]
+fn the_leads_ability_scales_the_fishing_bite_chance() {
+    let rules = |bite_percent| EncounterRules {
+        bite_percent,
+        ..EncounterRules::default()
+    };
+    assert_eq!(rules(100).bite_chance(25), 25);
+    assert_eq!(rules(200).bite_chance(25), 50);
+    assert_eq!(rules(1000).bite_chance(25), 100);
+    // The step encounter rate is not affected.
+    assert_eq!(rules(200).step_chance(25), 25);
+    let maps = lake();
+    let mut w = WorldState::new(id("lake"), Point::new(2, 1));
+    w.facing = Direction::Right;
+    let mut rng = Rng::new(9, 1);
+    assert_eq!(
+        w.fish(&maps, EncounterMethod::OldRod, rules(0), &mut rng),
+        None
+    );
+    assert!(
+        w.fish(&maps, EncounterMethod::OldRod, rules(100), &mut rng)
+            .is_some()
+    );
+}

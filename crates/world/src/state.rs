@@ -235,7 +235,7 @@ impl WorldState {
         rng: &mut Rng,
     ) -> Option<(ContentId, u8)> {
         let table = maps.map(&self.map)?.table(method)?;
-        if !self.faces_water(maps) || !rng.percent(u32::from(table.rate)) {
+        if !self.faces_water(maps) || !rng.percent(rules.bite_chance(table.rate)) {
             return None;
         }
         // Repels do not keep hooked creatures away.
