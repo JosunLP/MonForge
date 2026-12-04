@@ -54,6 +54,12 @@ impl Session {
         self.clock = GameClock::at_hour(start.start_hour);
         self.daycare = monforge_breeding::Daycare::default();
         self.eggs.clear();
+        self.register = Default::default();
+        self.bag_order.clear();
+        self.friendship_steps = 0;
+        self.repel_steps = 0;
+        self.last_repel = None;
+        self.encounter = None;
         self.wins = 0;
         self.captures = 0;
         self.script = None;

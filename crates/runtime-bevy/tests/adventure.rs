@@ -1086,6 +1086,26 @@ fn a_groomer_raises_the_leads_friendship_once() {
 }
 
 #[test]
+fn a_new_adventure_starts_with_a_clean_slate() {
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("clean_slate");
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        s.bag_order = vec![id("demo:tonic")];
+        s.friendship_steps = 99;
+        s.repel_steps = 50;
+    }
+    assert!(session(&app).register.caught_count() > 0);
+    choose(&mut app, |e| *e == Entry::ToTitle);
+    choose(&mut app, |e| *e == Entry::NewAdventure);
+    let s = session(&app);
+    assert!(s.party.is_empty());
+    assert_eq!(s.register.caught_count(), 0);
+    assert!(s.bag_order.is_empty());
+    assert_eq!((s.friendship_steps, s.repel_steps), (0, 0));
+}
+
+#[test]
 fn the_register_records_seen_and_caught_species() {
     let mut app = with_starter("register");
     let starter = session(&app).party[0].species.clone();

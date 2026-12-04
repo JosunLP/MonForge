@@ -91,7 +91,7 @@ aktuell **kein** Feature den Status `fertig`.
 | RT-WORLD | Overworld-Darstellung (Platzhalter-Kacheln), Kamera folgt dem Spieler, Laufanimation, Eingabepuffer, Touch-Steuerkreuz, Dialoge, Kampf aus der Welt, Niederlage → nach Hause | §8.10, §12 | teilweise | 3 Headless-Tests (Quest, Niederlage, Gras) + manuell | Keine Sprites/Tilesets, keine Animationen von NPCs |
 | RT-FONT | Eingebettete Schrift mit Umlauten (JetBrains Mono, Apache-2.0) | §12.4 | Logik | manuell | Lokalisierung offen |
 | RT-SAVE | Autosave nach jeder Runde, Speichern bei `WillSuspend`/Beenden, Fortsetzen eines laufenden Kampfes nach Neustart | §7.4, §13 | teilweise | ja (Headless + manuell) | Nur ein Speicherplatz |
-| RT-PLATFORM | Speicherorte je Plattform; Desktop-Launcher `monforge-play`; Mobile-Einstieg (`cdylib`/`staticlib`, `#[bevy_main]`); signierte Android-APK | §15 | teilweise | Builds in CI (Linux, Windows, macOS, Android-APK, iOS `.a`); Android-Emulator: Start, Vulkan-Rendering, Touch, Hintergrund/Fortsetzen, Spielstand | Xcode-Paketierung, Release-Signierung und Tests auf echten Geräten (Abnahmekriterien §15.2) offen |
+| RT-PLATFORM | Speicherorte je Plattform; Desktop-Launcher `monforge-play`; Mobile-Einstieg (`cdylib`/`staticlib`, `#[bevy_main]`); signierte Android-APK | §15 | teilweise | Builds in CI (Linux, Windows, macOS, Android-APK, iOS `.a`); Android-Emulator: Start, Vulkan-Rendering, Touch, Hintergrund/Fortsetzen, Spielstand (das Smoke-Skript wartet, bis Splash-/Snapshot-Fenster verschwunden sind, sonst verwirft Android den Tap) | Xcode-Paketierung, Release-Signierung und Tests auf echten Geräten (Abnahmekriterien §15.2) offen |
 
 ## Noch nicht begonnen
 

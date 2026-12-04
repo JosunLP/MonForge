@@ -23,6 +23,20 @@ report() {
 }
 trap report EXIT
 
+# Android drops touches while its splash screen or task snapshot still
+# covers the app ("untrusted touch due to occlusion"); with software
+# rendering the first frame can take long. Wait until both are gone.
+wait_drawn() {
+    for _ in $(seq 1 60); do
+        adb shell dumpsys window > "$OUT/windows.txt" || true
+        if ! grep -qE "Splash Screen $PKG|SnapshotStartingWindow" "$OUT/windows.txt"; then
+            return 0
+        fi
+        sleep 2
+    done
+    echo "the starting window is still shown" >&2
+}
+
 adb wait-for-device
 adb install -r "$APK"
 adb logcat -c
@@ -44,6 +58,7 @@ for attempt in 1 2; do
     sleep 5
 done
 sleep 20
+wait_drawn
 adb shell pidof "$PKG" || { echo "the app is not running" >&2; exit 1; }
 adb exec-out screencap -p > "$OUT/1-title.png"
 
@@ -78,6 +93,7 @@ for attempt in 1 2 3; do
     echo "attempt $attempt: no save written, tapping again" >&2
     adb shell am start -n "$PKG/android.app.NativeActivity"
     sleep 10
+    wait_drawn
 done
 cat "$OUT/files.txt"
 [ "$saved" = yes ] || { echo "no save was written" >&2; exit 1; }
