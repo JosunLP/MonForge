@@ -19,6 +19,10 @@ pub enum Screen {
     Reflect,
     /// Against special moves.
     LightScreen,
+    /// Opponents cannot lower the stats of this side.
+    Mist,
+    /// Gen 4+: doubles the speed of this side.
+    Tailwind,
 }
 
 /// Entry hazards on one side of the field (concept §8.4).

@@ -1208,8 +1208,15 @@ impl Battle {
     // ----------------------------------------------------------------
 
     fn speed_of(&self, pos: Position) -> u32 {
-        self.combatant(pos)
-            .effective_speed(self.weather.map(|(w, _)| w))
+        let tailwind = if self.side(pos.side).has_screen(Screen::Tailwind) {
+            2
+        } else {
+            1
+        };
+        tailwind
+            * self
+                .combatant(pos)
+                .effective_speed(self.weather.map(|(w, _)| w))
     }
 
     /// Sorts positions by speed, fastest first; ties are broken randomly.
@@ -1417,7 +1424,11 @@ impl Battle {
                 AbilityEffect::EntryStatChange { stat, stages } => {
                     self.announce_ability(pos, events);
                     for opp in self.opponents(pos) {
-                        self.change_stage(opp, stat, stages, events);
+                        if stages < 0 && self.misted(pos, opp) {
+                            events.push(BattleEvent::MistProtected { pos: opp });
+                        } else {
+                            self.change_stage(opp, stat, stages, events);
+                        }
                     }
                 }
                 AbilityEffect::EntryWeather { weather }
@@ -2406,7 +2417,13 @@ impl Battle {
             match effect {
                 MoveEffect::StatChange(sc) if !sc.to_user => {
                     if self.rng.percent(u32::from(sc.chance)) {
-                        self.change_stage(target, sc.stat, sc.stages, events);
+                        if sc.stages < 0 && self.misted(user, target) {
+                            if is_status_move {
+                                events.push(BattleEvent::MistProtected { pos: target });
+                            }
+                        } else {
+                            self.change_stage(target, sc.stat, sc.stages, events);
+                        }
                     }
                 }
                 MoveEffect::Status(st) => {
@@ -2721,7 +2738,7 @@ impl Battle {
                     });
                 }
                 MoveEffect::SetScreen { screen } => {
-                    let turns = self.profile.screen_turns();
+                    let turns = self.profile.screen_turns(*screen);
                     let s = &mut self.sides[user.side as usize];
                     if s.has_screen(*screen) {
                         events.push(BattleEvent::NoTarget { pos: user });
@@ -2832,6 +2849,12 @@ impl Battle {
             amount: dealt,
             hp,
         });
+    }
+
+    /// Mist on the target's side blocks stat drops caused by `source`
+    /// from the other side (concept §8.4).
+    fn misted(&self, source: Position, target: Position) -> bool {
+        source.side != target.side && self.side(target.side).has_screen(Screen::Mist)
     }
 
     fn change_stage(

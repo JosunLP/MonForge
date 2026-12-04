@@ -102,6 +102,9 @@ fn broken_abilities_and_items_are_reported() {
         ("moves.json", r#"[{ "id": "x:rocks", "name": "r", "type": "rock", "category": "status",
               "pp": 20, "target": "field",
               "effects": [{ "kind": "set_hazard", "hazard": "stealth_rock" }] },
+            { "id": "x:breeze", "name": "br", "type": "flying", "category": "status",
+              "pp": 15, "target": "user",
+              "effects": [{ "kind": "set_screen", "screen": "tailwind" }] },
             { "id": "x:thorns", "name": "th", "type": "poison", "category": "status",
               "pp": 20, "target": "field",
               "effects": [{ "kind": "set_hazard", "hazard": "toxic_spikes" }] },
@@ -134,6 +137,7 @@ fn broken_abilities_and_items_are_reported() {
     assert!(has("has no abilities"), "{msgs:?}");
     assert!(has("has no hazard StealthRock"), "{msgs:?}");
     assert!(has("has no hazard ToxicSpikes"), "{msgs:?}");
+    assert!(has("has no side field Tailwind"), "{msgs:?}");
     assert!(has("cannot remove or swap items"), "{msgs:?}");
     assert!(has("cannot overwrite abilities"), "{msgs:?}");
 }

@@ -169,6 +169,8 @@ fn screen_name(dex: &dyn Dex, s: Screen) -> String {
         match s {
             Screen::Reflect => "ui.screen.reflect",
             Screen::LightScreen => "ui.screen.light_screen",
+            Screen::Mist => "ui.screen.mist",
+            Screen::Tailwind => "ui.screen.tailwind",
         },
     )
 }
@@ -517,6 +519,7 @@ pub fn describe(
             ],
         ),
         BattleEvent::SeedCleared { pos } => w("ui.ev.seed_cleared", pos),
+        BattleEvent::MistProtected { pos } => w("ui.ev.mist_protected", pos),
         BattleEvent::HazardDamage { pos, hazard, .. } => tf(
             dex,
             "ui.ev.hazard_damage",

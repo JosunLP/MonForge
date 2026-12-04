@@ -536,8 +536,8 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "ui.ev.screen_up",
-        "{screen} schützt {side}.",
-        "{screen} protects {side}.",
+        "{screen} wirkt nun bei {side}.",
+        "{screen} now covers {side}.",
     ),
     (
         "ui.ev.screen_down",
@@ -556,6 +556,13 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("ui.screen.reflect", "Panzerwand", "Armor Wall"),
     ("ui.screen.light_screen", "Glanzwand", "Glow Wall"),
+    ("ui.screen.mist", "Dunstschleier", "Haze Veil"),
+    ("ui.screen.tailwind", "Rückenbrise", "Back Breeze"),
+    (
+        "ui.ev.mist_protected",
+        "Der Dunstschleier schützt {who}!",
+        "{who} is protected by the haze veil!",
+    ),
     ("ui.hazard.spikes", "Stachelfallen", "Spike Traps"),
     (
         "ui.hazard.stealth_rock",

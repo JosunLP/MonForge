@@ -284,6 +284,10 @@ pub enum BattleEvent {
         hazard: Hazard,
         layers: u8,
     },
+    /// Mist kept the stats of `pos` from being lowered.
+    MistProtected {
+        pos: Position,
+    },
     /// The hazard was removed from the side.
     HazardCleared {
         side: u8,

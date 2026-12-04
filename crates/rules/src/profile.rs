@@ -210,10 +210,21 @@ impl RuleProfile {
         self.gen_no() == 1 && self.compatibility == Compatibility::HistoricExtended
     }
 
-    /// Turns a screen lasts; `None` (Gen 1) means until the creature that
-    /// set it leaves the field.
-    pub fn screen_turns(&self) -> Option<u8> {
-        (self.gen_no() >= 2).then_some(5)
+    /// Turns a side field lasts, counting the turn it was set; `None`
+    /// (Gen 1) means until the creature that set it leaves the field.
+    /// Tailwind lasts 3 turns in Gen 4 and 4 from Gen 5.
+    pub fn screen_turns(&self, screen: monforge_domain::Screen) -> Option<u8> {
+        use monforge_domain::Screen;
+        match screen {
+            Screen::Tailwind if self.gen_no() == 4 => Some(3),
+            Screen::Tailwind => Some(4),
+            _ => (self.gen_no() >= 2).then_some(5),
+        }
+    }
+
+    /// Whether the side field exists in this profile (tailwind: Gen 4+).
+    pub fn has_screen(&self, screen: monforge_domain::Screen) -> bool {
+        screen != monforge_domain::Screen::Tailwind || self.gen_no() >= 4
     }
 
     /// Screens double the defending stat (Gen 1–2) instead of reducing

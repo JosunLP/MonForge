@@ -116,6 +116,27 @@ fn dex() -> TestDex {
             ..mv("wallup", Type::Psychic, Status, 0, User)
         },
         MoveDef {
+            effects: vec![MoveEffect::SetScreen {
+                screen: Screen::Mist,
+            }],
+            ..mv("veil", Type::Ice, Status, 0, User)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::SetScreen {
+                screen: Screen::Tailwind,
+            }],
+            ..mv("breeze", Type::Flying, Status, 0, User)
+        },
+        MoveDef {
+            effects: vec![MoveEffect::StatChange(StatChange {
+                stat: BattleStat::Attack,
+                stages: -1,
+                to_user: false,
+                chance: 100,
+            })],
+            ..mv("growl", Type::Normal, Status, 0, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::SetHazard {
                 hazard: Hazard::Spikes,
             }],
@@ -676,6 +697,14 @@ fn dex() -> TestDex {
         ),
         sp("slug", vec![Type::Poison], 60, &["tackle"], ""),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
+        sp(
+            "misty",
+            vec![Type::Ice],
+            90,
+            &["veil", "breeze", "tackle"],
+            "",
+        ),
+        sp("growler", vec![Type::Normal], 60, &["growl", "tackle"], ""),
     ];
     for s in species {
         d.species.insert(s.id.clone(), s);
@@ -1862,6 +1891,80 @@ fn toxic_spikes_poison_on_entry_and_poison_types_absorb_them() {
     }));
     assert_eq!(b.side(1).hazard(Hazard::ToxicSpikes), 0);
     assert_eq!(b.active(1).creature.status, None);
+}
+
+#[test]
+fn mist_blocks_stat_drops_from_opponents() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "misty", 50, 1)],
+        vec![make(&d, "growler", 50, 2)],
+        1,
+    );
+    // The faster misty sets the veil; the growl fails.
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::ScreenUp {
+        side: 0,
+        screen: Screen::Mist
+    }));
+    assert!(log.contains(&BattleEvent::MistProtected { pos: p(0, 0) }));
+    assert_eq!(b.active(0).stage(BattleStat::Attack), 0);
+    // Five turns in total, counting the one it was set.
+    let mut down = None;
+    for turn in 2..=5 {
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(1)]).unwrap();
+        if log.iter().any(|e| {
+            *e == BattleEvent::ScreenDown {
+                side: 0,
+                screen: Screen::Mist,
+            }
+        }) {
+            down = Some(turn);
+            break;
+        }
+    }
+    assert_eq!(down, Some(5));
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(!log.contains(&BattleEvent::MistProtected { pos: p(0, 0) }));
+    assert_eq!(b.active(0).stage(BattleStat::Attack), -1);
+}
+
+#[test]
+fn tailwind_doubles_speed_for_a_few_turns() {
+    let d = dex();
+    // Gen 5+: four turns; the slower side moves first while it blows.
+    for (ed, turns) in [(Edition::BlackWhite, 4), (Edition::DiamondPearl, 3)] {
+        let mut b = battle_in(
+            edition(ed),
+            &d,
+            vec![make(&d, "misty", 50, 1)],
+            vec![make(&d, "darter", 50, 2)],
+            1,
+        );
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(1)]).unwrap();
+        assert!(log.contains(&BattleEvent::ScreenUp {
+            side: 0,
+            screen: Screen::Tailwind
+        }));
+        let first_mover = |log: &[BattleEvent]| {
+            log.iter().find_map(|e| match e {
+                BattleEvent::MoveUsed { pos, .. } => Some(*pos),
+                _ => None,
+            })
+        };
+        let mut blowing = 1;
+        loop {
+            let log = b.play_turn(&d, [Action::mv(2), Action::mv(1)]).unwrap();
+            if first_mover(&log) != Some(p(0, 0)) {
+                break;
+            }
+            blowing += 1;
+            assert!(blowing <= turns, "{ed:?}");
+        }
+        assert_eq!(blowing, turns, "{ed:?}");
+    }
 }
 
 #[test]

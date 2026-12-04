@@ -588,6 +588,10 @@ impl ContentPack {
                             profile.edition
                         ),
                     ),
+                    MoveEffect::SetScreen { screen } if !profile.has_screen(*screen) => err(
+                        &m.id,
+                        format!("profile {} has no side field {screen:?}", profile.edition),
+                    ),
                     MoveEffect::SetHazard { hazard } if profile.hazard_layers(*hazard) == 0 => err(
                         &m.id,
                         format!("profile {} has no hazard {hazard:?}", profile.edition),
