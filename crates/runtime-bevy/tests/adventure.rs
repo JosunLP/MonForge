@@ -1482,3 +1482,44 @@ fn boxes_can_be_renamed_and_keep_their_names() {
     assert_eq!(session(&resumed).storage.name(0), Some("BERG"));
     assert_eq!(session(&resumed).storage.name(1), None);
 }
+
+#[test]
+fn move_discs_ask_which_move_to_forget_when_full() {
+    let mut app = with_starter("disc");
+    let id = |s: &str| ContentId::new(s).unwrap();
+    {
+        let world = app.world_mut();
+        let mut s = world.resource_mut::<Session>();
+        let starter = &mut s.party[0];
+        starter.species = id("demo:emberkit");
+        starter.moves.retain(|m| m.id != id("demo:tremor"));
+        let filler = starter.moves[0].clone();
+        while starter.moves.len() < 4 {
+            starter.moves.push(filler.clone());
+        }
+        s.bag.insert(id("demo:tremor_disc"), 1);
+    }
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(
+        &mut app,
+        |e| matches!(e, Entry::Item(id) if id.name() == "tremor_disc"),
+    );
+    choose(&mut app, |e| *e == Entry::UseOn(0));
+    // Four moves known: the menu asks which one to replace.
+    assert!(
+        session(&app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::Forget(3))
+    );
+    choose(&mut app, |e| *e == Entry::Forget(1));
+    let s = session(&app);
+    assert_eq!(s.party[0].moves[1].id, id("demo:tremor"));
+    // Gen 6 profile: discs are not used up.
+    assert_eq!(s.bag.get(&id("demo:tremor_disc")).copied(), Some(1));
+    assert!(
+        s.log.last().unwrap().contains("Erdbeben gelernt"),
+        "{:?}",
+        s.log.last()
+    );
+}

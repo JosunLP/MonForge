@@ -1124,7 +1124,8 @@ impl Battle {
             | UseEffect::Fish { .. }
             | UseEffect::Repel { .. }
             | UseEffect::Bike
-            | UseEffect::Treat => Err(ActionError::ItemNotUsable(item.clone())),
+            | UseEffect::Treat
+            | UseEffect::TeachMove { .. } => Err(ActionError::ItemNotUsable(item.clone())),
         }
     }
 
@@ -1669,7 +1670,8 @@ impl Battle {
             | UseEffect::Fish { .. }
             | UseEffect::Repel { .. }
             | UseEffect::Bike
-            | UseEffect::Treat => {}
+            | UseEffect::Treat
+            | UseEffect::TeachMove { .. } => {}
             UseEffect::StatBoost { stat, stages } => self.change_stage(pos, stat, stages, events),
             UseEffect::Focus => {
                 if self.combatant(pos).focused {

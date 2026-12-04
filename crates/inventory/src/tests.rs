@@ -67,6 +67,7 @@ fn dex() -> TestDex {
             egg_cycles: 20,
             egg_moves: Vec::new(),
             breed_item: None,
+            machine_moves: Vec::new(),
         },
     );
     let item = |name: &str, category, use_effect| ItemDef {
@@ -557,4 +558,71 @@ fn boxes_keep_trimmed_names_and_saved_names_are_padded() {
     );
     assert_eq!(gen1.box_name_max_len(), None);
     assert_eq!(p.box_name_max_len(), Some(8));
+}
+
+#[test]
+fn machines_teach_compatible_moves_and_are_used_up_before_gen_five() {
+    use monforge_domain::{ItemDef, UseEffect};
+    let mut d = dex();
+    let mut beam = d.moves[&id("tackle")].clone();
+    beam.id = id("beam");
+    d.moves.insert(id("beam"), beam);
+    let mv = id("beam");
+    let target_species = id("pup");
+    let mut rock = d.species[&target_species].clone();
+    rock.id = id("rock");
+    d.species.insert(id("rock"), rock);
+    d.species.get_mut(&target_species).unwrap().machine_moves = vec![mv.clone()];
+    d.items.insert(
+        id("disc"),
+        ItemDef {
+            id: id("disc"),
+            name: "disc".into(),
+            category: ItemCategory::Other,
+            price: 0,
+            usable_in_battle: false,
+            use_effect: Some(UseEffect::TeachMove {
+                r#move: mv.clone(),
+                reusable: false,
+            }),
+            held: vec![],
+            friendship: 0,
+            charms: vec![],
+        },
+    );
+    for (edition, used_up) in [(Edition::DiamondPearl, true), (Edition::BlackWhite, false)] {
+        let p = RuleProfile::new(edition, monforge_rules::Compatibility::EditionAccurate);
+        let c = generate(&p, &d, &target_species, 20, &mut Rng::from_seed(1)).unwrap();
+        let mut bag = Bag::new();
+        bag.insert(id("disc"), 1);
+        // Fill up to four moves with copies of another slot.
+        let filler = c.moves.first().cloned();
+        let mut full = c.clone();
+        while full.moves.len() < 4 {
+            full.moves.push(filler.clone().unwrap());
+        }
+        assert_eq!(
+            teach_move(&p, &d, &mut bag, &id("disc"), &mut full, None),
+            Err(UseError::MovesFull)
+        );
+        let out = teach_move(&p, &d, &mut bag, &id("disc"), &mut full, Some(2)).unwrap();
+        assert!(matches!(
+            out,
+            UseOutcome::Learned {
+                forgot: Some(_),
+                ..
+            }
+        ));
+        assert_eq!(full.moves[2].id, mv);
+        assert_eq!(bag.contains_key(&id("disc")), !used_up, "{edition:?}");
+    }
+    // Species without the move cannot learn it.
+    let p = RuleProfile::new(Edition::XY, monforge_rules::Compatibility::EditionAccurate);
+    let mut c = generate(&p, &d, &id("rock"), 20, &mut Rng::from_seed(1)).unwrap();
+    let mut bag = Bag::new();
+    bag.insert(id("disc"), 1);
+    assert_eq!(
+        teach_move(&p, &d, &mut bag, &id("disc"), &mut c, None),
+        Err(UseError::CannotLearn)
+    );
 }

@@ -869,6 +869,12 @@ impl ContentPack {
                 Some(UseEffect::Treat) if i.friendship == 0 => {
                     err(&i.id, "a treat needs a friendship change".into())
                 }
+                Some(UseEffect::TeachMove { r#move, .. }) if !self.moves.contains_key(r#move) => {
+                    err(
+                        &i.id,
+                        format!("teach_move references unknown move `{move}`"),
+                    )
+                }
                 _ => {}
             }
             if i.friendship != 0 && profile.gen_no() < 2 {
@@ -966,6 +972,14 @@ impl ContentPack {
                 && f > 8
             {
                 err(&s.id, format!("female_eighths {f} must be within 0..=8"));
+            }
+            for mv in &s.machine_moves {
+                if !self.moves.contains_key(mv) {
+                    err(
+                        &s.id,
+                        format!("machine move references unknown move `{mv}`"),
+                    );
+                }
             }
             if let Some(item) = &s.breed_item {
                 if profile.gen_no() < 3 {

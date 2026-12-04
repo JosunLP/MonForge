@@ -61,6 +61,19 @@ pub enum UseEffect {
     Bike,
     /// No effect of its own: only the item's friendship change (treats).
     Treat,
+    /// Teaches a move to species listing it in `machine_moves` (outside
+    /// battle). Used up in Gen 1–4 unless `reusable` (hidden-machine-like);
+    /// never used up from Gen 5 (concept §8.12).
+    TeachMove {
+        r#move: ContentId,
+        #[serde(default, skip_serializing_if = "is_false")]
+        reusable: bool,
+    },
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// A condition under which a ball uses another catch modifier (in

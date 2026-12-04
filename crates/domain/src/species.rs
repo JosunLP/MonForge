@@ -85,6 +85,9 @@ pub struct SpeciesDef {
     /// as the species it evolves into (concept §8.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breed_item: Option<ContentId>,
+    /// Moves this species can learn from move-teaching items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub machine_moves: Vec<ContentId>,
 }
 
 impl SpeciesDef {

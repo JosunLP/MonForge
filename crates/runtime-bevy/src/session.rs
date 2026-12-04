@@ -219,6 +219,9 @@ pub enum FieldMenu {
     /// Entering a name (party member nickname or box name): text so far
     /// and the open letter group.
     Nickname(NameTarget, String, Option<u8>),
+    /// A move-teaching item for party member `n`, who knows four moves:
+    /// choosing the move to forget.
+    TeachForget(ContentId, usize),
     /// Rearranging the items in the bag.
     Arrange,
     /// Choosing a boxed creature to release.

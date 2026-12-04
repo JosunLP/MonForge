@@ -57,6 +57,7 @@ fn species(name: &str, groups: Vec<EggGroup>, female_eighths: Option<u8>) -> Spe
         egg_cycles: 10,
         egg_moves: vec![id("trick")],
         breed_item: None,
+        machine_moves: Vec::new(),
     }
 }
 

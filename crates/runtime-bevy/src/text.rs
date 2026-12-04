@@ -231,6 +231,26 @@ pub fn use_outcome(dex: &dyn Dex, name: &str, outcome: UseOutcome) -> String {
             "ui.result.evolved",
             &[("before", &name), ("after", &species_name(dex, &into))],
         ),
+        UseOutcome::Learned {
+            r#move,
+            forgot: None,
+        } => tf(
+            dex,
+            "ui.use.learned",
+            &[("name", &name), ("move", &move_name(dex, &r#move))],
+        ),
+        UseOutcome::Learned {
+            r#move,
+            forgot: Some(old),
+        } => tf(
+            dex,
+            "ui.learn.replaced",
+            &[
+                ("name", &name),
+                ("old", &move_name(dex, &old)),
+                ("move", &move_name(dex, &r#move)),
+            ],
+        ),
         UseOutcome::Friendship { before, after } => tf(
             dex,
             if after > before {
@@ -248,6 +268,8 @@ pub fn use_error(dex: &dyn Dex, e: &UseError) -> String {
         dex,
         match e {
             UseError::NoEffect => "ui.use.no_effect",
+            UseError::CannotLearn => "ui.use.cannot_learn",
+            UseError::MovesFull => "ui.use.moves_full",
             UseError::NotUsable(_) => "ui.use.not_usable",
             UseError::NotInBag(_) | UseError::UnknownItem(_) => "ui.use.missing",
         },

@@ -449,6 +449,21 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("ui.result.continue", "Weiter", "Continue"),
     (
+        "ui.use.learned",
+        "{name} hat {move} gelernt!",
+        "{name} learned {move}!",
+    ),
+    (
+        "ui.use.cannot_learn",
+        "Diese Attacke kann nicht erlernt werden.",
+        "This move cannot be learned.",
+    ),
+    (
+        "ui.use.moves_full",
+        "Es sind schon vier Attacken bekannt.",
+        "Four moves are already known.",
+    ),
+    (
         "ui.learn.forget_which",
         "{name} möchte {move} lernen, kennt aber schon vier Attacken. Welche soll vergessen werden?",
         "{name} wants to learn {move} but already knows four moves. Which one should be forgotten?",

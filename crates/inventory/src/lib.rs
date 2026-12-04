@@ -249,6 +249,10 @@ pub enum UseError {
     NotUsable(ContentId),
     #[error("it would have no effect")]
     NoEffect,
+    #[error("the creature cannot learn this move")]
+    CannotLearn,
+    #[error("the creature already knows four moves")]
+    MovesFull,
 }
 
 /// What an item did.
@@ -269,6 +273,11 @@ pub enum UseOutcome {
         into: ContentId,
         /// Extra creature of the method (shed-like); the caller adds it.
         spawn: Option<monforge_domain::EvolutionSpawn>,
+    },
+    /// A move-teaching item taught a move, maybe replacing another.
+    Learned {
+        r#move: ContentId,
+        forgot: Option<ContentId>,
     },
     /// Only the friendship changed (treats).
     Friendship {
@@ -361,6 +370,9 @@ pub fn use_on_in(
                 spawn: method.spawn,
             }
         }
+        Some(UseEffect::TeachMove { .. }) => {
+            return teach_move(profile, dex, bag, item, target, None);
+        }
         Some(UseEffect::Treat) => {
             let mut probe = target.clone();
             gain_friendship(profile, dex, &mut probe, def.friendship);
@@ -388,6 +400,62 @@ pub fn use_on_in(
     gain_friendship(profile, dex, target, def.friendship);
     remove(bag, item, 1);
     Ok(outcome)
+}
+
+/// Uses a move-teaching item: the species must list the move in its
+/// `machine_moves`. With four known moves, `forget` names the slot to
+/// replace (otherwise [`UseError::MovesFull`]). The item is used up in
+/// Gen 1–4 unless it is reusable (concept §8.12).
+pub fn teach_move(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    bag: &mut Bag,
+    item: &ContentId,
+    target: &mut Creature,
+    forget: Option<usize>,
+) -> Result<UseOutcome, UseError> {
+    let def = dex
+        .item(item)
+        .ok_or_else(|| UseError::UnknownItem(item.clone()))?;
+    if bag.get(item).copied().unwrap_or(0) == 0 {
+        return Err(UseError::NotInBag(item.clone()));
+    }
+    let Some(UseEffect::TeachMove { r#move, reusable }) = &def.use_effect else {
+        return Err(UseError::NotUsable(item.clone()));
+    };
+    let move_def = dex
+        .move_def(r#move)
+        .ok_or_else(|| UseError::UnknownItem(r#move.clone()))?;
+    let learnable = dex
+        .species(&target.species)
+        .is_some_and(|s| s.machine_moves.contains(r#move));
+    if !learnable {
+        return Err(UseError::CannotLearn);
+    }
+    if target.moves.iter().any(|m| &m.id == r#move) {
+        return Err(UseError::NoEffect);
+    }
+    let slot = monforge_domain::MoveSlot {
+        id: r#move.clone(),
+        pp: move_def.pp,
+        max_pp: move_def.pp,
+    };
+    let forgot = if target.moves.len() < 4 {
+        target.moves.push(slot);
+        None
+    } else {
+        let i = forget
+            .filter(|i| *i < target.moves.len())
+            .ok_or(UseError::MovesFull)?;
+        Some(std::mem::replace(&mut target.moves[i], slot).id)
+    };
+    if !reusable && !profile.machines_reusable() {
+        remove(bag, item, 1);
+    }
+    Ok(UseOutcome::Learned {
+        r#move: r#move.clone(),
+        forgot,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

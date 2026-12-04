@@ -277,6 +277,11 @@ impl RuleProfile {
         )
     }
 
+    /// Move-teaching items are not used up from Gen 5.
+    pub fn machines_reusable(&self) -> bool {
+        self.gen_no() >= 5
+    }
+
     /// Seasons exist in the generation 5 editions.
     pub fn has_seasons(&self) -> bool {
         self.gen_no() == 5

@@ -452,6 +452,7 @@ impl Session {
                                         | UseEffect::Repel { .. }
                                         | UseEffect::Bike
                                         | UseEffect::Treat
+                                        | UseEffect::TeachMove { .. }
                                 )
                             )
                         });
@@ -764,6 +765,42 @@ impl Session {
                 self.set_menu(text::t(&data.pack, "ui.daycare.leave_who"), menu);
                 return;
             }
+            FieldMenu::TeachForget(ref item, i) => {
+                let Some(c) = self.party.get(i) else {
+                    self.field_menu = FieldMenu::Bag;
+                    return self.overworld_menu(data);
+                };
+                let new = data
+                    .pack
+                    .item(item)
+                    .and_then(|d| match &d.use_effect {
+                        Some(UseEffect::TeachMove { r#move, .. }) => {
+                            Some(text::move_name(&data.pack, r#move))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                let prompt = text::tf(
+                    &data.pack,
+                    "ui.learn.forget_which",
+                    &[("name", &member(c)), ("move", &new)],
+                );
+                let mut menu: Vec<MenuEntry> = c
+                    .moves
+                    .iter()
+                    .enumerate()
+                    .map(|(s, m)| {
+                        entry(
+                            text::move_name(&data.pack, &m.id),
+                            Entry::Forget(s as u8),
+                            true,
+                        )
+                    })
+                    .collect();
+                menu.push(back());
+                self.set_menu(prompt, menu);
+                return;
+            }
             FieldMenu::ItemTarget(item) => {
                 let mut menu: Vec<MenuEntry> = self
                     .party
@@ -829,6 +866,7 @@ impl Session {
             FieldMenu::Nickname(NameTarget::Member(i), _, None) => FieldMenu::Member(i),
             FieldMenu::Nickname(NameTarget::Box(_), _, None) => FieldMenu::Storage,
             FieldMenu::ItemTarget(_) => FieldMenu::Bag,
+            FieldMenu::TeachForget(item, _) => FieldMenu::ItemTarget(item),
             FieldMenu::Sell(items) => FieldMenu::Shop(items),
             FieldMenu::Amount {
                 shop, sell: false, ..
@@ -1724,6 +1762,33 @@ impl Session {
                     self.open(data, FieldMenu::ItemTarget(id));
                 }
             }
+            Entry::Forget(slot) => {
+                if let FieldMenu::TeachForget(item, i) = self.field_menu.clone()
+                    && let Some(c) = self.party.get_mut(i)
+                {
+                    let name = text::creature_name(&data.pack, c);
+                    match monforge_inventory::teach_move(
+                        &data.profile,
+                        &data.pack,
+                        &mut self.bag,
+                        &item,
+                        c,
+                        Some(usize::from(slot)),
+                    ) {
+                        Ok(outcome) => {
+                            self.log.push(text::use_outcome(&data.pack, &name, outcome));
+                            self.save_on_idle = true;
+                        }
+                        Err(e) => self.log.push(text::use_error(&data.pack, &e)),
+                    }
+                    let menu = if self.bag.contains_key(&item) {
+                        FieldMenu::ItemTarget(item)
+                    } else {
+                        FieldMenu::Bag
+                    };
+                    self.open(data, menu);
+                }
+            }
             Entry::SwitchBox(next) => {
                 self.storage.cycle(if next { 1 } else { -1 });
                 self.overworld_menu(data);
@@ -1979,6 +2044,10 @@ impl Session {
                             self.spawn_from_evolution(data, usize::from(i), &spawn);
                         }
                         self.save_on_idle = true;
+                    }
+                    Err(monforge_inventory::UseError::MovesFull) => {
+                        self.open(data, FieldMenu::TeachForget(item, usize::from(i)));
+                        return;
                     }
                     Err(e) => self.log.push(text::use_error(&data.pack, &e)),
                 }
