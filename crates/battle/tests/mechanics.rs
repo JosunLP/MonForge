@@ -297,6 +297,7 @@ fn dex() -> TestDex {
         d.moves.insert(m.id.clone(), m);
     }
     let abilities = vec![
+        ("holdfast", vec![AbilityEffect::HoldFast]),
         (
             "intimidate",
             vec![AbilityEffect::EntryStatChange {
@@ -710,6 +711,7 @@ fn dex() -> TestDex {
             "",
         ),
         sp("slug", vec![Type::Poison], 60, &["tackle"], ""),
+        sp("clinger", vec![Type::Normal], 250, &["strike"], "holdfast"),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
         sp("fogger", vec![Type::Normal], 60, &["fog", "spikes"], ""),
         sp(
@@ -2430,6 +2432,31 @@ fn trick_swaps_items_and_fails_without_any() {
     );
     let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
     assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+}
+
+#[test]
+fn hold_fast_keeps_the_item_against_knock_off_theft_and_trick() {
+    let d = dex();
+    for mv_slot in [0, 1, 2] {
+        let mut clinger = make(&d, "clinger", 50, 2);
+        clinger.held_item = Some(id("leftovers"));
+        let mut b = battle_in(
+            xy(),
+            &d,
+            vec![holding(make(&d, "rogue", 20, 1), "band")],
+            vec![clinger],
+            3,
+        );
+        let log = b
+            .play_turn(&d, [Action::mv(mv_slot), Action::mv(0)])
+            .unwrap();
+        assert!(
+            log.contains(&BattleEvent::ItemHeldFast { pos: p(1, 0) }),
+            "{mv_slot}"
+        );
+        assert_eq!(b.active(1).active_item(), Some(&id("leftovers")));
+        assert_eq!(b.active(0).creature.held_item, Some(id("band")));
+    }
 }
 
 // ---------------------------------------------------------------------

@@ -372,6 +372,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} anchored itself and stays in battle!",
     ),
     (
+        "ui.ev.item_held_fast",
+        "{who} hält sein Item eisern fest!",
+        "{who} holds on tight to its item!",
+    ),
+    (
         "ui.result.lost",
         "Dein Team wurde besiegt...",
         "Your team was defeated...",

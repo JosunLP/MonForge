@@ -2627,6 +2627,15 @@ impl Battle {
                         _ => events.push(BattleEvent::StatusFailed { pos: target }),
                     }
                 }
+                MoveEffect::KnockOff | MoveEffect::StealItem | MoveEffect::SwapItems
+                    if target != user
+                        && self.combatant(target).active_item().is_some()
+                        && self
+                            .combatant(target)
+                            .ability(|a| matches!(a, AbilityEffect::HoldFast)) =>
+                {
+                    events.push(BattleEvent::ItemHeldFast { pos: target });
+                }
                 MoveEffect::KnockOff if target != user => {
                     if let Some(item) = self.combatant(target).active_item().cloned() {
                         let c = self.combatant_mut(target);
