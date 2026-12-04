@@ -212,12 +212,44 @@ pub struct EncounterSlot {
     /// Times of day the slot is active (Gen 2+); empty means always.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub time: Vec<TimeOfDay>,
+    /// Only active while the map has a swarm (Gen 2+, concept §8.7).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub swarm: bool,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl EncounterSlot {
     pub fn active_at(&self, time: TimeOfDay) -> bool {
         self.time.is_empty() || self.time.contains(&time)
     }
+
+    /// Active under these rules: time of day and swarm.
+    pub fn active(&self, rules: &EncounterRules) -> bool {
+        self.active_at(rules.time) && (!self.swarm || rules.swarm)
+    }
+}
+
+/// The map with today's swarm: one of the maps with swarm slots, chosen
+/// deterministically from the game day (concept §8.7). Maps are taken in
+/// the given order (content id order).
+pub fn swarm_map<'a>(
+    maps: impl IntoIterator<Item = &'a MapDef>,
+    day: u64,
+) -> Option<&'a ContentId> {
+    let candidates: Vec<&ContentId> = maps
+        .into_iter()
+        .filter(|m| m.tables().any(|t| t.slots.iter().any(|s| s.swarm)))
+        .map(|m| &m.id)
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    let pick = Rng::new(day, 0x5_7a_12).below(candidates.len() as u32);
+    candidates.get(pick as usize).copied()
 }
 
 /// How a wild encounter is started (concept §8.7).
@@ -285,6 +317,8 @@ pub struct EncounterRules {
     /// Step encounter rate in percent of the table's rate (100 = as is),
     /// e.g. from the lead creature's ability. Not used for fishing.
     pub rate_percent: u16,
+    /// The map has a swarm: swarm slots are active.
+    pub swarm: bool,
 }
 
 impl Default for EncounterRules {
@@ -293,6 +327,7 @@ impl Default for EncounterRules {
             time: TimeOfDay::Day,
             repel_level: None,
             rate_percent: 100,
+            swarm: false,
         }
     }
 }
@@ -310,7 +345,7 @@ impl EncounterTable {
     /// rate. A repelled result is `None` (the roll still happens, so the
     /// random stream does not depend on the repel).
     pub fn roll(&self, rules: EncounterRules, rng: &mut Rng) -> Option<(ContentId, u8)> {
-        let active = || self.slots.iter().filter(|s| s.active_at(rules.time));
+        let active = || self.slots.iter().filter(|s| s.active(&rules));
         let total: u32 = active().map(|s| u32::from(s.weight)).sum();
         if total == 0 {
             return None;

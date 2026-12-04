@@ -49,7 +49,7 @@ fn broken_maps_and_trainers_are_reported() {
                   "connections": [{ "side": "up", "map": "x:void" }, { "side": "up", "map": "x:m" }],
                   "encounter_tables": [
                     { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1, "time": ["night"] }] },
-                    { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1 }] },
+                    { "method": "surf", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1, "swarm": true }] },
                     { "method": "rock_smash", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1 }] },
                     { "method": "headbutt", "rate": 5, "slots": [{ "species": "x:a", "min_level": 1, "max_level": 1, "weight": 1 }] }
                   ] }]"#,
@@ -92,6 +92,7 @@ fn broken_maps_and_trainers_are_reported() {
         "has no rock smash encounters",
         "RockSmash encounters but no cracked rock",
         "has no headbutt trees",
+        "has no swarms",
     ] {
         assert!(has(needle), "missing `{needle}` in {msgs:?}");
     }

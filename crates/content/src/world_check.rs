@@ -203,6 +203,12 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
             if s.weight == 0 {
                 err("encounter weight must be above 0".into());
             }
+            if s.swarm && profile.generation() < Generation::Gen2 {
+                err(format!(
+                    "profile {} has no swarms (Gen 2+)",
+                    profile.edition
+                ));
+            }
             if !s.time.is_empty() && profile.generation() < Generation::Gen2 {
                 err(format!(
                     "profile {} has no time of day for encounter slots",

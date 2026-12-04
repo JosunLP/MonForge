@@ -778,3 +778,42 @@ fn trees_with_a_headbutt_table_can_be_shaken() {
         None
     );
 }
+
+#[test]
+fn swarm_slots_appear_only_on_the_swarming_map() {
+    let map = |name: &str, swarm: bool| -> MapDef {
+        serde_json::from_value(serde_json::json!({
+            "id": format!("t:{name}"), "name": name, "tiles": ["\"\""],
+            "encounters": { "rate": 100, "slots": [
+                { "species": "t:mole", "min_level": 3, "max_level": 3, "weight": 1 },
+                { "species": "t:bat", "min_level": 3, "max_level": 3, "weight": 1000, "swarm": swarm }
+            ] }
+        }))
+        .unwrap()
+    };
+    let a = map("a", true);
+    let b = map("b", true);
+    let calm = map("calm", false);
+    let table = a.table(EncounterMethod::Grass).unwrap();
+    let roll = |swarm, seed| {
+        let rules = EncounterRules {
+            swarm,
+            ..EncounterRules::default()
+        };
+        table.roll(rules, &mut Rng::new(seed, 1)).unwrap().0
+    };
+    assert!((0..20).all(|s| roll(false, s) == id("mole")));
+    assert!((0..20).filter(|s| roll(true, *s) == id("bat")).count() > 15);
+
+    // One of the swarm maps per day, stable for the day, varying over days.
+    let maps = [&a, &b, &calm];
+    let picks: BTreeSet<_> = (0..30)
+        .map(|day| swarm_map(maps.iter().copied(), day).unwrap().clone())
+        .collect();
+    assert_eq!(picks, [id("a"), id("b")].into_iter().collect());
+    assert_eq!(
+        swarm_map(maps.iter().copied(), 4),
+        swarm_map(maps.iter().copied(), 4)
+    );
+    assert_eq!(swarm_map([&calm], 4), None);
+}
