@@ -154,6 +154,36 @@ impl WorldState {
         ))
     }
 
+    /// Whether the player surfs towards a waterfall.
+    pub fn faces_waterfall(&self, maps: &dyn MapSource) -> bool {
+        self.surfing
+            && maps
+                .map(&self.map)
+                .is_some_and(|m| self.tile(m, self.pos.step(self.facing)) == Tile::Waterfall)
+    }
+
+    /// Crosses the faced waterfall while surfing: moves over all waterfall
+    /// tiles in the facing direction onto the water behind them (concept
+    /// §8.10). Returns whether the player moved; a waterfall without free
+    /// water behind it cannot be crossed.
+    pub fn cross_waterfall(&mut self, maps: &dyn MapSource, flags: &dyn Fn(&str) -> bool) -> bool {
+        if !self.faces_waterfall(maps) {
+            return false;
+        }
+        let Some(map) = maps.map(&self.map) else {
+            return false;
+        };
+        let mut p = self.pos.step(self.facing);
+        while map.inside(p) && self.tile(map, p) == Tile::Waterfall {
+            p = p.step(self.facing);
+        }
+        if !map.inside(p) || !self.tile(map, p).surfable() || self.occupied(maps, flags, p) {
+            return false;
+        }
+        self.pos = p;
+        true
+    }
+
     /// Whether the player faces a tree on a map with headbutt encounters.
     pub fn faces_headbutt_tree(&self, maps: &dyn MapSource) -> bool {
         maps.map(&self.map).is_some_and(|m| {

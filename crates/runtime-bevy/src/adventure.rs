@@ -1464,6 +1464,12 @@ impl Session {
         };
         let (field, hint, done) = if world.surf_target(&data.pack, &check).is_some() {
             (FieldMove::Surf, "ui.field.water", "ui.field.surf")
+        } else if world.faces_waterfall(&data.pack) {
+            (
+                FieldMove::Waterfall,
+                "ui.field.waterfall_hint",
+                "ui.field.waterfall",
+            )
         } else {
             match world.faced_obstacle(&data.pack) {
                 Some(Tile::Cuttable) => (FieldMove::Cut, "ui.field.tree", "ui.field.cut"),
@@ -1507,6 +1513,13 @@ impl Session {
                 world.cut(&data.pack);
             }
             FieldMove::Strength => world.strength = true,
+            FieldMove::Waterfall => {
+                if !world.cross_waterfall(&data.pack, &check) {
+                    self.log
+                        .push(text::t(&data.pack, "ui.field.waterfall_blocked"));
+                    return true;
+                }
+            }
             // Chosen from the menu, not used on a faced tile.
             FieldMove::Fly | FieldMove::Teleport => {}
         }

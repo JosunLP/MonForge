@@ -38,7 +38,7 @@ fn broken_maps_and_trainers_are_reported() {
         (
             "maps.json",
             r#"[{ "id": "x:m", "name": "m",
-                  "tiles": ["TTTTT", "T..?T", "T.T"],
+                  "tiles": ["TTTWT", "T..?T", "T.T"],
                   "warps": [{ "at": { "x": 1, "y": 1 }, "map": "x:gone", "to": { "x": 0, "y": 0 } }],
                   "npcs": [
                     { "id": "n", "at": { "x": 2, "y": 1 }, "trainer": "x:missing",
@@ -96,6 +96,7 @@ fn broken_maps_and_trainers_are_reported() {
         "has no headbutt trees",
         "has no swarms",
         "has no move tutors",
+        "has no waterfalls (Gen 2+)",
         "fly point (0, 0) is not walkable",
         "a fly point needs an outdoor map",
         "has no move reminder",

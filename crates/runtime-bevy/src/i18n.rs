@@ -43,6 +43,21 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.slot.empty", "Platz {slot}: leer", "Slot {slot}: empty"),
     ("ui.slot.copy", "Platz kopieren …", "Copy slot …"),
     ("ui.field.fly_menu", "Fliegen", "Fly"),
+    (
+        "ui.field.waterfall_hint",
+        "Ein tosender Wasserfall. Vielleicht kann ein Wesen ihn erklimmen.",
+        "A roaring waterfall. Perhaps a creature could climb it.",
+    ),
+    (
+        "ui.field.waterfall",
+        "{name} überwindet den Wasserfall!",
+        "{name} crosses the waterfall!",
+    ),
+    (
+        "ui.field.waterfall_blocked",
+        "Hinter dem Wasserfall geht es nicht weiter.",
+        "There is no way on behind the waterfall.",
+    ),
     ("ui.field.teleport_menu", "Teleport", "Teleport"),
     (
         "ui.field.teleport",

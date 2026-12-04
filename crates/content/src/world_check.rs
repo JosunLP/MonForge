@@ -96,6 +96,12 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
         }
     }
     let inside = |p: Point| p.x >= 0 && p.y >= 0 && p.x < width && p.y < map.height();
+    if profile.gen_no() < 2 && map.tiles.iter().any(|r| r.contains('W')) {
+        err(format!(
+            "profile {} has no waterfalls (Gen 2+)",
+            profile.edition
+        ));
+    }
 
     for w in &map.warps {
         if !inside(w.at) {

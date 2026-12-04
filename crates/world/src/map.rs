@@ -72,6 +72,9 @@ pub enum Tile {
     Boulder,
     /// A cracked rock, broken by rock smash.
     Smashable,
+    /// A waterfall: only crossed with the waterfall field move while
+    /// surfing (Gen 2+).
+    Waterfall,
 }
 
 impl Tile {
@@ -88,6 +91,7 @@ impl Tile {
             'c' => Tile::Cuttable,
             'O' => Tile::Boulder,
             'r' => Tile::Smashable,
+            'W' => Tile::Waterfall,
             _ => return None,
         })
     }

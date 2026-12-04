@@ -114,6 +114,10 @@ fn tile_colors(tile: Tile, outdoor: bool) -> (Color, Option<Color>) {
             Color::srgb(0.47, 0.70, 0.40),
             Some(Color::srgb(0.52, 0.50, 0.48)),
         ),
+        Tile::Waterfall => (
+            Color::srgb(0.55, 0.72, 0.95),
+            Some(Color::srgb(0.90, 0.95, 1.00)),
+        ),
         Tile::Smashable => (
             Color::srgb(0.47, 0.70, 0.40),
             Some(Color::srgb(0.62, 0.55, 0.45)),

@@ -954,3 +954,52 @@ fn the_leads_ability_scales_the_fishing_bite_chance() {
             .is_some()
     );
 }
+
+#[test]
+fn waterfalls_are_crossed_only_with_the_field_move() {
+    let falls: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:falls", "name": "Falls", "outdoor": true,
+        "tiles": [
+            "#~#",
+            "#W#",
+            "#W#",
+            "#~#",
+            "#.#",
+            "#W#"
+        ]
+    }))
+    .unwrap();
+    let maps = Maps([(falls.id.clone(), falls)].into());
+    let no_flags = |_: &str| false;
+    let mut rng = Rng::new(1, 1);
+    let mut w = WorldState::new(id("falls"), Point::new(1, 4));
+    w.facing = Direction::Up;
+    // Surfing onto the pool, the waterfall blocks normal movement.
+    assert!(w.start_surf(&maps, &no_flags));
+    assert_eq!(w.pos, Point::new(1, 3));
+    assert_eq!(
+        w.step_with(
+            &maps,
+            Direction::Up,
+            &no_flags,
+            &mut rng,
+            EncounterRules::default()
+        ),
+        StepOutcome::Blocked
+    );
+    assert!(w.faces_waterfall(&maps));
+    assert!(w.cross_waterfall(&maps, &no_flags));
+    assert_eq!(w.pos, Point::new(1, 0));
+    assert!(w.surfing);
+    // And back down.
+    w.facing = Direction::Down;
+    assert!(w.cross_waterfall(&maps, &no_flags));
+    assert_eq!(w.pos, Point::new(1, 3));
+    // Not without surfing; a waterfall without water behind is a dead end.
+    let mut walker = WorldState::new(id("falls"), Point::new(1, 4));
+    walker.facing = Direction::Down;
+    assert!(!walker.faces_waterfall(&maps));
+    walker.surfing = true;
+    assert!(!walker.cross_waterfall(&maps, &no_flags));
+    assert_eq!(walker.pos, Point::new(1, 4));
+}

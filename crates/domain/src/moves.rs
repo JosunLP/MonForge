@@ -281,6 +281,8 @@ pub enum FieldMove {
     Fly,
     /// Returns to the last healing place; only from outdoor maps.
     Teleport,
+    /// Climbs up or rides down a waterfall while surfing (Gen 2+).
+    Waterfall,
 }
 
 const fn default_target() -> MoveTarget {
