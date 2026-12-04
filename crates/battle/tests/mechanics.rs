@@ -288,6 +288,11 @@ fn dex() -> TestDex {
             ..mv("fog", Type::Flying, Status, 0, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::Pursuit],
+            makes_contact: true,
+            ..mv("chase", Type::Normal, Physical, 40, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::ClearHazards],
             makes_contact: true,
             ..mv("spin", Type::Normal, Physical, 20, Opponent)
@@ -728,6 +733,7 @@ fn dex() -> TestDex {
         sp("clinger", vec![Type::Normal], 250, &["strike"], "holdfast"),
         sp("basker", vec![Type::Normal], 80, &["tackle"], "raindish"),
         sp("frosty", vec![Type::Normal], 80, &["tackle"], "icebody"),
+        sp("chaser", vec![Type::Normal], 40, &["chase"], ""),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
         sp("fogger", vec![Type::Normal], 60, &["fog", "spikes"], ""),
         sp(
@@ -2088,6 +2094,87 @@ fn clearing_moves_remove_hazards_on_the_users_side() {
         .unwrap();
     assert!(set < cleared);
     assert!(b.side(1).hazards.is_empty());
+}
+
+#[test]
+fn fleeing_comes_before_switching_and_switching_before_moves() {
+    let d = dex();
+    // The slower side switches before the faster side attacks.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "spinner", 50, 1), make(&d, "pup", 50, 2)],
+        vec![make(&d, "builder", 50, 3)],
+        1,
+    );
+    let log = b
+        .play_turn(&d, [Action::Switch { party: 1 }, Action::mv(3)])
+        .unwrap();
+    let switched = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::SwitchedIn { pos, .. } if *pos == p(0, 0)))
+        .unwrap();
+    let hit = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::Damaged { target, .. } if *target == p(0, 0)))
+        .unwrap();
+    assert!(switched < hit);
+
+    // A slow runner escapes before the faster wild creature attacks.
+    let (mut b, _) = Battle::with_format(
+        xy(),
+        &d,
+        BattleKind::Wild,
+        BattleFormat::Single,
+        [
+            ("A".into(), vec![make(&d, "runner", 5, 1)]),
+            ("B".into(), vec![make(&d, "builder", 50, 2)]),
+        ],
+        3,
+    )
+    .unwrap();
+    let log = b.play_turn(&d, [Action::Run, Action::mv(3)]).unwrap();
+    assert!(b.is_over());
+    assert!(!log.iter().any(|e| matches!(e, BattleEvent::Damaged { .. })));
+}
+
+#[test]
+fn pursuit_strikes_a_switching_target_first_with_double_power() {
+    let d = dex();
+    let run = |profile: RuleProfile, foe: Action| {
+        let mut b = battle_in(
+            profile,
+            &d,
+            vec![make(&d, "chaser", 50, 1)],
+            vec![make(&d, "wall", 50, 3), make(&d, "wall", 50, 4)],
+            7,
+        );
+        b.play_turn(&d, [Action::mv(0), foe]).unwrap()
+    };
+    let log = run(xy(), Action::Switch { party: 1 });
+    let hit = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::Damaged { target, .. } if *target == p(1, 0)))
+        .unwrap();
+    let switched = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::SwitchedIn { pos, party: 1, .. } if *pos == p(1, 0)))
+        .unwrap();
+    assert!(hit < switched);
+    let doubled = damage_to(&log, p(1, 0));
+    let normal = damage_to(&run(xy(), Action::mv(0)), p(1, 0));
+    assert!(doubled * 10 >= normal * 17, "{doubled} vs {normal}");
+    // Gen 1 knows no pursuit: the switch comes first and the new
+    // creature takes a normal hit.
+    let log = run(edition(Edition::RedBlue), Action::Switch { party: 1 });
+    let hit = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::Damaged { target, .. } if *target == p(1, 0)));
+    let switched = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::SwitchedIn { pos, .. } if *pos == p(1, 0)))
+        .unwrap();
+    assert!(hit.is_none_or(|h| h > switched));
 }
 
 #[test]

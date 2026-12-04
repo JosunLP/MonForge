@@ -596,6 +596,10 @@ impl ContentPack {
                             profile.edition
                         ),
                     ),
+                    MoveEffect::Pursuit if !profile.has_pursuit() => err(
+                        &m.id,
+                        format!("profile {} has no pursuit moves (Gen 2+)", profile.edition),
+                    ),
                     MoveEffect::ClearField if !profile.has_field_clearing() => err(
                         &m.id,
                         format!("profile {} has no field clearing (Gen 4+)", profile.edition),

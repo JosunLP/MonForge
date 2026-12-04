@@ -505,7 +505,9 @@ fn field_clearing_needs_generation_four() {
     let pack = ContentPack::from_documents(&[(
         "moves.json",
         r#"[{ "id": "x:fog", "name": "f", "type": "flying", "category": "status",
-              "power": 0, "pp": 15, "effects": [{ "kind": "clear_field" }] }]"#,
+              "power": 0, "pp": 15, "effects": [{ "kind": "clear_field" }] },
+            { "id": "x:chase", "name": "c", "type": "normal", "category": "physical",
+              "power": 40, "pp": 20, "effects": [{ "kind": "pursuit" }] }]"#,
     )])
     .unwrap();
     let messages = |e| -> Vec<String> {
@@ -523,6 +525,11 @@ fn field_clearing_needs_generation_four() {
             .any(|m| m.contains("no field clearing"))
     );
     assert!(messages(monforge_rules::Edition::DiamondPearl).is_empty());
+    assert!(
+        messages(monforge_rules::Edition::RedBlue)
+            .iter()
+            .any(|m| m.contains("no pursuit moves"))
+    );
 }
 
 #[test]

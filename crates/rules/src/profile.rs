@@ -384,6 +384,12 @@ impl RuleProfile {
         self.gen_no() >= 2
     }
 
+    /// Moves that strike switching targets first (pursuit-like) exist
+    /// from Gen 2.
+    pub fn has_pursuit(&self) -> bool {
+        self.gen_no() >= 2
+    }
+
     /// Moves that clear the target's side of the field (defog-like)
     /// exist from Gen 4.
     pub fn has_field_clearing(&self) -> bool {

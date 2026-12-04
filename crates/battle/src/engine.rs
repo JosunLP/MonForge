@@ -591,6 +591,10 @@ pub struct Battle {
     escape_attempts: u32,
     /// Positions that already acted this turn.
     acted: Vec<Position>,
+    /// Positions that chose to switch out this turn and have not yet
+    /// done so (pursuit-like moves).
+    #[serde(default)]
+    switching: Vec<Position>,
 }
 
 /// Damage-dealing move context for one target.
@@ -683,6 +687,7 @@ impl Battle {
             rng: Rng::from_seed(seed),
             escape_attempts: 0,
             acted: Vec::new(),
+            switching: Vec::new(),
         };
         let mut events = Vec::new();
         for pos in battle.positions() {
@@ -1176,6 +1181,7 @@ impl Battle {
             match action {
                 Action::Run => self.try_run(pos, &mut events),
                 Action::Switch { party } => {
+                    self.switching.retain(|p| *p != pos);
                     // The chosen creature may have been revived/used meanwhile.
                     if self.side(pos.side).reserves().contains(&usize::from(party)) {
                         self.switch_in(pos, usize::from(party), &mut events);
@@ -1197,6 +1203,7 @@ impl Battle {
                 }
             }
         }
+        self.switching.clear();
         if !self.is_over() {
             self.end_of_turn(dex, &mut events);
         }
@@ -1251,6 +1258,11 @@ impl Battle {
         dex: &dyn Dex,
         choices: Vec<(Position, Action)>,
     ) -> Vec<(Position, Action)> {
+        self.switching = choices
+            .iter()
+            .filter(|(_, a)| matches!(a, Action::Switch { .. }))
+            .map(|(pos, _)| *pos)
+            .collect();
         let keyed = choices
             .into_iter()
             .map(|(pos, action)| {
@@ -1259,15 +1271,28 @@ impl Battle {
                     Action::Run => (4, 0, speed),
                     Action::Switch { .. } | Action::UseItem { .. } => (3, 0, speed),
                     Action::Struggle => (0, 0, speed),
-                    Action::Move { slot, .. } => {
-                        let prio = self
+                    Action::Move { slot, target, .. } => {
+                        let def = self
                             .combatant(pos)
                             .creature
                             .moves
                             .get(usize::from(*slot))
-                            .and_then(|m| dex.move_def(&m.id))
-                            .map_or(0, |m| i32::from(m.priority));
-                        (0, prio, speed)
+                            .and_then(|m| dex.move_def(&m.id));
+                        let prio = def.map_or(0, |m| i32::from(m.priority));
+                        let pursues = def.is_some_and(|m| {
+                            self.profile.has_pursuit()
+                                && m.effects.contains(&MoveEffect::Pursuit)
+                                && self
+                                    .resolve_targets(pos, m, *target)
+                                    .first()
+                                    .is_some_and(|t| self.switching.contains(t))
+                        });
+                        if pursues {
+                            // Ahead of every switch this turn.
+                            (3, 1, speed)
+                        } else {
+                            (0, prio, speed)
+                        }
                     }
                 };
                 (key, (pos, action))
@@ -2247,6 +2272,12 @@ impl Battle {
         } else {
             self.modified_power(user, mv)
         };
+        if self.profile.has_pursuit()
+            && mv.effects.contains(&MoveEffect::Pursuit)
+            && self.switching.contains(&target)
+        {
+            power = power.saturating_mul(2);
+        }
         if self.profile.knock_off_boost()
             && mv.effects.contains(&MoveEffect::KnockOff)
             && self.combatant(target).active_item().is_some()

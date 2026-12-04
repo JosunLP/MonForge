@@ -117,6 +117,9 @@ pub enum MoveEffect {
     /// `stat_change` for the evasion drop, listed first so mist still
     /// blocks the drop (concept §8.4).
     ClearField,
+    /// Strikes a target that is switching out before it leaves, with
+    /// doubled power (Gen 2+, pursuit-like, concept §8.3).
+    Pursuit,
     /// Knocks off the target's held item for the rest of the battle
     /// (Gen 3+; Gen 6+ with 1.5× power when there is an item).
     KnockOff,
