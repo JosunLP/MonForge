@@ -441,6 +441,7 @@ fn dex() -> TestDex {
         use_effect,
         held,
         friendship: 0,
+        charms: vec![],
     };
     let items = vec![
         item(

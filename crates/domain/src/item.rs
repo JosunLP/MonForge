@@ -189,6 +189,17 @@ pub struct ItemDef {
     /// e.g. vitamins (+) or bitter medicine (−).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub friendship: i16,
+    /// Passive effects while the item is in the bag (key items).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charms: Vec<Charm>,
+}
+
+/// A passive effect of carrying an item in the bag (concept §8.9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Charm {
+    /// Raises the daycare egg chance (oval-charm-like, Black 2/White 2+).
+    Eggs,
 }
 
 fn is_zero(n: &i16) -> bool {

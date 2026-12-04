@@ -797,3 +797,25 @@ fn fixed_abilities_cannot_be_handed_out() {
         "{messages:?}"
     );
 }
+
+#[test]
+fn egg_charms_need_black2_white2() {
+    let pack = ContentPack::from_documents(&[(
+        "items.json",
+        r#"[{ "id": "x:charm", "name": "c", "category": "key", "charms": ["eggs"] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    let bw = messages(monforge_rules::Edition::BlackWhite);
+    assert!(bw.iter().any(|m| m.contains("egg charm")), "{bw:?}");
+    let b2 = messages(monforge_rules::Edition::Black2White2);
+    assert!(!b2.iter().any(|m| m.contains("egg charm")), "{b2:?}");
+}

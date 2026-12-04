@@ -1886,10 +1886,12 @@ impl Session {
     /// Daycare and egg progress for one step of the player.
     fn breeding_step(&mut self, data: &GameData) {
         if !self.daycare.boarders.is_empty() {
+            let charm = monforge_breeding::carries_egg_charm(&data.pack, self.bag.keys());
             let events = monforge_breeding::step(
                 &data.profile,
                 &data.pack,
                 &mut self.daycare,
+                charm,
                 &mut self.rng,
             );
             if events.contains(&monforge_breeding::DaycareEvent::EggFound) {

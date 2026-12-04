@@ -750,6 +750,15 @@ impl ContentPack {
             if i.usable_in_battle && i.use_effect.is_none() {
                 err(&i.id, "usable_in_battle requires a use_effect".into());
             }
+            if i.charms.contains(&monforge_domain::Charm::Eggs) && !profile.has_egg_charm() {
+                err(
+                    &i.id,
+                    format!(
+                        "the egg charm is not supported by profile {} (Black 2/White 2+)",
+                        profile.edition
+                    ),
+                );
+            }
             match &i.use_effect {
                 Some(UseEffect::Revive { denominator: 0 }) => {
                     err(&i.id, "revive denominator must not be 0".into())

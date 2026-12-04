@@ -137,6 +137,32 @@ pub fn compatibility(dex: &dyn Dex, a: &Creature, b: &Creature) -> u8 {
     }
 }
 
+/// Egg chance with an egg charm in the bag (Black 2/White 2+):
+/// 20 → 40, 50 → 80, 70 → 88 percent. Without the charm, or before the
+/// charm exists, the chance is unchanged.
+pub fn egg_chance(profile: &RuleProfile, base: u8, charm: bool) -> u8 {
+    if !charm || !profile.has_egg_charm() {
+        return base;
+    }
+    match base {
+        0 => 0,
+        1..=20 => 40,
+        21..=50 => 80,
+        _ => 88,
+    }
+}
+
+/// Whether the bag holds an item with the egg charm.
+pub fn carries_egg_charm<'a>(
+    dex: &dyn Dex,
+    items: impl IntoIterator<Item = &'a ContentId>,
+) -> bool {
+    items.into_iter().any(|i| {
+        dex.item(i)
+            .is_some_and(|d| d.charms.contains(&monforge_domain::Charm::Eggs))
+    })
+}
+
 /// Leaves a creature at the daycare.
 pub fn deposit(
     profile: &RuleProfile,
@@ -181,6 +207,7 @@ pub fn step(
     profile: &RuleProfile,
     dex: &dyn Dex,
     daycare: &mut Daycare,
+    egg_charm: bool,
     rng: &mut Rng,
 ) -> Vec<DaycareEvent> {
     let mut events = Vec::new();
@@ -198,7 +225,11 @@ pub fn step(
         if daycare.egg.is_none()
             && let [a, b] = daycare.boarders.as_slice()
         {
-            let chance = compatibility(dex, &a.creature, &b.creature);
+            let chance = egg_chance(
+                profile,
+                compatibility(dex, &a.creature, &b.creature),
+                egg_charm,
+            );
             if chance > 0
                 && rng.percent(u32::from(chance))
                 && let Ok(egg) = make_egg(profile, dex, &a.creature, &b.creature, rng)
@@ -346,6 +377,13 @@ pub fn make_egg(
     );
     inherit_moves(profile, dex, &mut child, offspring_def, a, b, father);
 
+    // Generation 6: the mother passes on her ball (also with a universal
+    // partner); otherwise the egg hatches in the default ball.
+    child.origin.ball = if profile.gen_no() >= 6 {
+        mother.and_then(|m| m.origin.ball.clone())
+    } else {
+        None
+    };
     child.friendship = HATCH_FRIENDSHIP;
     child.origin.met_level = level;
     child.experience = exp_for_level(offspring_def.growth_rate, level);

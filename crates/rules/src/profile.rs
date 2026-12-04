@@ -293,6 +293,11 @@ impl RuleProfile {
         self.gen_no() >= 2
     }
 
+    /// The egg charm (oval-charm-like key item) exists from Black 2/White 2.
+    pub fn has_egg_charm(&self) -> bool {
+        self.edition == Edition::Black2White2 || self.gen_no() >= 6
+    }
+
     pub fn has_contests(&self) -> bool {
         use Edition::*;
         matches!(

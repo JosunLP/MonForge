@@ -77,6 +77,7 @@ fn dex() -> TestDex {
         use_effect,
         held: vec![],
         friendship: 0,
+        charms: vec![],
     };
     for i in [
         item(
@@ -113,10 +114,12 @@ fn dex() -> TestDex {
         ),
         ItemDef {
             friendship: 10,
+            charms: vec![],
             ..item("treat", ItemCategory::Other, Some(UseEffect::Treat))
         },
         ItemDef {
             friendship: -5,
+            charms: vec![],
             ..item(
                 "bitter",
                 ItemCategory::Medicine,

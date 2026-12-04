@@ -132,6 +132,7 @@ fn dex() -> TestDex {
                 use_effect: None,
                 held,
                 friendship: 0,
+                charms: vec![],
             },
         );
     }
@@ -445,7 +446,7 @@ fn the_daycare_raises_boarders_finds_eggs_and_charges() {
     let mut found = false;
     let mut levels = 0;
     for _ in 0..(256 * 10) {
-        for e in step(&p, &d, &mut care, &mut rng) {
+        for e in step(&p, &d, &mut care, false, &mut rng) {
             match e {
                 DaycareEvent::EggFound => found = true,
                 DaycareEvent::LevelUp { boarder: 0, .. } => levels += 1,
@@ -496,4 +497,49 @@ fn daycare_state_roundtrips_through_serde() {
     care.counter = 99;
     let json = serde_json::to_string(&care).unwrap();
     assert_eq!(serde_json::from_str::<Daycare>(&json).unwrap(), care);
+}
+
+#[test]
+fn the_egg_charm_raises_the_chance_from_black2_white2() {
+    let b2 = profile(Edition::Black2White2);
+    let bw = profile(Edition::BlackWhite);
+    let xy = profile(Edition::XY);
+    for (base, boosted) in [(0, 0), (20, 40), (50, 80), (70, 88)] {
+        assert_eq!(egg_chance(&b2, base, true), boosted);
+        assert_eq!(egg_chance(&xy, base, true), boosted);
+        assert_eq!(egg_chance(&bw, base, true), base, "no charm before B2W2");
+        assert_eq!(egg_chance(&xy, base, false), base);
+    }
+    let mut d = dex();
+    d.items.insert(
+        id("charm"),
+        ItemDef {
+            id: id("charm"),
+            name: "charm".into(),
+            category: ItemCategory::Key,
+            price: 0,
+            usable_in_battle: false,
+            use_effect: None,
+            held: vec![],
+            friendship: 0,
+            charms: vec![monforge_domain::Charm::Eggs],
+        },
+    );
+    assert!(carries_egg_charm(&d, [&id("charm")]));
+    assert!(!carries_egg_charm(&d, [&id("knot")]));
+}
+
+#[test]
+fn the_mother_passes_her_ball_from_generation_six() {
+    let d = dex();
+    for (edition, inherited) in [(Edition::XY, true), (Edition::Black2White2, false)] {
+        let p = profile(edition);
+        let mut f = make(&p, &d, "cat", Gender::Female, 1);
+        f.origin.ball = Some(id("lure"));
+        let mut m = make(&p, &d, "cat", Gender::Male, 2);
+        m.origin.ball = Some(id("other"));
+        let egg = make_egg(&p, &d, &f, &m, &mut Rng::from_seed(5)).unwrap();
+        let expected = inherited.then(|| id("lure"));
+        assert_eq!(egg.creature.origin.ball, expected, "{edition:?}");
+    }
 }
