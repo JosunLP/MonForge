@@ -6,7 +6,7 @@
   { "id": "demo:canopy", "name": "ability.canopy",
     "effects": [{ "kind": "pinch_boost", "type": "grass" }] },
   { "id": "demo:glower", "name": "ability.glower",
-    "effects": [{ "kind": "entry_stat_change", "stat": "attack", "stages": -1 }] },
+    "effects": [{ "kind": "entry_stat_change", "stat": "attack", "stages": -1 }, { "kind": "encounter_avoid_weak" }] },
   { "id": "demo:charged_coat", "name": "ability.charged_coat",
     "effects": [{ "kind": "contact_status", "status": "paralysis", "chance": 30 }] },
   { "id": "demo:grounding_rod", "name": "ability.grounding_rod",

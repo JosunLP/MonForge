@@ -856,3 +856,42 @@ fn scripts_and_encounter_slots_follow_the_season() {
     assert_eq!(roll(Season::Winter), Some((id("bat"), 3)));
     assert_eq!(roll(Season::Autumn), None);
 }
+
+#[test]
+fn the_leads_ability_raises_levels_or_avoids_weak_creatures() {
+    let map: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:lead", "name": "lead", "tiles": ["\"\""],
+        "encounters": { "rate": 100, "slots": [
+            { "species": "t:mole", "min_level": 2, "max_level": 10, "weight": 1 }
+        ] }
+    }))
+    .unwrap();
+    let table = map.table(EncounterMethod::Grass).unwrap();
+    let rolls = |lead, lead_level| {
+        let rules = EncounterRules {
+            lead,
+            lead_level,
+            ..EncounterRules::default()
+        };
+        (0..400)
+            .map(|seed| table.roll(rules, &mut Rng::new(seed, 1)).map(|r| r.1))
+            .collect::<Vec<_>>()
+    };
+    let top = |r: &[Option<u8>]| r.iter().filter(|l| **l == Some(10)).count();
+    let plain = rolls(LeadEncounter::None, 50);
+    assert!(plain.iter().all(Option::is_some));
+    // 1 in 9 at the top level without, about 5 in 9 with a hustle-like lead.
+    assert!(top(&plain) < 80, "{}", top(&plain));
+    let high = rolls(LeadEncounter::HighLevel, 50);
+    assert!((180..270).contains(&top(&high)), "{}", top(&high));
+    // An intimidate-like lead at level 15 avoids levels 2..=10 half the time.
+    let avoided = |r: &[Option<u8>]| r.iter().filter(|l| l.is_none()).count();
+    let weak = rolls(LeadEncounter::AvoidWeak, 15);
+    assert!((150..250).contains(&avoided(&weak)), "{}", avoided(&weak));
+    // At level 10 only levels up to 5 can be avoided.
+    let close = rolls(LeadEncounter::AvoidWeak, 10);
+    assert!(avoided(&close) > 0 && avoided(&close) < avoided(&weak));
+    // Without a lead effect the random stream is unchanged: same results
+    // as a lead whose effect never applies.
+    assert_eq!(rolls(LeadEncounter::AvoidWeak, 0), plain);
+}

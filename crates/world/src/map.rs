@@ -314,6 +314,18 @@ pub struct EncounterTable {
     pub slots: Vec<EncounterSlot>,
 }
 
+/// How the lead creature's ability shapes wild encounters (concept §8.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LeadEncounter {
+    #[default]
+    None,
+    /// Half of the encounters are at the slot's highest level.
+    HighLevel,
+    /// Encounters at least five levels below the lead (`lead_level`) are
+    /// avoided half of the time.
+    AvoidWeak,
+}
+
 /// Inputs to an encounter check besides the map (concept §8.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EncounterRules {
@@ -327,6 +339,10 @@ pub struct EncounterRules {
     pub swarm: bool,
     /// The current season (only seasonal slots care).
     pub season: crate::Season,
+    /// The lead's ability effect on levels and weak encounters.
+    pub lead: LeadEncounter,
+    /// The lead's level (for [`LeadEncounter::AvoidWeak`]).
+    pub lead_level: u8,
 }
 
 impl Default for EncounterRules {
@@ -337,6 +353,8 @@ impl Default for EncounterRules {
             rate_percent: 100,
             swarm: false,
             season: crate::Season::Spring,
+            lead: LeadEncounter::None,
+            lead_level: 0,
         }
     }
 }
@@ -364,7 +382,19 @@ impl EncounterTable {
             let w = u32::from(slot.weight);
             if roll < w {
                 let (lo, hi) = (slot.min_level, slot.max_level.max(slot.min_level));
-                let level = rng.range_inclusive(u32::from(lo), u32::from(hi)) as u8;
+                let mut level = rng.range_inclusive(u32::from(lo), u32::from(hi)) as u8;
+                // The lead's ability rolls only when it can matter, so the
+                // random stream without such a lead stays unchanged.
+                match rules.lead {
+                    LeadEncounter::HighLevel if lo < hi && rng.below(2) == 0 => level = hi,
+                    LeadEncounter::AvoidWeak
+                        if u16::from(level) + 5 <= u16::from(rules.lead_level)
+                            && rng.below(2) == 0 =>
+                    {
+                        return None;
+                    }
+                    _ => {}
+                }
                 if rules.repel_level.is_some_and(|min| level < min) {
                     return None;
                 }

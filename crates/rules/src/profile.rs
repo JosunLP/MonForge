@@ -289,6 +289,12 @@ impl RuleProfile {
         self.gen_no() >= 3
     }
 
+    /// The lead's ability influences wild levels outside battle (Emerald
+    /// and Gen 4+).
+    pub fn has_lead_encounter_abilities(&self) -> bool {
+        self.edition == Edition::Emerald || self.gen_no() >= 4
+    }
+
     /// Changing the storage box saves the game in Gen 1–2.
     pub fn box_change_saves(&self) -> bool {
         self.gen_no() <= 2

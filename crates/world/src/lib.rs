@@ -17,8 +17,8 @@ mod trainer;
 
 pub use clock::{DAYS_PER_SEASON, GameClock, Season, Weekday};
 pub use map::{
-    Connection, Direction, EncounterMethod, EncounterRules, EncounterSlot, EncounterTable, MapDef,
-    NpcDef, Point, Tile, Warp, swarm_map,
+    Connection, Direction, EncounterMethod, EncounterRules, EncounterSlot, EncounterTable,
+    LeadEncounter, MapDef, NpcDef, Point, Tile, Warp, swarm_map,
 };
 pub use script::{ChoiceOption, Compare, Op, ScriptContext, ScriptRunner, Step};
 pub use state::{MapSource, StepOutcome, WorldState};

@@ -53,6 +53,14 @@ pub enum AbilityEffect {
     /// encounter rate per step (percent; 50 halves, 200 doubles;
     /// stench-/illuminate-like, concept §8.7).
     EncounterRate { percent: u16 },
+    /// Outside battle, as the first party member: half of the wild
+    /// creatures appear at the highest level of their slot
+    /// (hustle-/pressure-like, Emerald and Gen 4+, concept §8.7).
+    EncounterHighLevel,
+    /// Outside battle, as the first party member: wild creatures at least
+    /// five levels below it are avoided half of the time
+    /// (intimidate-/keen-eye-like, Emerald and Gen 4+, concept §8.7).
+    EncounterAvoidWeak,
     /// Immune to sound-based moves (soundproof-like).
     SoundImmunity,
     /// Adjacent opponents cannot switch or flee. Only opponents with one

@@ -1142,6 +1142,8 @@ impl Session {
                 .then(|| self.party.iter().find(|c| !c.is_fainted()).map(|c| c.level))
                 .flatten(),
             rate_percent: self.lead_encounter_rate(data),
+            lead: self.lead_encounter(data),
+            lead_level: self.party.first().map_or(0, |c| c.level),
             season: self.clock.season(),
             swarm: data.profile.gen_no() >= 2
                 && self.world.as_ref().is_some_and(|w| {
@@ -1168,6 +1170,27 @@ impl Session {
                 })
             })
             .unwrap_or(100)
+    }
+
+    /// The first party member's ability effect on wild levels (Emerald
+    /// and Gen 4+).
+    fn lead_encounter(&self, data: &GameData) -> monforge_world::LeadEncounter {
+        use monforge_world::LeadEncounter;
+        if !data.profile.has_lead_encounter_abilities() {
+            return LeadEncounter::None;
+        }
+        self.party
+            .first()
+            .and_then(|c| c.ability.as_ref())
+            .and_then(|a| data.pack.ability(a))
+            .and_then(|def| {
+                def.effects.iter().find_map(|e| match e {
+                    AbilityEffect::EncounterHighLevel => Some(LeadEncounter::HighLevel),
+                    AbilityEffect::EncounterAvoidWeak => Some(LeadEncounter::AvoidWeak),
+                    _ => None,
+                })
+            })
+            .unwrap_or_default()
     }
 
     /// Starts a battle against a wild creature.
