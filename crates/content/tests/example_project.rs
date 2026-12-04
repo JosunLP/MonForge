@@ -477,6 +477,31 @@ fn volatile_moves_are_rejected_before_their_generation() {
 }
 
 #[test]
+fn field_clearing_needs_generation_four() {
+    let pack = ContentPack::from_documents(&[(
+        "moves.json",
+        r#"[{ "id": "x:fog", "name": "f", "type": "flying", "category": "status",
+              "power": 0, "pp": 15, "effects": [{ "kind": "clear_field" }] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    assert!(
+        messages(monforge_rules::Edition::RubySapphire)
+            .iter()
+            .any(|m| m.contains("no field clearing"))
+    );
+    assert!(messages(monforge_rules::Edition::DiamondPearl).is_empty());
+}
+
+#[test]
 fn broken_random_and_wait_steps_are_reported() {
     let pack = ContentPack::from_documents(&[(
         "maps.json",

@@ -384,6 +384,18 @@ impl RuleProfile {
         self.gen_no() >= 2
     }
 
+    /// Moves that clear the target's side of the field (defog-like)
+    /// exist from Gen 4.
+    pub fn has_field_clearing(&self) -> bool {
+        self.gen_no() >= 4
+    }
+
+    /// From Gen 6, field clearing also removes the entry hazards on the
+    /// user's own side.
+    pub fn field_clearing_reaches_user(&self) -> bool {
+        self.gen_no() >= 6
+    }
+
     /// Switch-out attacks (u-turn-like) exist from Gen 4.
     pub fn has_pivot_moves(&self) -> bool {
         self.gen_no() >= 4

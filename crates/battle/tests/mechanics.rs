@@ -276,6 +276,18 @@ fn dex() -> TestDex {
             ..mv("thorns", Type::Poison, Status, 0, Field)
         },
         MoveDef {
+            effects: vec![
+                MoveEffect::StatChange(StatChange {
+                    stat: BattleStat::Evasion,
+                    stages: -1,
+                    to_user: false,
+                    chance: 100,
+                }),
+                MoveEffect::ClearField,
+            ],
+            ..mv("fog", Type::Flying, Status, 0, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::ClearHazards],
             makes_contact: true,
             ..mv("spin", Type::Normal, Physical, 20, Opponent)
@@ -699,6 +711,7 @@ fn dex() -> TestDex {
         ),
         sp("slug", vec![Type::Poison], 60, &["tackle"], ""),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
+        sp("fogger", vec![Type::Normal], 60, &["fog", "spikes"], ""),
         sp(
             "misty",
             vec![Type::Ice],
@@ -2011,6 +2024,36 @@ fn clearing_moves_remove_hazards_on_the_users_side() {
         .unwrap();
     assert!(set < cleared);
     assert!(b.side(1).hazards.is_empty());
+}
+
+#[test]
+fn field_clearing_removes_the_targets_screens_and_hazards() {
+    let d = dex();
+    for (e, reaches_user) in [(Edition::BlackWhite, false), (Edition::XY, true)] {
+        let mut b = battle_in(
+            edition(e),
+            &d,
+            vec![make(&d, "builder", 50, 1)],
+            vec![make(&d, "fogger", 50, 2)],
+            1,
+        );
+        // Reflect on side 0, spikes on side 0 from the fogger.
+        b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+        // Spikes on side 1, then the fogger clears.
+        let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+        assert!(log.contains(&BattleEvent::ScreenDown {
+            side: 0,
+            screen: Screen::Reflect
+        }));
+        assert!(log.contains(&BattleEvent::HazardCleared {
+            side: 0,
+            hazard: Hazard::Spikes
+        }));
+        assert!(!b.side(0).has_screen(Screen::Reflect));
+        assert!(b.side(0).hazards.is_empty());
+        assert_eq!(b.side(1).hazards.is_empty(), reaches_user, "{e:?}");
+        assert_eq!(b.active(0).stage(BattleStat::Evasion), -1);
+    }
 }
 
 #[test]

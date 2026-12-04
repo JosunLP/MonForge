@@ -2673,6 +2673,32 @@ impl Battle {
                         });
                     }
                 }
+                MoveEffect::ClearField if self.profile.has_field_clearing() => {
+                    let mut sides = vec![target.side];
+                    if self.profile.field_clearing_reaches_user() && user.side != target.side {
+                        sides.push(user.side);
+                    }
+                    for side in sides {
+                        let s = &mut self.sides[usize::from(side)];
+                        let hazards = std::mem::take(&mut s.hazards);
+                        let mut screens = Vec::new();
+                        if side == target.side {
+                            screens = s
+                                .screens
+                                .iter()
+                                .map(|sc| sc.screen)
+                                .filter(|sc| *sc != Screen::Tailwind)
+                                .collect();
+                            s.screens.retain(|sc| sc.screen == Screen::Tailwind);
+                        }
+                        for screen in screens {
+                            events.push(BattleEvent::ScreenDown { side, screen });
+                        }
+                        for (hazard, _) in hazards {
+                            events.push(BattleEvent::HazardCleared { side, hazard });
+                        }
+                    }
+                }
                 MoveEffect::Flinch { chance } => {
                     let eligible = target != user
                         && !self.acted.contains(&target)

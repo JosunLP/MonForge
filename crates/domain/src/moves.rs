@@ -111,6 +111,12 @@ pub enum MoveEffect {
     /// frees the user from partial traps and leech seed (Gen 2+,
     /// rapid-spin-like).
     ClearHazards,
+    /// Clears the target's side of the field (Gen 4+, defog-like):
+    /// reflect, light screen, mist and entry hazards; from Gen 6 also the
+    /// entry hazards on the user's side. Tailwind stays. Combine with a
+    /// `stat_change` for the evasion drop, listed first so mist still
+    /// blocks the drop (concept §8.4).
+    ClearField,
     /// Knocks off the target's held item for the rest of the battle
     /// (Gen 3+; Gen 6+ with 1.5× power when there is an item).
     KnockOff,

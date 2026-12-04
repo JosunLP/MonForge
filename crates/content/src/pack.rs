@@ -596,6 +596,10 @@ impl ContentPack {
                             profile.edition
                         ),
                     ),
+                    MoveEffect::ClearField if !profile.has_field_clearing() => err(
+                        &m.id,
+                        format!("profile {} has no field clearing (Gen 4+)", profile.edition),
+                    ),
                     MoveEffect::SetScreen { screen } if !profile.has_screen(*screen) => err(
                         &m.id,
                         format!("profile {} has no side field {screen:?}", profile.edition),
