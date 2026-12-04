@@ -536,3 +536,25 @@ fn pockets_follow_the_players_order() {
     assert_eq!(names(&bag, &order), ["antidote", "potion", "ether"]);
     assert!(!order.contains(&id("revive")));
 }
+
+#[test]
+fn boxes_keep_trimmed_names_and_saved_names_are_padded() {
+    let p = RuleProfile::new(Edition::XY, monforge_rules::Compatibility::EditionAccurate);
+    let mut s = Storage::new(&p);
+    assert_eq!(s.name(0), None);
+    assert!(s.rename(0, "  Wasserwelt  ", 8));
+    assert_eq!(s.name(0), Some("Wasserwe"));
+    assert!(s.rename(0, "", 8));
+    assert_eq!(s.name(0), None);
+    assert!(!s.rename(99, "x", 8));
+    let restored = Storage::from_saved(&p, Vec::new(), 0).with_names(vec!["A".into()]);
+    assert_eq!(restored.names.len(), restored.boxes.len());
+    assert_eq!(restored.name(0), Some("A"));
+    assert_eq!(restored.name(1), None);
+    let gen1 = RuleProfile::new(
+        Edition::RedBlue,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    assert_eq!(gen1.box_name_max_len(), None);
+    assert_eq!(p.box_name_max_len(), Some(8));
+}

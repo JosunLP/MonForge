@@ -1033,8 +1033,15 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "ui.box.title",
-        "Box {number} ({count}/{size}).",
-        "Box {number} ({count}/{size}).",
+        "{number} ({count}/{size}).",
+        "{number} ({count}/{size}).",
+    ),
+    ("ui.box.default_name", "Box {number}", "Box {number}"),
+    ("ui.box.rename", "Box umbenennen", "Rename box"),
+    (
+        "ui.box.renamed",
+        "Die Box heißt jetzt {name}.",
+        "The box is now called {name}.",
     ),
     ("ui.box.next", "Nächste Box", "Next box"),
     ("ui.box.prev", "Vorige Box", "Previous box"),

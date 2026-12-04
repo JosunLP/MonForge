@@ -107,6 +107,8 @@ pub enum Entry {
     TakeHeld,
     /// Overworld: opens the name entry for the selected member.
     Rename,
+    /// Box menu: opens the name entry for the current box.
+    RenameBox,
     /// Name entry: opens a group of letters.
     LetterGroup(u8),
     /// Name entry: appends a character.
@@ -171,6 +173,15 @@ pub enum Entry {
     Answer(u8),
 }
 
+/// What the name entry renames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameTarget {
+    /// A party member's nickname.
+    Member(usize),
+    /// A storage box.
+    Box(usize),
+}
+
 /// Overworld menus.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum FieldMenu {
@@ -201,9 +212,9 @@ pub enum FieldMenu {
     GiveItem(usize),
     /// A script question (prompt and answer labels, text keys or literals).
     Choice(String, Vec<String>),
-    /// Entering a nickname for party member `n`: text so far and the open
-    /// letter group.
-    Nickname(usize, String, Option<u8>),
+    /// Entering a name (party member nickname or box name): text so far
+    /// and the open letter group.
+    Nickname(NameTarget, String, Option<u8>),
     /// Rearranging the items in the bag.
     Arrange,
     /// Choosing a boxed creature to release.
@@ -1360,6 +1371,11 @@ impl Session {
             party: self.party.clone(),
             boxes: self.storage.boxes.clone(),
             current_box: self.storage.current,
+            box_names: if self.storage.names.iter().all(String::is_empty) {
+                Vec::new()
+            } else {
+                self.storage.names.clone()
+            },
             inventory: bag,
             flags: self.flags.clone(),
             variables,
@@ -1483,7 +1499,8 @@ impl Session {
     /// running when it was written.
     pub fn restore(&mut self, data: &GameData, save: SaveGame) -> bool {
         self.party = save.party;
-        self.storage = Storage::from_saved(&data.profile, save.boxes, save.current_box);
+        self.storage = Storage::from_saved(&data.profile, save.boxes, save.current_box)
+            .with_names(save.box_names);
         self.bag = save.inventory;
         self.money = save.player.money;
         self.clock = save.player.clock;

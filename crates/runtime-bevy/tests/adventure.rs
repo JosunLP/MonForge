@@ -1451,3 +1451,34 @@ fn volume_settings_step_on_the_title_and_are_saved() {
     assert_eq!(s.settings.music_volume, 50);
     assert_eq!(s.settings.effects_volume, 75);
 }
+
+#[test]
+fn boxes_can_be_renamed_and_keep_their_names() {
+    let mut app = with_starter("boxname");
+    choose(&mut app, |e| *e == Entry::Team);
+    choose(&mut app, |e| *e == Entry::Storage);
+    assert!(
+        session(&app).prompt.starts_with("Box 1 "),
+        "{}",
+        session(&app).prompt
+    );
+    choose(&mut app, |e| *e == Entry::RenameBox);
+    for letter in ['B', 'E', 'R', 'G'] {
+        // Letter groups: "ABCDEFG", "HIJKLMN", "OPQRSTU", …
+        let group = ["ABCDEFG", "HIJKLMN", "OPQRSTU"]
+            .iter()
+            .position(|g| g.contains(letter))
+            .unwrap() as u8;
+        choose(&mut app, |e| *e == Entry::LetterGroup(group));
+        choose(&mut app, |e| *e == Entry::Letter(letter));
+    }
+    choose(&mut app, |e| *e == Entry::NameDone);
+    let s = session(&app);
+    assert_eq!(s.storage.name(0), Some("BERG"));
+    assert!(s.prompt.starts_with("BERG "), "{}", s.prompt);
+    assert_eq!(s.field_menu, monforge_runtime::session::FieldMenu::Storage);
+    send(&mut app, Command::Save);
+    let resumed = self::app(&save_path_of(&app), true);
+    assert_eq!(session(&resumed).storage.name(0), Some("BERG"));
+    assert_eq!(session(&resumed).storage.name(1), None);
+}

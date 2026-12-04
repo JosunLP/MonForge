@@ -44,6 +44,8 @@ pub struct Storage {
     pub current: usize,
     /// Capacity of each box.
     pub box_size: usize,
+    /// Player-chosen box names; empty means the default name.
+    pub names: Vec<String>,
 }
 
 impl Storage {
@@ -54,6 +56,7 @@ impl Storage {
             boxes: vec![Vec::new(); count],
             current: 0,
             box_size: size,
+            names: vec![String::new(); count],
         }
     }
 
@@ -70,9 +73,36 @@ impl Storage {
         }
         Self {
             current: current.min(boxes.len() - 1),
+            names: vec![String::new(); boxes.len()],
             boxes,
             box_size: size,
         }
+    }
+
+    /// Applies saved box names (extra names are dropped, missing ones stay
+    /// empty).
+    pub fn with_names(mut self, mut names: Vec<String>) -> Self {
+        names.resize(self.boxes.len(), String::new());
+        self.names = names;
+        self
+    }
+
+    /// The player's name for box `index`, if it has one.
+    pub fn name(&self, index: usize) -> Option<&str> {
+        self.names
+            .get(index)
+            .map(String::as_str)
+            .filter(|n| !n.is_empty())
+    }
+
+    /// Renames box `index` (trimmed, at most `max_len` characters; an empty
+    /// name restores the default). Returns whether the box exists.
+    pub fn rename(&mut self, index: usize, name: &str, max_len: usize) -> bool {
+        let Some(slot) = self.names.get_mut(index) else {
+            return false;
+        };
+        *slot = name.trim().chars().take(max_len).collect();
+        true
     }
 
     /// All stored creatures.

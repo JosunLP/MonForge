@@ -2,7 +2,7 @@
 //! and battles started from the world (vertical slice, concept §19).
 
 use crate::content::GameData;
-use crate::session::{Entry, FieldMenu, MenuEntry, SavePath, Screen, Session, Submenu};
+use crate::session::{Entry, FieldMenu, MenuEntry, NameTarget, SavePath, Screen, Session, Submenu};
 use crate::text;
 use monforge_battle::{BattleFormat, BattleKind};
 use monforge_domain::{AbilityEffect, ContentId, Creature, Dex, FieldMove, MoveSlot, UseEffect};
@@ -281,6 +281,13 @@ impl Session {
                     .map(|(i, c)| entry(member(c), Entry::Withdraw(i as u16), !full))
                     .collect();
                 let many = self.storage.boxes.len() > 1;
+                if data.profile.box_name_max_len().is_some() {
+                    menu.push(entry(
+                        text::t(&data.pack, "ui.box.rename"),
+                        Entry::RenameBox,
+                        true,
+                    ));
+                }
                 menu.push(entry(
                     text::t(&data.pack, "ui.box.release"),
                     Entry::ReleasePick,
@@ -301,7 +308,7 @@ impl Session {
                     &data.pack,
                     "ui.box.title",
                     &[
-                        ("number", &(self.storage.current + 1)),
+                        ("number", &self.box_label(data, self.storage.current)),
                         ("count", &self.storage.current_box().len()),
                         ("size", &self.storage.box_size),
                     ],
@@ -344,8 +351,8 @@ impl Session {
                 self.set_menu(prompt, menu);
                 return;
             }
-            FieldMenu::Nickname(_, ref name, group) => {
-                let max = data.profile.nickname_max_len();
+            FieldMenu::Nickname(target, ref name, group) => {
+                let max = self.name_max_len(data, target);
                 let len = name.chars().count();
                 let mut menu: Vec<MenuEntry> = match group {
                     None => {
@@ -819,7 +826,8 @@ impl Session {
             FieldMenu::ReleaseConfirm(_) => FieldMenu::ReleasePick,
             FieldMenu::GiveItem(i) => FieldMenu::Member(i),
             FieldMenu::Nickname(i, name, Some(_)) => FieldMenu::Nickname(i, name, None),
-            FieldMenu::Nickname(i, _, None) => FieldMenu::Member(i),
+            FieldMenu::Nickname(NameTarget::Member(i), _, None) => FieldMenu::Member(i),
+            FieldMenu::Nickname(NameTarget::Box(_), _, None) => FieldMenu::Storage,
             FieldMenu::ItemTarget(_) => FieldMenu::Bag,
             FieldMenu::Sell(items) => FieldMenu::Shop(items),
             FieldMenu::Amount {
@@ -1642,7 +1650,14 @@ impl Session {
                     && let Some(c) = self.party.get(i)
                 {
                     let name = c.nickname.clone().unwrap_or_default();
-                    self.open(data, FieldMenu::Nickname(i, name, None));
+                    self.open(data, FieldMenu::Nickname(NameTarget::Member(i), name, None));
+                }
+            }
+            Entry::RenameBox => {
+                if self.field_menu == FieldMenu::Storage {
+                    let i = self.storage.current;
+                    let name = self.storage.name(i).unwrap_or_default().to_string();
+                    self.open(data, FieldMenu::Nickname(NameTarget::Box(i), name, None));
                 }
             }
             Entry::LetterGroup(g) => {
@@ -1652,7 +1667,7 @@ impl Session {
             }
             Entry::Letter(c) => {
                 if let FieldMenu::Nickname(i, mut name, _) = self.field_menu.clone() {
-                    if name.chars().count() < data.profile.nickname_max_len() {
+                    if name.chars().count() < self.name_max_len(data, i) {
                         name.push(c);
                     }
                     self.open(data, FieldMenu::Nickname(i, name, None));
@@ -1665,7 +1680,16 @@ impl Session {
                 }
             }
             Entry::NameDone => {
-                if let FieldMenu::Nickname(i, name, _) = self.field_menu.clone()
+                if let FieldMenu::Nickname(NameTarget::Box(b), name, _) = self.field_menu.clone() {
+                    let max = self.name_max_len(data, NameTarget::Box(b));
+                    self.storage.rename(b, &name, max);
+                    let shown = self.box_label(data, b);
+                    self.log
+                        .push(text::tf(&data.pack, "ui.box.renamed", &[("name", &shown)]));
+                    self.save_on_idle = true;
+                    self.open(data, FieldMenu::Storage);
+                } else if let FieldMenu::Nickname(NameTarget::Member(i), name, _) =
+                    self.field_menu.clone()
                     && let Some(c) = self.party.get_mut(i)
                 {
                     let name = name.trim().to_string();
@@ -1854,6 +1878,28 @@ impl Session {
             }
             _ => {}
         }
+    }
+
+    /// Maximum length of a name being entered.
+    fn name_max_len(&self, data: &GameData, target: NameTarget) -> usize {
+        match target {
+            NameTarget::Member(_) => data.profile.nickname_max_len(),
+            NameTarget::Box(_) => data.profile.box_name_max_len().unwrap_or(0),
+        }
+    }
+
+    /// The display name of box `index`: the player's name or its number.
+    pub(crate) fn box_label(&self, data: &GameData, index: usize) -> String {
+        self.storage.name(index).map_or_else(
+            || {
+                text::tf(
+                    &data.pack,
+                    "ui.box.default_name",
+                    &[("number", &(index + 1))],
+                )
+            },
+            str::to_string,
+        )
     }
 
     fn open(&mut self, data: &GameData, menu: FieldMenu) {

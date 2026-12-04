@@ -268,6 +268,11 @@ impl RuleProfile {
         if self.gen_no() >= 6 { 12 } else { 10 }
     }
 
+    /// Boxes can be renamed from Gen 2, with up to 8 characters.
+    pub fn box_name_max_len(&self) -> Option<usize> {
+        (self.gen_no() >= 2).then_some(8)
+    }
+
     pub fn has_held_items(&self) -> bool {
         self.gen_no() >= 2
     }
