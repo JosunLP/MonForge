@@ -1,13 +1,14 @@
 //! Evolution triggers and conditions per generation (concept §8.8).
 
 use monforge_domain::{
-    ContentId, Creature, DayPhase, Dex, EvolutionCondition as C, EvolutionMethod,
+    ContentId, Creature, DayPhase, Dex, EvolutionCondition as C, EvolutionMethod, EvolutionSpawn,
     EvolutionTrigger as T, Gender, GrowthRate, ItemDef, MoveCategory, MoveDef, MoveTarget,
     SpeciesDef, StatBlock, StatRelation, TimeOfDay, Type,
 };
 use monforge_rules::evolution::{
-    EvolutionContext, apply_evolution, find_evolution, friendship_change, friendship_on_faint,
-    friendship_on_level_up, friendship_step_interval, gain_friendship, method_generation,
+    EvolutionContext, apply_evolution, creature_stats, find_evolution, friendship_change,
+    friendship_on_faint, friendship_on_level_up, friendship_step_interval, gain_friendship,
+    method_generation, spawn_creature,
 };
 use monforge_rules::{Compatibility, Edition, Rng, RuleProfile, factory::generate};
 use std::collections::BTreeMap;
@@ -60,6 +61,7 @@ fn method(into: &str, trigger: T, conditions: Vec<C>) -> EvolutionMethod {
         into: id(into),
         trigger,
         conditions,
+        spawn: None,
     }
 }
 
@@ -495,4 +497,34 @@ fn methods_deserialize_from_content_json() {
     let methods: Vec<EvolutionMethod> = serde_json::from_str(json).unwrap();
     assert_eq!(methods[1].conditions.len(), 3);
     assert_eq!(methods[1].conditions[2], C::KnowsMove { r#move: id("tap") });
+}
+
+#[test]
+fn spawned_creature_copies_the_parents_values() {
+    let p = profile(Edition::RubySapphire);
+    let mut m = method("husk", T::LevelUp, vec![C::MinLevel { level: 20 }]);
+    m.spawn = Some(EvolutionSpawn {
+        species: id("husk"),
+        consumes_item: Some(id("ball")),
+    });
+    assert_eq!(method_generation(&m), 3);
+    let d = dex(vec![m.clone()]);
+    let mut parent = creature(&p, &d, 21);
+    parent.evs.attack = 12;
+    let spawned = spawn_creature(
+        &p,
+        &d,
+        &parent,
+        m.spawn.as_ref().unwrap(),
+        &mut Rng::from_seed(9),
+    )
+    .unwrap();
+    assert_eq!(spawned.species, id("husk"));
+    assert_eq!(spawned.level, 21);
+    assert_eq!(spawned.ivs, parent.ivs);
+    assert_eq!(spawned.evs.attack, 12);
+    assert_eq!(spawned.identity.nature, parent.identity.nature);
+    assert_eq!(spawned.origin.ball, Some(id("ball")));
+    let stats = creature_stats(&p, &d, &spawned).unwrap();
+    assert_eq!(spawned.current_hp, stats.hp);
 }

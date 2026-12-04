@@ -407,6 +407,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{before} hat sich zu {after} entwickelt!",
         "{before} evolved into {after}!",
     ),
+    (
+        "ui.result.spawned",
+        "{name} hat sich dem Team angeschlossen!",
+        "{name} joined the team!",
+    ),
     ("ui.result.continue", "Weiter", "Continue"),
     // Battle events
     ("ui.ev.switched_in", "{who} erscheint!", "{who} appears!"),

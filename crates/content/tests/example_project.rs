@@ -182,7 +182,9 @@ fn broken_evolution_methods_are_reported() {
                {"into": "x:a", "trigger": {"kind": "use_item", "item": "x:stone"}},
                {"into": "x:b", "trigger": {"kind": "level_up"},
                 "conditions": [{"kind": "min_friendship", "value": 200},
-                               {"kind": "knows_move", "move": "x:nope"}]}
+                               {"kind": "knows_move", "move": "x:nope"}]},
+               {"into": "x:a2", "trigger": {"kind": "level_up"},
+                "spawn": {"species": "x:ghost", "consumes_item": "x:orb"}}
              ] }"#,
     )
     .unwrap();
@@ -198,6 +200,9 @@ fn broken_evolution_methods_are_reported() {
     assert!(has("unknown species `x:b`"), "{msgs:?}");
     assert!(has("unknown move `x:nope`"), "{msgs:?}");
     assert!(has("needs generation 4"), "{msgs:?}");
+    assert!(has("needs generation 3"), "{msgs:?}");
+    assert!(has("spawns unknown species `x:ghost`"), "{msgs:?}");
+    assert!(has("unknown item `x:orb`"), "{msgs:?}");
 }
 
 #[test]

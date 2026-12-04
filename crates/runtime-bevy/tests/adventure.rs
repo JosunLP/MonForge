@@ -1373,3 +1373,48 @@ fn a_worn_off_repel_offers_another_from_generation_five() {
     assert!(s.can_walk());
     assert_eq!((s.repel_steps, s.bag[&id("demo:repel")]), (0, 1));
 }
+
+#[test]
+fn an_evolution_can_add_an_extra_creature_for_a_ball() {
+    use monforge_runtime::content::GameData;
+    let mut app = with_starter("evolve-spawn");
+    let id = |s: &str| monforge_domain::ContentId::new(s).unwrap();
+    {
+        let world = app.world_mut();
+        let mut data = world.resource_mut::<GameData>();
+        let sprout = data.pack.species.get_mut(&id("demo:sproutle")).unwrap();
+        sprout.evolutions[0].spawn = Some(monforge_domain::EvolutionSpawn {
+            species: id("demo:pebblin"),
+            consumes_item: Some(id("demo:snare_orb")),
+        });
+        let data = data.clone();
+        let c = monforge_rules::factory::generate(
+            &data.profile,
+            &data.pack,
+            &id("demo:sproutle"),
+            8,
+            &mut monforge_rules::Rng::from_seed(1),
+        )
+        .unwrap();
+        let mut s = world.resource_mut::<Session>();
+        s.party.push(c);
+        s.bag.insert(id("demo:sun_shard"), 2);
+        s.bag.insert(id("demo:snare_orb"), 1);
+    }
+    choose(&mut app, |e| *e == Entry::Bag);
+    choose(
+        &mut app,
+        |e| matches!(e, Entry::Item(id) if id.name() == "sun_shard"),
+    );
+    choose(&mut app, |e| *e == Entry::UseOn(1));
+    let s = session(&app);
+    assert_eq!(s.party.len(), 3);
+    assert_eq!(s.party[1].species.name(), "bloomguard");
+    let extra = &s.party[2];
+    assert_eq!(extra.species.name(), "pebblin");
+    assert_eq!(extra.level, 8);
+    assert_eq!(extra.ivs, s.party[1].ivs);
+    assert_eq!(extra.origin.ball, Some(id("demo:snare_orb")));
+    assert_eq!(s.bag.get(&id("demo:snare_orb")).copied().unwrap_or(0), 0);
+    assert!(s.log.last().unwrap().contains("Team"), "{:?}", s.log.last());
+}

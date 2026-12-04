@@ -91,6 +91,7 @@ impl SpeciesDef {
                 into: into.clone(),
                 trigger: EvolutionTrigger::LevelUp,
                 conditions: vec![EvolutionCondition::MinLevel { level: *level }],
+                spawn: None,
             });
         }
         all.extend(self.evolutions.iter().cloned());

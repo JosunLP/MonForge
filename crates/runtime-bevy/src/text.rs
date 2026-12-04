@@ -226,7 +226,7 @@ pub fn use_outcome(dex: &dyn Dex, name: &str, outcome: UseOutcome) -> String {
         ),
         UseOutcome::Revived { hp } => tf(dex, "ui.use.revived", &[("name", &name), ("hp", &hp)]),
         UseOutcome::PpRestored => tf(dex, "ui.use.pp", &[("name", &name)]),
-        UseOutcome::Evolved { into } => tf(
+        UseOutcome::Evolved { into, .. } => tf(
             dex,
             "ui.result.evolved",
             &[("before", &name), ("after", &species_name(dex, &into))],

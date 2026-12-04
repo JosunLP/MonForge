@@ -3,10 +3,15 @@
 //! party, stats, personality), each gated by the generation that
 //! introduced it.
 
-use crate::{RuleProfile, stats::calc_stats};
+use crate::{
+    Rng, RuleProfile,
+    factory::{FactoryError, generate},
+    stats::calc_stats,
+};
 use monforge_domain::{
     CatchEffect, ContentId, Creature, DayPhase, Dex, EvolutionCondition, EvolutionMethod,
-    EvolutionTrigger, HeldEffect, StatBlock, StatRelation, TimeOfDay, Type, UseEffect,
+    EvolutionSpawn, EvolutionTrigger, HeldEffect, StatBlock, StatRelation, TimeOfDay, Type,
+    UseEffect,
 };
 
 /// Recomputes the stats of a creature from its species definition.
@@ -66,6 +71,7 @@ pub fn method_generation(method: &EvolutionMethod) -> u8 {
         .iter()
         .map(condition_generation)
         .chain([trigger_generation(&method.trigger)])
+        .chain(method.spawn.as_ref().map(|_| 3))
         .max()
         .unwrap_or(1)
 }
@@ -265,4 +271,29 @@ pub fn friendship_on_level_up(profile: &RuleProfile, friendship: u8) -> u8 {
         _ => 2,
     };
     friendship.saturating_add(gain)
+}
+
+/// Creates the extra creature of an evolution (generation 3+, concept §8.8).
+///
+/// It has the evolved creature's level, individual values, effort values,
+/// nature and origin; moves come from its own learnset. `ball` is the item
+/// consumed for it, if any. Checking for a free party slot and taking the
+/// item from the bag is the caller's job.
+pub fn spawn_creature(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    parent: &Creature,
+    spawn: &EvolutionSpawn,
+    rng: &mut Rng,
+) -> Result<Creature, FactoryError> {
+    let mut c = generate(profile, dex, &spawn.species, parent.level, rng)?;
+    c.ivs = parent.ivs;
+    c.evs = parent.evs;
+    c.identity.nature = parent.identity.nature;
+    c.origin = parent.origin.clone();
+    c.origin.ball = spawn.consumes_item.clone().or(c.origin.ball);
+    if let Some(stats) = creature_stats(profile, dex, &c) {
+        c.current_hp = stats.hp;
+    }
+    Ok(c)
 }

@@ -121,4 +121,19 @@ pub struct EvolutionMethod {
     pub trigger: EvolutionTrigger,
     #[serde(default)]
     pub conditions: Vec<EvolutionCondition>,
+    /// An extra creature that joins the party when this evolution happens
+    /// (generation 3+, shed-like; concept §8.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spawn: Option<EvolutionSpawn>,
+}
+
+/// An extra creature created by an evolution (generation 3+). It needs a free
+/// party slot and, if `consumes_item` is set, one such item from the bag,
+/// which becomes its ball (generation 4 style).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EvolutionSpawn {
+    pub species: ContentId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumes_item: Option<ContentId>,
 }

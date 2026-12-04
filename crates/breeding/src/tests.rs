@@ -86,6 +86,7 @@ fn dex() -> TestDex {
         into: id("cat"),
         trigger: EvolutionTrigger::LevelUp,
         conditions: vec![EvolutionCondition::MinLevel { level: 20 }],
+        spawn: None,
     });
     for s in [
         kit,

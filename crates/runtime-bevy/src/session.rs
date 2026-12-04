@@ -1841,13 +1841,53 @@ impl Session {
             return;
         };
         let before = text::creature_name(&data.pack, c);
-        if evolution::apply_evolution(&data.profile, &data.pack, c, &method) {
-            let after = text::creature_name(&data.pack, c);
-            self.log.push(text::tf(
-                &data.pack,
-                "ui.result.evolved",
-                &[("before", &before), ("after", &after)],
-            ));
+        if !evolution::apply_evolution(&data.profile, &data.pack, c, &method) {
+            return;
         }
+        let after = text::creature_name(&data.pack, c);
+        self.log.push(text::tf(
+            &data.pack,
+            "ui.result.evolved",
+            &[("before", &before), ("after", &after)],
+        ));
+        if let Some(spawn) = &method.spawn {
+            self.spawn_from_evolution(data, index, spawn);
+        }
+    }
+
+    /// Adds the extra creature of an evolution when the party has room and
+    /// the bag holds the required item (concept §8.8).
+    pub(crate) fn spawn_from_evolution(
+        &mut self,
+        data: &GameData,
+        index: usize,
+        spawn: &monforge_domain::EvolutionSpawn,
+    ) {
+        if self.party.len() + self.eggs.len() >= monforge_inventory::MAX_PARTY {
+            return;
+        }
+        if let Some(item) = &spawn.consumes_item
+            && self.bag.get(item).copied().unwrap_or(0) == 0
+        {
+            return;
+        }
+        let Some(parent) = self.party.get(index) else {
+            return;
+        };
+        let Ok(c) =
+            evolution::spawn_creature(&data.profile, &data.pack, parent, spawn, &mut self.rng)
+        else {
+            return;
+        };
+        if let Some(item) = &spawn.consumes_item {
+            monforge_inventory::remove(&mut self.bag, item, 1);
+        }
+        let name = text::creature_name(&data.pack, &c);
+        self.log.push(text::tf(
+            &data.pack,
+            "ui.result.spawned",
+            &[("name", &name)],
+        ));
+        self.party.push(c);
     }
 }

@@ -237,6 +237,8 @@ pub enum UseOutcome {
     /// The creature evolved into this species.
     Evolved {
         into: ContentId,
+        /// Extra creature of the method (shed-like); the caller adds it.
+        spawn: Option<monforge_domain::EvolutionSpawn>,
     },
     /// Only the friendship changed (treats).
     Friendship {
@@ -324,7 +326,10 @@ pub fn use_on_in(
             if !apply_evolution(profile, dex, target, &method) {
                 return Err(UseError::NoEffect);
             }
-            UseOutcome::Evolved { into: method.into }
+            UseOutcome::Evolved {
+                into: method.into,
+                spawn: method.spawn,
+            }
         }
         Some(UseEffect::Treat) => {
             let mut probe = target.clone();

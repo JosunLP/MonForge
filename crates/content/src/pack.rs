@@ -384,6 +384,17 @@ impl ContentPack {
         if let T::UseItem { item: i } = &m.trigger {
             item(i, err);
         }
+        if let Some(spawn) = &m.spawn {
+            if !self.species.contains_key(&spawn.species) {
+                err(
+                    &s.id,
+                    format!("evolution spawns unknown species `{}`", spawn.species),
+                );
+            }
+            if let Some(i) = &spawn.consumes_item {
+                item(i, err);
+            }
+        }
         for c in &m.conditions {
             match c {
                 C::MinLevel { level } if !(2..=100).contains(level) => err(

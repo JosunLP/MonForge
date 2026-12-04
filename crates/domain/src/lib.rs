@@ -25,7 +25,8 @@ pub use ability::{AbilityDef, AbilityEffect, Volatile};
 pub use ai::AiPolicy;
 pub use creature::{Creature, CreatureIdentity, Gender, MoveSlot, NonVolatileStatus, Origin};
 pub use evolution::{
-    DayPhase, EvolutionCondition, EvolutionMethod, EvolutionTrigger, StatRelation, TimeOfDay,
+    DayPhase, EvolutionCondition, EvolutionMethod, EvolutionSpawn, EvolutionTrigger, StatRelation,
+    TimeOfDay,
 };
 pub use field::{Hazard, Screen, Weather};
 pub use id::{ContentId, ContentIdError};

@@ -1821,7 +1821,14 @@ impl Session {
                     &inputs.context(),
                 ) {
                     Ok(outcome) => {
+                        let spawn = match &outcome {
+                            monforge_inventory::UseOutcome::Evolved { spawn, .. } => spawn.clone(),
+                            _ => None,
+                        };
                         self.log.push(text::use_outcome(&data.pack, &name, outcome));
+                        if let Some(spawn) = spawn {
+                            self.spawn_from_evolution(data, usize::from(i), &spawn);
+                        }
                         self.save_on_idle = true;
                     }
                     Err(e) => self.log.push(text::use_error(&data.pack, &e)),
