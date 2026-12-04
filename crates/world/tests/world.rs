@@ -353,13 +353,52 @@ fn lake() -> Maps {
 }
 
 #[test]
+fn the_encounter_rate_can_be_scaled() {
+    let maps = lake();
+    let walk = |percent: u16| {
+        let mut rng = Rng::new(9, 1);
+        let rules = EncounterRules {
+            rate_percent: percent,
+            ..EncounterRules::default()
+        };
+        let mut w = WorldState::new(id("lake"), Point::new(1, 1));
+        let mut found = 0;
+        for _ in 0..400 {
+            let dir = if w.pos.y == 1 {
+                Direction::Down
+            } else {
+                Direction::Up
+            };
+            if matches!(
+                w.step_with(&maps, dir, &no_flags, &mut rng, rules),
+                StepOutcome::WildEncounter { .. }
+            ) {
+                found += 1;
+            }
+        }
+        found
+    };
+    assert_eq!(walk(100), 400);
+    assert_eq!(walk(200), 400);
+    let half = walk(50);
+    assert!((150..=250).contains(&half), "{half}");
+    assert_eq!(EncounterRules::default().step_chance(10), 10);
+    let scaled = |percent| EncounterRules {
+        rate_percent: percent,
+        ..EncounterRules::default()
+    };
+    assert_eq!(scaled(50).step_chance(15), 7);
+    assert_eq!(scaled(200).step_chance(60), 100);
+}
+
+#[test]
 fn caves_and_time_of_day_pick_the_matching_slots() {
     let maps = lake();
     let mut rng = Rng::new(3, 1);
     let day = EncounterRules::default();
     let night = EncounterRules {
         time: monforge_domain::TimeOfDay::Night,
-        repel_level: None,
+        ..EncounterRules::default()
     };
     let wild = |species: &str| StepOutcome::WildEncounter {
         species: id(species),

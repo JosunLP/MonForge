@@ -481,7 +481,9 @@ fn weather_heal_abilities_are_checked() {
     let pack = ContentPack::from_documents(&[(
         "abilities.json",
         r#"[{ "id": "x:dish", "name": "d", "effects": [
-              { "kind": "weather_heal", "weather": "rain", "denominator": 0 } ] }]"#,
+              { "kind": "weather_heal", "weather": "rain", "denominator": 0 } ] },
+            { "id": "x:musk", "name": "m", "effects": [
+              { "kind": "encounter_rate", "percent": 0 } ] }]"#,
     )])
     .unwrap();
     let messages: Vec<String> = pack
@@ -496,6 +498,12 @@ fn weather_heal_abilities_are_checked() {
         messages
             .iter()
             .any(|m| m.contains("weather heal denominator must not be 0")),
+        "{messages:?}"
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("encounter rate percent must be > 0")),
         "{messages:?}"
     );
 }

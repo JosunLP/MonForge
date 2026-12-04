@@ -49,6 +49,10 @@ pub enum AbilityEffect {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         stats: Vec<BattleStat>,
     },
+    /// Outside battle, as the first party member: scales the wild
+    /// encounter rate per step (percent; 50 halves, 200 doubles;
+    /// stench-/illuminate-like, concept §8.7).
+    EncounterRate { percent: u16 },
     /// Immune to sound-based moves (soundproof-like).
     SoundImmunity,
     /// Adjacent opponents cannot switch or flee. Only opponents with one

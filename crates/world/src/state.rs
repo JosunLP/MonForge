@@ -329,7 +329,7 @@ impl WorldState {
         }
         if let Some(method) = EncounterMethod::for_step(tile, self.surfing)
             && let Some(table) = map.table(method)
-            && rng.percent(u32::from(table.rate))
+            && rng.percent(rules.step_chance(table.rate))
             && let Some((species, level)) = table.roll(rules, rng)
         {
             return StepOutcome::WildEncounter { species, level };

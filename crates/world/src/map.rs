@@ -274,6 +274,9 @@ pub struct EncounterRules {
     pub time: TimeOfDay,
     /// Active repel: wild creatures below this level do not appear.
     pub repel_level: Option<u8>,
+    /// Step encounter rate in percent of the table's rate (100 = as is),
+    /// e.g. from the lead creature's ability. Not used for fishing.
+    pub rate_percent: u16,
 }
 
 impl Default for EncounterRules {
@@ -281,7 +284,16 @@ impl Default for EncounterRules {
         Self {
             time: TimeOfDay::Day,
             repel_level: None,
+            rate_percent: 100,
         }
+    }
+}
+
+impl EncounterRules {
+    /// Chance per step in percent for a table rate, scaled by
+    /// `rate_percent` (integer, capped at 100).
+    pub fn step_chance(&self, rate: u8) -> u32 {
+        (u32::from(rate) * u32::from(self.rate_percent) / 100).min(100)
     }
 }
 

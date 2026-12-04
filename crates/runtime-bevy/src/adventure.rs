@@ -5,7 +5,7 @@ use crate::content::GameData;
 use crate::session::{Entry, FieldMenu, MenuEntry, SavePath, Screen, Session, Submenu};
 use crate::text;
 use monforge_battle::{BattleFormat, BattleKind};
-use monforge_domain::{ContentId, Creature, Dex, FieldMove, MoveSlot, UseEffect};
+use monforge_domain::{AbilityEffect, ContentId, Creature, Dex, FieldMove, MoveSlot, UseEffect};
 use monforge_rules::factory::generate;
 use monforge_world::{
     BattleOrigin, Direction, EncounterMethod, EncounterRules, GameClock, MapSource, Op, Point,
@@ -860,7 +860,7 @@ impl Session {
         };
         let flags = self.flags.clone();
         let check = |f: &str| flags.contains(f);
-        let rules = self.encounter_rules();
+        let rules = self.encounter_rules(data);
         let outcome = world.step_with(&data.pack, dir, &check, &mut self.rng, rules);
         self.world = Some(world);
         self.world_version += 1;
@@ -938,13 +938,33 @@ impl Session {
     }
 
     /// Time of day and repel for encounter checks (concept §8.7).
-    fn encounter_rules(&self) -> EncounterRules {
+    fn encounter_rules(&self, data: &GameData) -> EncounterRules {
         EncounterRules {
             time: self.clock.time_of_day(),
             repel_level: (self.repel_steps > 0)
                 .then(|| self.party.iter().find(|c| !c.is_fainted()).map(|c| c.level))
                 .flatten(),
+            rate_percent: self.lead_encounter_rate(data),
         }
+    }
+
+    /// The first party member's ability scales the encounter rate
+    /// (abilities exist from Gen 3).
+    fn lead_encounter_rate(&self, data: &GameData) -> u16 {
+        if !data.profile.has_abilities() {
+            return 100;
+        }
+        self.party
+            .first()
+            .and_then(|c| c.ability.as_ref())
+            .and_then(|a| data.pack.ability(a))
+            .and_then(|def| {
+                def.effects.iter().find_map(|e| match e {
+                    AbilityEffect::EncounterRate { percent } => Some(*percent),
+                    _ => None,
+                })
+            })
+            .unwrap_or(100)
     }
 
     /// Starts a battle against a wild creature.
@@ -1029,7 +1049,7 @@ impl Session {
                     self.overworld_menu(data);
                     return;
                 }
-                let rules = self.encounter_rules();
+                let rules = self.encounter_rules(data);
                 let method = EncounterMethod::for_rod(rod);
                 match world.fish(&data.pack, method, rules, &mut self.rng) {
                     Some((species, level)) => {
