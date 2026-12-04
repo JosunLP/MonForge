@@ -5,8 +5,8 @@
 
 use crate::{RuleProfile, stats::calc_stats};
 use monforge_domain::{
-    ContentId, Creature, DayPhase, Dex, EvolutionCondition, EvolutionMethod, EvolutionTrigger,
-    StatBlock, StatRelation, TimeOfDay, Type,
+    CatchEffect, ContentId, Creature, DayPhase, Dex, EvolutionCondition, EvolutionMethod,
+    EvolutionTrigger, HeldEffect, StatBlock, StatRelation, TimeOfDay, Type, UseEffect,
 };
 
 /// Recomputes the stats of a creature from its species definition.
@@ -212,6 +212,45 @@ pub fn friendship_change(profile: &RuleProfile, friendship: u8, amount: i16) -> 
         return friendship;
     }
     (i16::from(friendship) + amount).clamp(0, 255) as u8
+}
+
+/// Changes the friendship of `creature` by `amount` (generation 2+).
+/// From generation 3, gains (`amount > 0`) are scaled by a held
+/// friendship-boost item (`percent`, rounded down) and raised by the
+/// friendship bonus of the creature's ball; losses are unchanged.
+pub fn gain_friendship(profile: &RuleProfile, dex: &dyn Dex, creature: &mut Creature, amount: i16) {
+    let mut amount = amount;
+    if amount > 0 && profile.gen_no() >= 3 {
+        let percent = creature
+            .held_item
+            .as_ref()
+            .and_then(|i| dex.item(i))
+            .and_then(|def| {
+                def.held.iter().find_map(|h| match h {
+                    HeldEffect::FriendshipBoost { percent } => Some(*percent),
+                    _ => None,
+                })
+            })
+            .unwrap_or(100);
+        let bonus = creature
+            .origin
+            .ball
+            .as_ref()
+            .and_then(|b| dex.item(b))
+            .and_then(|def| match &def.use_effect {
+                Some(UseEffect::Ball { after_catch, .. }) => {
+                    after_catch.iter().find_map(|e| match e {
+                        CatchEffect::FriendshipBonus { amount } => Some(*amount),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            })
+            .unwrap_or(0);
+        let scaled = i32::from(amount) * i32::from(percent) / 100 + i32::from(bonus);
+        amount = scaled.clamp(0, 255) as i16;
+    }
+    creature.friendship = friendship_change(profile, creature.friendship, amount);
 }
 
 /// Friendship gained on level-up (generation 2+): +5 below 100, +3 below

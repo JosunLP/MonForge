@@ -850,8 +850,7 @@ impl Session {
         if self.friendship_steps >= every {
             self.friendship_steps = 0;
             for c in &mut self.party {
-                c.friendship =
-                    monforge_rules::evolution::friendship_change(&data.profile, c.friendship, 1);
+                monforge_rules::evolution::gain_friendship(&data.profile, &data.pack, c, 1);
             }
         }
     }

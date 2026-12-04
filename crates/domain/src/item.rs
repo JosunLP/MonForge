@@ -92,6 +92,9 @@ pub enum CatchEffect {
     Heal,
     /// Sets the friendship to `value` (friend-ball-like, Gen 2+).
     Friendship { value: u8 },
+    /// Lasting: every friendship gain of a creature caught in this ball is
+    /// `amount` points higher (luxury-ball-like, Gen 3+).
+    FriendshipBonus { amount: u8 },
 }
 
 /// Where and when a battle takes place, as far as rules care (concept
@@ -153,6 +156,9 @@ pub enum HeldEffect {
     Escape,
     /// The holder can switch out even when trapped (Gen 4+).
     FreeSwitch,
+    /// Friendship gains of the holder are scaled to `percent` (e.g. 150,
+    /// soothe-bell-like, Gen 3+).
+    FriendshipBoost { percent: u16 },
     /// Breeding: passes the holder's nature on (concept §8.9).
     BreedNature,
     /// Breeding: passes the holder's IV/DV of `stat` on.

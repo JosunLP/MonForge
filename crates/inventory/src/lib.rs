@@ -9,9 +9,7 @@ use monforge_domain::{
 };
 use monforge_rules::RuleProfile;
 pub use monforge_rules::evolution::EvolutionContext;
-use monforge_rules::evolution::{
-    apply_evolution, creature_stats, find_evolution, friendship_change,
-};
+use monforge_rules::evolution::{apply_evolution, creature_stats, find_evolution, gain_friendship};
 use std::collections::BTreeMap;
 
 /// Item counts as stored in save data.
@@ -271,13 +269,14 @@ pub fn use_on_in(
             UseOutcome::Evolved { into: method.into }
         }
         Some(UseEffect::Treat) => {
-            let after = friendship_change(profile, target.friendship, def.friendship);
-            if after == target.friendship {
+            let mut probe = target.clone();
+            gain_friendship(profile, dex, &mut probe, def.friendship);
+            if probe.friendship == target.friendship {
                 return Err(UseError::NoEffect);
             }
             UseOutcome::Friendship {
                 before: target.friendship,
-                after,
+                after: probe.friendship,
             }
         }
         Some(
@@ -292,7 +291,7 @@ pub fn use_on_in(
         }
     };
     // Side effect on friendship (vitamins, bitter medicine).
-    target.friendship = friendship_change(profile, target.friendship, def.friendship);
+    gain_friendship(profile, dex, target, def.friendship);
     remove(bag, item, 1);
     Ok(outcome)
 }

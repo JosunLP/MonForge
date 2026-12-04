@@ -1,7 +1,7 @@
 use crate::Diagnostic;
 use monforge_domain::{
-    AbilityDef, AbilityEffect, BallBonus, ContentId, Dex, EggGroup, HeldEffect, ItemDef,
-    MoveCategory, MoveDef, MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
+    AbilityDef, AbilityEffect, BallBonus, CatchEffect, ContentId, Dex, EggGroup, HeldEffect,
+    ItemDef, MoveCategory, MoveDef, MoveEffect, MoveTarget, SpeciesDef, UseEffect, Weather,
 };
 use monforge_rules::RuleProfile;
 use monforge_world::{MapDef, MapSource, TrainerDef};
@@ -697,6 +697,21 @@ impl ContentPack {
                     if *modifier == Some(0) {
                         err(&i.id, "ball modifier must be above 0".into());
                     }
+                    for effect in after_catch {
+                        match effect {
+                            CatchEffect::FriendshipBonus { .. } if profile.gen_no() < 3 => err(
+                                &i.id,
+                                format!(
+                                    "profile {} has no friendship bonus balls (Gen 3+)",
+                                    profile.edition
+                                ),
+                            ),
+                            CatchEffect::FriendshipBonus { amount: 0 } => {
+                                err(&i.id, "friendship bonus must be above 0".into())
+                            }
+                            _ => {}
+                        }
+                    }
                     if !bonus.is_empty() && profile.gen_no() < 2 {
                         err(
                             &i.id,
@@ -803,6 +818,16 @@ impl ContentPack {
                         &i.id,
                         format!("breed_iv_count {count} must be within 1..=6"),
                     ),
+                    HeldEffect::FriendshipBoost { .. } if profile.gen_no() < 3 => err(
+                        &i.id,
+                        format!(
+                            "profile {} has no friendship boost items (Gen 3+)",
+                            profile.edition
+                        ),
+                    ),
+                    HeldEffect::FriendshipBoost { percent } if *percent == 0 => {
+                        err(&i.id, "friendship boost percent must be above 0".into())
+                    }
                     HeldEffect::FreeSwitch if profile.gen_no() < 4 => err(
                         &i.id,
                         format!(

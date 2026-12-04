@@ -2,12 +2,12 @@
 
 use monforge_domain::{
     ContentId, Creature, DayPhase, Dex, EvolutionCondition as C, EvolutionMethod,
-    EvolutionTrigger as T, Gender, GrowthRate, MoveCategory, MoveDef, MoveTarget, SpeciesDef,
-    StatBlock, StatRelation, TimeOfDay, Type,
+    EvolutionTrigger as T, Gender, GrowthRate, ItemDef, MoveCategory, MoveDef, MoveTarget,
+    SpeciesDef, StatBlock, StatRelation, TimeOfDay, Type,
 };
 use monforge_rules::evolution::{
     EvolutionContext, apply_evolution, find_evolution, friendship_change, friendship_on_faint,
-    friendship_on_level_up, friendship_step_interval, method_generation,
+    friendship_on_level_up, friendship_step_interval, gain_friendship, method_generation,
 };
 use monforge_rules::{Compatibility, Edition, Rng, RuleProfile, factory::generate};
 use std::collections::BTreeMap;
@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 struct TestDex {
     species: BTreeMap<ContentId, SpeciesDef>,
     moves: BTreeMap<ContentId, MoveDef>,
+    items: BTreeMap<ContentId, ItemDef>,
 }
 
 impl Dex for TestDex {
@@ -24,6 +25,9 @@ impl Dex for TestDex {
     }
     fn move_def(&self, id: &ContentId) -> Option<&MoveDef> {
         self.moves.get(id)
+    }
+    fn item(&self, id: &ContentId) -> Option<&ItemDef> {
+        self.items.get(id)
     }
 }
 
@@ -438,6 +442,45 @@ fn friendship_follows_steps_fainting_and_items() {
     assert_eq!(friendship_change(&gen3, 70, 10), 80);
     assert_eq!(friendship_change(&gen3, 250, 10), 255);
     assert_eq!(friendship_change(&gen3, 5, -10), 0);
+}
+
+#[test]
+fn balls_and_held_items_boost_friendship_gains_from_generation_three() {
+    let mut d = dex(vec![]);
+    let items: Vec<ItemDef> = serde_json::from_str(
+        r#"[
+        {"id": "t:cozy", "name": "c", "category": "ball",
+         "use_effect": {"kind": "ball", "after_catch": [{"kind": "friendship_bonus", "amount": 1}]}},
+        {"id": "t:bell", "name": "b", "category": "held", "held": [{"kind": "friendship_boost", "percent": 150}]}
+    ]"#,
+    )
+    .unwrap();
+    for i in items {
+        d.items.insert(i.id.clone(), i);
+    }
+    let gen2 = profile(Edition::GoldSilver);
+    let gen3 = profile(Edition::Emerald);
+    let mut c = creature(&gen3, &d, 10);
+    c.friendship = 70;
+    // No boosts: plain gain.
+    gain_friendship(&gen3, &d, &mut c, 5);
+    assert_eq!(c.friendship, 75);
+    // Bell: 5 × 150 % = 7 (rounded down); 1 × 150 % = 1.
+    c.held_item = Some(id("bell"));
+    gain_friendship(&gen3, &d, &mut c, 5);
+    assert_eq!(c.friendship, 82);
+    gain_friendship(&gen3, &d, &mut c, 1);
+    assert_eq!(c.friendship, 83);
+    // Ball adds 1 on top: 2 × 150 % + 1 = 4.
+    c.origin.ball = Some(id("cozy"));
+    gain_friendship(&gen3, &d, &mut c, 2);
+    assert_eq!(c.friendship, 87);
+    // Losses are not scaled.
+    gain_friendship(&gen3, &d, &mut c, -10);
+    assert_eq!(c.friendship, 77);
+    // Gen 2: no boosts.
+    gain_friendship(&gen2, &d, &mut c, 5);
+    assert_eq!(c.friendship, 82);
 }
 
 #[test]

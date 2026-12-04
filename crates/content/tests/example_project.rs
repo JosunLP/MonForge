@@ -552,3 +552,37 @@ fn free_switch_items_need_generation_four() {
     );
     assert!(messages(monforge_rules::Edition::DiamondPearl).is_empty());
 }
+
+#[test]
+fn friendship_boosts_need_generation_three() {
+    let pack = ContentPack::from_documents(&[(
+        "items.json",
+        r#"[{ "id": "x:bell", "name": "b", "category": "held",
+              "held": [{ "kind": "friendship_boost", "percent": 150 }] },
+            { "id": "x:cozy", "name": "c", "category": "ball",
+              "use_effect": { "kind": "ball",
+                "after_catch": [{ "kind": "friendship_bonus", "amount": 1 }] } },
+            { "id": "x:mute", "name": "m", "category": "held",
+              "held": [{ "kind": "friendship_boost", "percent": 0 }] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    let gs = messages(monforge_rules::Edition::GoldSilver);
+    for expected in ["no friendship boost items", "no friendship bonus balls"] {
+        assert!(
+            gs.iter().any(|m| m.contains(expected)),
+            "{expected}: {gs:?}"
+        );
+    }
+    let em = messages(monforge_rules::Edition::Emerald);
+    assert_eq!(em.len(), 1, "{em:?}");
+    assert!(em[0].contains("percent must be above 0"));
+}

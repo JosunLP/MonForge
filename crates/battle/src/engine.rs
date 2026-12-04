@@ -9,7 +9,7 @@ use monforge_rules::{
     capture::{CaptureInput, attempt_capture},
     damage::{DamageInput, WeatherModifier, calc_damage},
     escape::{Escape, escape},
-    evolution::{creature_stats, friendship_on_faint, friendship_on_level_up},
+    evolution::{creature_stats, friendship_on_faint, friendship_on_level_up, gain_friendship},
     experience::{exp_for_level, exp_yield},
     stats::{accuracy_stage, apply_stage},
     typechart::effectiveness,
@@ -1623,6 +1623,8 @@ impl Battle {
                         }
                     }
                     CatchEffect::Friendship { value } => c.creature.friendship = *value,
+                    // Applies to later gains (rules::evolution::gain_friendship).
+                    CatchEffect::FriendshipBonus { .. } => {}
                 }
             }
             let party = self.side(target.side).active[usize::from(target.slot)] as u8;
@@ -3204,7 +3206,9 @@ impl Battle {
                 && c.creature.experience >= exp_for_level(def.growth_rate, c.creature.level + 1)
             {
                 c.creature.level += 1;
-                c.creature.friendship = friendship_on_level_up(&profile, c.creature.friendship);
+                let before = c.creature.friendship;
+                let gain = i16::from(friendship_on_level_up(&profile, before)) - i16::from(before);
+                gain_friendship(&profile, dex, &mut c.creature, gain);
                 let old_max = c.stats.hp;
                 if let Some(stats) = creature_stats(&profile, dex, &c.creature) {
                     c.stats = stats;
