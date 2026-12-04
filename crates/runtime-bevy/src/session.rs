@@ -179,6 +179,8 @@ pub enum Entry {
     FlyTo(ContentId),
     /// Overworld: teleports back to the last healing place.
     Teleport,
+    /// Overworld: lights the dark map with flash.
+    Flash,
     /// Overworld: opens the creature register.
     Register,
     /// Creature register: shows species `n` (index in content order).
@@ -1730,6 +1732,8 @@ impl Session {
             cycling: save.player.cycling,
             strength: false,
             changed: Vec::new(),
+            // Like strength, light is lost when the game is loaded.
+            lit: false,
         });
         self.repel_steps = save.player.repel_steps;
         self.world_version += 1;

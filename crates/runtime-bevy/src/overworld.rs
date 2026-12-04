@@ -233,6 +233,22 @@ fn sync_scene(
         2.0,
     );
     commands.entity(e).insert(PlayerSprite);
+    if world.in_darkness(&data.pack) {
+        // Dark map: black panels around a 3×3 window that follows the player.
+        let far = TILE * 200.0;
+        let window = TILE * 1.5;
+        for (x, y, w, h) in [
+            (0.0, window + far / 2.0, far, far),
+            (0.0, -window - far / 2.0, far, far),
+            (window + far / 2.0, 0.0, far, window * 2.0),
+            (-window - far / 2.0, 0.0, far, window * 2.0),
+        ] {
+            commands.entity(e).with_child((
+                Sprite::from_color(Color::BLACK, Vec2::new(w, h)),
+                Transform::from_xyz(x, y, 5.0),
+            ));
+        }
+    }
     built.map = Some(world.map.clone());
     built.version = session.world_version;
 }

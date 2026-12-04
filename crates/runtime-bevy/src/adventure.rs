@@ -958,6 +958,11 @@ impl Session {
                     self.can_teleport(data),
                 ),
                 entry(
+                    text::t(&data.pack, "ui.field.flash_menu"),
+                    Entry::Flash,
+                    self.can_flash(data),
+                ),
+                entry(
                     text::t(&data.pack, "ui.menu.register"),
                     Entry::Register,
                     true,
@@ -1422,6 +1427,21 @@ impl Session {
             && self.fly_destinations(data).iter().any(|m| m != &w.map)
     }
 
+    /// Flash can light the current map: it is dark, a healthy member
+    /// knows a flash move and its flag (if any) is set.
+    fn can_flash(&self, data: &GameData) -> bool {
+        let dark = self
+            .world
+            .as_ref()
+            .is_some_and(|w| w.in_darkness(&data.pack));
+        let allowed = data
+            .start
+            .as_ref()
+            .and_then(|s| s.field_flags.get(&FieldMove::Flash))
+            .is_none_or(|f| self.flags.contains(f));
+        dark && allowed && self.field_user(data, FieldMove::Flash).is_some()
+    }
+
     /// Teleporting is possible: outdoors, a healthy member knows a
     /// teleport move and its flag (if any) is set.
     fn can_teleport(&self, data: &GameData) -> bool {
@@ -1521,7 +1541,7 @@ impl Session {
                 }
             }
             // Chosen from the menu, not used on a faced tile.
-            FieldMove::Fly | FieldMove::Teleport => {}
+            FieldMove::Fly | FieldMove::Teleport | FieldMove::Flash => {}
         }
         self.world_version += 1;
         self.log
@@ -2124,6 +2144,18 @@ impl Session {
                         .push(text::tf(&data.pack, "ui.field.fly", &[("name", &name)]));
                     self.save_on_idle = true;
                     self.open(data, FieldMenu::Main);
+                }
+            }
+            Entry::Flash => {
+                if self.can_flash(data)
+                    && let Some(name) = self.field_user(data, FieldMove::Flash)
+                    && let Some(w) = self.world.as_mut()
+                {
+                    w.lit = true;
+                    self.world_version += 1;
+                    self.log
+                        .push(text::tf(&data.pack, "ui.field.flash", &[("name", &name)]));
+                    self.overworld_menu(data);
                 }
             }
             Entry::Teleport => {

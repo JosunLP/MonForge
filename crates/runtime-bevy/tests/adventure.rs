@@ -1788,3 +1788,49 @@ fn healing_sets_the_return_point_for_teleport_and_black_outs() {
         Some((id("demo:home"), Point::new(5, 3)))
     );
 }
+
+#[test]
+fn flash_lights_a_dark_map() {
+    use monforge_runtime::content::GameData;
+    let id = |s: &str| ContentId::new(s).unwrap();
+    let mut app = with_starter("flash");
+    {
+        let world = app.world_mut();
+        let mut data = world.resource_mut::<GameData>();
+        data.profile = monforge_rules::RuleProfile::new(
+            monforge_rules::Edition::Platinum,
+            monforge_rules::Compatibility::EditionAccurate,
+        );
+        data.pack.maps.get_mut(&id("demo:lab")).unwrap().dark = true;
+        data.pack.moves.get_mut(&id("demo:bump")).unwrap().field =
+            Some(monforge_domain::FieldMove::Flash);
+    }
+    let flash = |app: &App| {
+        session(app)
+            .menu
+            .iter()
+            .any(|e| e.entry == Entry::Flash && e.enabled)
+    };
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        s.party[0].moves.retain(|m| m.id != id("demo:bump"));
+    }
+    choose(&mut app, |e| *e == Entry::Team);
+    send(&mut app, Command::Back);
+    assert_eq!(at(&app).0, "demo:lab");
+    assert!(!flash(&app), "nobody knows flash");
+    {
+        let mut s = app.world_mut().resource_mut::<Session>();
+        let slot = s.party[0].moves[0].clone();
+        s.party[0].moves[0] = monforge_domain::MoveSlot {
+            id: id("demo:bump"),
+            ..slot
+        };
+    }
+    choose(&mut app, |e| *e == Entry::Team);
+    send(&mut app, Command::Back);
+    choose(&mut app, |e| *e == Entry::Flash);
+    let s = session(&app);
+    assert!(s.world.as_ref().unwrap().lit);
+    assert!(!flash(&app), "already lit");
+}

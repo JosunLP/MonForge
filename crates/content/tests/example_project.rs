@@ -863,3 +863,23 @@ fn broken_key_bindings_are_reported() {
     assert!(has("bound to both `back` and `confirm`"), "{msgs:?}");
     assert!(has("`up` needs at least one key"), "{msgs:?}");
 }
+
+#[test]
+fn dark_maps_exist_only_until_gen_four() {
+    let pack = ContentPack::from_documents(&[(
+        "maps.json",
+        r#"[{ "id": "x:cave", "name": "c", "tiles": ["..."], "dark": true }]"#,
+    )])
+    .unwrap();
+    let check = |edition| {
+        let p = monforge_rules::RuleProfile::new(
+            edition,
+            monforge_rules::Compatibility::EditionAccurate,
+        );
+        pack.validate(&p)
+            .into_iter()
+            .any(|d| d.message.contains("has no dark maps"))
+    };
+    assert!(!check(monforge_rules::Edition::Platinum));
+    assert!(check(monforge_rules::Edition::BlackWhite));
+}

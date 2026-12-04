@@ -467,6 +467,10 @@ pub struct MapDef {
     /// destination once visited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fly_point: Option<Point>,
+    /// A dark cave: only the player's surroundings are visible until a
+    /// flash field move lights it (Gen 1–4).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dark: bool,
 }
 
 impl MapDef {

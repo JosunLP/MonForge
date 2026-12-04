@@ -96,6 +96,12 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
         }
     }
     let inside = |p: Point| p.x >= 0 && p.y >= 0 && p.x < width && p.y < map.height();
+    if map.dark && profile.gen_no() > 4 {
+        err(format!(
+            "profile {} has no dark maps (Gen 1–4)",
+            profile.edition
+        ));
+    }
     if profile.gen_no() < 2 && map.tiles.iter().any(|r| r.contains('W')) {
         err(format!(
             "profile {} has no waterfalls (Gen 2+)",

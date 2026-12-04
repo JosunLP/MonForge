@@ -43,6 +43,12 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
     ("ui.slot.empty", "Platz {slot}: leer", "Slot {slot}: empty"),
     ("ui.slot.copy", "Platz kopieren …", "Copy slot …"),
     ("ui.field.fly_menu", "Fliegen", "Fly"),
+    ("ui.field.flash_menu", "Blitz", "Flash"),
+    (
+        "ui.field.flash",
+        "{name} erhellt die Umgebung!",
+        "{name} lights up the surroundings!",
+    ),
     (
         "ui.field.waterfall_hint",
         "Ein tosender Wasserfall. Vielleicht kann ein Wesen ihn erklimmen.",

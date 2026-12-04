@@ -1003,3 +1003,20 @@ fn waterfalls_are_crossed_only_with_the_field_move() {
     assert!(!walker.cross_waterfall(&maps, &no_flags));
     assert_eq!(walker.pos, Point::new(1, 4));
 }
+
+#[test]
+fn dark_maps_stay_dark_until_lit_and_relight_on_return() {
+    let mut town = maps();
+    let id_town = id("town");
+    town.0.get_mut(&id_town).unwrap().dark = true;
+    let mut w = WorldState::new(id_town.clone(), Point::new(1, 2));
+    assert!(w.in_darkness(&town));
+    w.lit = true;
+    assert!(!w.in_darkness(&town));
+    // Leaving and coming back: dark again.
+    w.enter(id_town, Point::new(1, 2));
+    assert!(w.in_darkness(&town));
+    // Maps without the flag are never dark.
+    let lake = lake();
+    assert!(!WorldState::new(id("lake"), Point::new(1, 1)).in_darkness(&lake));
+}

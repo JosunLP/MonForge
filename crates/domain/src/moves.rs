@@ -283,6 +283,8 @@ pub enum FieldMove {
     Teleport,
     /// Climbs up or rides down a waterfall while surfing (Gen 2+).
     Waterfall,
+    /// Lights a dark map until the player leaves it (Gen 1–4).
+    Flash,
 }
 
 const fn default_target() -> MoveTarget {

@@ -59,6 +59,9 @@ pub struct WorldState {
     /// Cleared when the map changes, like reloading the map.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<(Point, Tile)>,
+    /// A dark map was lit by flash; cleared when the map changes.
+    #[serde(default)]
+    pub lit: bool,
 }
 
 impl WorldState {
@@ -72,6 +75,7 @@ impl WorldState {
             cycling: false,
             strength: false,
             changed: Vec::new(),
+            lit: false,
         }
     }
 
@@ -91,6 +95,13 @@ impl WorldState {
         self.surfing = false;
         self.strength = false;
         self.changed.clear();
+        self.lit = false;
+    }
+
+    /// The current map is dark and not lit: only the tiles next to the
+    /// player are visible (concept §8.10).
+    pub fn in_darkness(&self, maps: &dyn MapSource) -> bool {
+        !self.lit && maps.map(&self.map).is_some_and(|m| m.dark)
     }
 
     /// The tile at `p` on the current map, including changes.
