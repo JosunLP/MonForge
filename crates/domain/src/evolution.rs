@@ -111,6 +111,8 @@ pub enum EvolutionCondition {
     TradedFor {
         species: ContentId,
     },
+    /// It is raining on the current map (overworld weather, gen 6+).
+    Raining,
 }
 
 /// One way a species can evolve.

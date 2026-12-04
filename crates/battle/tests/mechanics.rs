@@ -4163,3 +4163,32 @@ fn blocked_escape_lasts_while_the_blocker_stays() {
         assert!(can(&b));
     }
 }
+
+#[test]
+fn battles_start_in_the_overworld_weather_from_gen_three() {
+    let d = dex();
+    for (edition, expected) in [
+        (Edition::Crystal, None),
+        (Edition::Emerald, Some((Weather::Rain, None))),
+        (Edition::XY, Some((Weather::Rain, None))),
+    ] {
+        let p = RuleProfile::new(edition, Compatibility::EditionAccurate);
+        let mk = |seed| generate(&p, &d, &id("pup"), 20, &mut Rng::from_seed(seed)).unwrap();
+        let (battle, log) = Battle::with_field_weather(
+            p.clone(),
+            &d,
+            BattleKind::Trainer,
+            BattleFormat::Single,
+            [("A".into(), vec![mk(1)]), ("B".into(), vec![mk(2)])],
+            7,
+            Some(Weather::Rain),
+        )
+        .unwrap();
+        assert_eq!(battle.weather, expected, "{edition:?}");
+        assert_eq!(
+            matches!(log.first(), Some(BattleEvent::WeatherStarted { .. })),
+            expected.is_some(),
+            "{edition:?}: {log:?}"
+        );
+    }
+}

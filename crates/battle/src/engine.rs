@@ -648,6 +648,21 @@ impl Battle {
         sides: [(String, Vec<Creature>); 2],
         seed: u64,
     ) -> Result<(Self, Vec<BattleEvent>), BattleError> {
+        Self::with_field_weather(profile, dex, kind, format, sides, seed, None)
+    }
+
+    /// Like [`Battle::with_format`], starting in the overworld weather of
+    /// the place (Gen 3+, lasting until replaced; concept §8.4). Entry
+    /// abilities resolve afterwards and may replace it.
+    pub fn with_field_weather(
+        profile: RuleProfile,
+        dex: &dyn Dex,
+        kind: BattleKind,
+        format: BattleFormat,
+        sides: [(String, Vec<Creature>); 2],
+        seed: u64,
+        weather: Option<Weather>,
+    ) -> Result<(Self, Vec<BattleEvent>), BattleError> {
         let supported = match format {
             BattleFormat::Single => true,
             BattleFormat::Double => profile.has_double_battles(),
@@ -711,6 +726,11 @@ impl Battle {
             switching: Vec::new(),
         };
         let mut events = Vec::new();
+        if let Some(weather) = weather
+            && battle.profile.gen_no() >= 3
+        {
+            battle.set_weather(weather, None, &mut events);
+        }
         for pos in battle.positions() {
             if !battle.combatant(pos).is_fainted() {
                 battle.announce_switch(pos, &mut events);

@@ -667,7 +667,12 @@ impl Session {
         intro: String,
     ) {
         let seed = u64::from(self.rng.next_u32()) << 32 | u64::from(self.rng.next_u32());
-        let created = Battle::with_format(
+        let weather = self
+            .world
+            .as_ref()
+            .and_then(|w| data.pack.map(&w.map))
+            .and_then(|m| m.weather);
+        let created = Battle::with_field_weather(
             data.profile.clone(),
             &data.pack,
             kind,
@@ -677,6 +682,7 @@ impl Session {
                 (name.into(), foes),
             ],
             seed,
+            weather,
         );
         let (mut battle, events) = match created {
             Ok(ok) => ok,
@@ -2060,6 +2066,7 @@ pub(crate) fn tick_script_wait(
 /// Owned inputs of an [`EvolutionContext`] (see [`EvolutionInputs::context`]).
 pub(crate) struct EvolutionInputs {
     location: Option<String>,
+    raining: bool,
     time: Option<TimeOfDay>,
     party: Vec<(ContentId, Vec<Type>)>,
 }
@@ -2071,6 +2078,7 @@ impl EvolutionInputs {
             location: self.location.as_deref(),
             party: self.party.clone(),
             traded_for: None,
+            raining: self.raining,
         }
     }
 }
@@ -2080,6 +2088,11 @@ impl Session {
     pub(crate) fn evolution_inputs(&self, data: &GameData, index: usize) -> EvolutionInputs {
         EvolutionInputs {
             location: self.world.as_ref().map(|w| w.map.to_string()),
+            raining: self
+                .world
+                .as_ref()
+                .and_then(|w| data.pack.map(&w.map))
+                .is_some_and(|m| m.weather == Some(monforge_domain::Weather::Rain)),
             time: self.world.as_ref().map(|_| self.clock.time_of_day()),
             party: self
                 .party

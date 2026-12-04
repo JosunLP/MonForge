@@ -531,3 +531,24 @@ fn spawned_creature_copies_the_parents_values() {
     let stats = creature_stats(&p, &d, &spawned).unwrap();
     assert_eq!(spawned.current_hp, stats.hp);
 }
+
+#[test]
+fn rain_evolutions_need_rain_on_the_map_from_gen_six() {
+    let d = dex(vec![method("big", T::LevelUp, vec![C::Raining])]);
+    let p = profile(Edition::XY);
+    let c = creature(&p, &d, 30);
+    let dry = EvolutionContext::default();
+    let wet = EvolutionContext {
+        raining: true,
+        ..EvolutionContext::default()
+    };
+    assert_eq!(evolves(&p, &d, &c, &T::LevelUp, &dry), None);
+    assert_eq!(
+        evolves(&p, &d, &c, &T::LevelUp, &wet).as_deref(),
+        Some("big")
+    );
+    // Not available before generation 6.
+    let old = profile(Edition::Black2White2);
+    let c = creature(&old, &d, 30);
+    assert_eq!(evolves(&old, &d, &c, &T::LevelUp, &wet), None);
+}

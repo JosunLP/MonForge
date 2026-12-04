@@ -96,6 +96,12 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
         }
     }
     let inside = |p: Point| p.x >= 0 && p.y >= 0 && p.x < width && p.y < map.height();
+    if map.weather.is_some() && profile.gen_no() < 3 {
+        err(format!(
+            "profile {} has no overworld weather (Gen 3+)",
+            profile.edition
+        ));
+    }
     if map.dark && profile.gen_no() > 4 {
         err(format!(
             "profile {} has no dark maps (Gen 1–4)",

@@ -868,7 +868,7 @@ fn broken_key_bindings_are_reported() {
 fn dark_maps_exist_only_until_gen_four() {
     let pack = ContentPack::from_documents(&[(
         "maps.json",
-        r#"[{ "id": "x:cave", "name": "c", "tiles": ["..."], "dark": true }]"#,
+        r#"[{ "id": "x:cave", "name": "c", "tiles": ["..."], "dark": true, "weather": "rain" }]"#,
     )])
     .unwrap();
     let check = |edition| {
@@ -882,4 +882,13 @@ fn dark_maps_exist_only_until_gen_four() {
     };
     assert!(!check(monforge_rules::Edition::Platinum));
     assert!(check(monforge_rules::Edition::BlackWhite));
+    let p = monforge_rules::RuleProfile::new(
+        monforge_rules::Edition::Crystal,
+        monforge_rules::Compatibility::EditionAccurate,
+    );
+    assert!(
+        pack.validate(&p)
+            .iter()
+            .any(|d| d.message.contains("has no overworld weather (Gen 3+)"))
+    );
 }

@@ -471,6 +471,10 @@ pub struct MapDef {
     /// flash field move lights it (Gen 1–4).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dark: bool,
+    /// Overworld weather: battles here start in it (Gen 3+), and rain
+    /// enables rain evolutions (concept §8.10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<monforge_domain::Weather>,
 }
 
 impl MapDef {
