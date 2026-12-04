@@ -288,6 +288,13 @@ fn dex() -> TestDex {
             ..mv("fog", Type::Flying, Status, 0, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::Charge {
+                skip_in: Some(Weather::Sun),
+            }],
+            accuracy: Some(100),
+            ..mv("beam", Type::Grass, Special, 120, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::FocusEnergy],
             ..mv("pump", Type::Normal, Status, 0, User)
         },
@@ -743,6 +750,7 @@ fn dex() -> TestDex {
         sp("clinger", vec![Type::Normal], 250, &["strike"], "holdfast"),
         sp("basker", vec![Type::Normal], 80, &["tackle"], "raindish"),
         sp("frosty", vec![Type::Normal], 80, &["tackle"], "icebody"),
+        sp("charger", vec![Type::Grass], 80, &["beam", "tackle"], ""),
         sp("pumper", vec![Type::Normal], 100, &["strike", "pump"], ""),
         sp("chaser", vec![Type::Normal], 40, &["chase"], ""),
         sp("spinner", vec![Type::Normal], 60, &["spin"], ""),
@@ -1408,6 +1416,55 @@ fn status_berry_cures_immediately() {
 // ---------------------------------------------------------------------
 // Bag items
 // ---------------------------------------------------------------------
+
+#[test]
+fn charging_moves_strike_on_the_next_turn_or_at_once_in_their_weather() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "charger", 50, 1), make(&d, "pup", 50, 3)],
+        vec![make(&d, "wall", 50, 2)],
+        1,
+    );
+    let pp = b.active(0).creature.moves[0].pp;
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::Charging {
+        pos: p(0, 0),
+        move_id: id("beam")
+    }));
+    assert_eq!(damage_to(&log, p(1, 0)), 0);
+    assert_eq!(b.active(0).creature.moves[0].pp, pp - 1);
+    // Bound to the strike: only that action is legal, any other choice
+    // (even a switch) is replaced.
+    assert_eq!(b.legal_actions(p(0, 0)), vec![Action::mv(0)]);
+    let log = b
+        .play_turn(&d, [Action::Switch { party: 1 }, Action::mv(0)])
+        .unwrap();
+    assert!(damage_to(&log, p(1, 0)) > 0);
+    assert!(
+        !log.iter()
+            .any(|e| matches!(e, BattleEvent::SwitchedIn { .. }))
+    );
+    assert_eq!(b.active(0).creature.moves[0].pp, pp - 1);
+    assert!(b.forced_action(p(0, 0)).is_none());
+
+    // In sun it strikes at once.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "charger", 50, 1)],
+        vec![make(&d, "wall", 50, 2)],
+        1,
+    );
+    b.weather = Some((Weather::Sun, Some(5)));
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(0)]).unwrap();
+    assert!(
+        !log.iter()
+            .any(|e| matches!(e, BattleEvent::Charging { .. }))
+    );
+    assert!(damage_to(&log, p(1, 0)) > 0);
+}
 
 #[test]
 fn focus_items_work_like_focus_energy() {

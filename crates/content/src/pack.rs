@@ -596,6 +596,9 @@ impl ContentPack {
                             profile.edition
                         ),
                     ),
+                    MoveEffect::Charge { .. } if m.category == MoveCategory::Status => {
+                        err(&m.id, "a charging move must deal damage".into())
+                    }
                     MoveEffect::Pursuit if !profile.has_pursuit() => err(
                         &m.id,
                         format!("profile {} has no pursuit moves (Gen 2+)", profile.edition),
@@ -626,7 +629,10 @@ impl ContentPack {
                 let weather = match e {
                     MoveEffect::SetWeather { weather }
                     | MoveEffect::WeatherAccuracy { weather, .. }
-                    | MoveEffect::WeatherPower { weather, .. } => Some(weather),
+                    | MoveEffect::WeatherPower { weather, .. }
+                    | MoveEffect::Charge {
+                        skip_in: Some(weather),
+                    } => Some(weather),
                     _ => None,
                 };
                 if let Some(weather) = weather

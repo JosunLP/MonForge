@@ -342,6 +342,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} is getting pumped!",
     ),
     (
+        "ui.ev.charging",
+        "{who} sammelt Kraft für {move}!",
+        "{who} is charging up {move}!",
+    ),
+    (
         "ui.ev.root_heal",
         "{who} nimmt über seine Wurzeln Nährstoffe auf.",
         "{who} absorbed nutrients with its roots!",

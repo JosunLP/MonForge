@@ -1,5 +1,15 @@
 [
   {
+    "id": "demo:sun_lance",
+    "name": "move.sun_lance",
+    "type": "grass",
+    "category": "special",
+    "power": 120,
+    "accuracy": 100,
+    "pp": 10,
+    "effects": [{"kind": "charge", "skip_in": "sun"}]
+  },
+  {
     "id": "demo:flit_back",
     "name": "move.flit_back",
     "type": "bug",

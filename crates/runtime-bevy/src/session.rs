@@ -633,10 +633,22 @@ impl Session {
         battle
             .live_slots(0)
             .into_iter()
+            .filter(|p| battle.forced_action(*p).is_none())
             .find(|p| !self.pending.iter().any(|(q, _)| q == p))
     }
 
     fn battle_menu(&mut self, data: &GameData) {
+        // Every player position is bound to a charged move: the turn
+        // plays without a menu.
+        if let Some(battle) = &self.battle
+            && !battle.is_over()
+            && !battle.needs_replacement(0)
+            && self.pending.is_empty()
+            && self.acting_position().is_none()
+        {
+            self.resolve_turn(data);
+            return;
+        }
         let Some(battle) = &self.battle else { return };
         let entry = |label: String, entry, enabled| MenuEntry {
             label,

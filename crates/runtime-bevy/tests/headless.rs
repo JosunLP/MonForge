@@ -322,6 +322,42 @@ fn pivot_moves_ask_who_comes_in() {
 }
 
 #[test]
+fn charged_moves_strike_on_the_next_turn_without_a_menu() {
+    let save = save_file("charge");
+    let mut app = app(&save, false, 5);
+    choose(&mut app, |e| *e == Entry::StartWild);
+    {
+        let world = app.world_mut();
+        let mut session = world.resource_mut::<Session>();
+        let b = session.battle.as_mut().unwrap();
+        let i = b.sides[0].active[0];
+        let m = &mut b.sides[0].party[i].creature.moves[0];
+        m.id = monforge_domain::ContentId::new("demo:sun_lance").unwrap();
+        m.pp = 10;
+        m.max_pp = 10;
+        b.weather = None;
+        let foe = &mut b.sides[1].party[0];
+        foe.creature.current_hp = foe.max_hp();
+    }
+    choose(&mut app, |e| *e == Entry::Move(0));
+    // The charge turn and the strike both played from one choice.
+    let s = session(&app);
+    let b = s.battle.as_ref();
+    let turn = b.map_or(2, |b| b.turn);
+    assert!(turn >= 2, "{:?}", s.log);
+    assert!(
+        s.log
+            .iter()
+            .any(|l| l.contains("Sonnenlanze") || l.contains("Sun Lance")),
+        "{:?}",
+        s.log
+    );
+    if let Some(b) = b {
+        assert_eq!(b.side(0).party[b.side(0).active[0]].creature.moves[0].pp, 9);
+    }
+}
+
+#[test]
 fn rest_heals_the_team() {
     let save = save_file("rest");
     let mut app = app(&save, false, 5);

@@ -435,6 +435,11 @@ pub fn describe(
         BattleEvent::Imprisoned { pos } => w("ui.ev.imprisoned", pos),
         BattleEvent::Rooted { pos } => w("ui.ev.rooted", pos),
         BattleEvent::Focused { pos } => w("ui.ev.focused", pos),
+        BattleEvent::Charging { pos, move_id } => tf(
+            dex,
+            "ui.ev.charging",
+            &[("who", &who(pos)), ("move", &move_name(dex, move_id))],
+        ),
         BattleEvent::Pivoted { pos } => w("ui.ev.pivoted", pos),
         BattleEvent::RootHeal { pos, .. } => w("ui.ev.root_heal", pos),
         BattleEvent::EscapeBlocked { pos, .. } => w("ui.ev.escape_blocked", pos),

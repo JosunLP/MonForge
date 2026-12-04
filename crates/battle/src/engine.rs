@@ -241,6 +241,10 @@ pub struct Combatant {
     /// Rooted: heals each turn, cannot switch, flee or be forced out.
     #[serde(default)]
     pub rooted: bool,
+    /// A two-turn move is charged: move slot and chosen target of the
+    /// strike next turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charging: Option<(u8, Option<Position>)>,
     /// Focus energy is active: higher critical-hit chance.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub focused: bool,
@@ -314,6 +318,7 @@ impl Combatant {
             imprisoning: false,
             rooted: false,
             focused: false,
+            charging: None,
             pivot_ready: false,
             held_by: None,
             item_knocked_off: false,
@@ -446,6 +451,7 @@ impl Combatant {
         self.imprisoning = false;
         self.rooted = false;
         self.focused = false;
+        self.charging = None;
         self.held_by = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
@@ -831,6 +837,23 @@ impl Battle {
 
     /// All currently legal actions for a field position (without item
     /// actions, which depend on content and target).
+    /// The action `pos` must take this turn, if any: the strike of a
+    /// charged two-turn move. [`Battle::play_turn_with`] fills it in for
+    /// the position, whatever was chosen.
+    pub fn forced_action(&self, pos: Position) -> Option<Action> {
+        if usize::from(pos.slot) >= self.side(pos.side).active.len()
+            || self.combatant(pos).is_fainted()
+        {
+            return None;
+        }
+        let (slot, target) = self.combatant(pos).charging?;
+        Some(Action::Move {
+            slot,
+            target,
+            switch_to: None,
+        })
+    }
+
     pub fn legal_actions(&self, pos: Position) -> Vec<Action> {
         if self.is_over()
             || self.needs_replacement(pos.side)
@@ -838,6 +861,9 @@ impl Battle {
             || self.combatant(pos).is_fainted()
         {
             return Vec::new();
+        }
+        if let Some(forced) = self.forced_action(pos) {
+            return vec![forced];
         }
         let mut out: Vec<Action> = self.usable_slots(pos).into_iter().map(Action::mv).collect();
         if out.is_empty() {
@@ -1135,6 +1161,15 @@ impl Battle {
             return Err(ActionError::BattleOver);
         }
         let live = self.live_positions();
+        let mut choices = choices;
+        let mut forced = Vec::new();
+        for pos in &live {
+            if let Some(action) = self.forced_action(*pos) {
+                choices.retain(|(p, _)| p != pos);
+                choices.push((*pos, action));
+                forced.push(*pos);
+            }
+        }
         for (pos, _) in &choices {
             if !live.contains(pos) {
                 return Err(ActionError::UnexpectedAction(*pos));
@@ -1146,7 +1181,9 @@ impl Battle {
             }
         }
         for (pos, action) in &choices {
-            self.validate(dex, *pos, action)?;
+            if !forced.contains(pos) {
+                self.validate(dex, *pos, action)?;
+            }
         }
         // Cross-position checks: no two switches to the same creature and
         // no more items used than the bag holds.
@@ -1940,6 +1977,8 @@ impl Battle {
         if self.combatant(user).is_fainted() {
             return;
         }
+        // The strike of a charged move (an interrupted charge is lost).
+        let striking = self.combatant_mut(user).charging.take().is_some();
         if !self.can_act(user, events) {
             // Confusion may have knocked the user out.
             self.check_faint(dex, user, events);
@@ -1969,12 +2008,31 @@ impl Battle {
                 else {
                     return;
                 };
-                *pp = pp.saturating_sub(1);
+                // PP are paid on the charging turn only.
+                if !striking {
+                    *pp = pp.saturating_sub(1);
+                }
                 let Some(def) = dex.move_def(id) else { return };
                 events.push(BattleEvent::MoveUsed {
                     pos: user,
                     move_id: def.id.clone(),
                 });
+                let skip = def.effects.iter().find_map(|e| match e {
+                    MoveEffect::Charge { skip_in } => Some(*skip_in),
+                    _ => None,
+                });
+                let weather = self.weather.map(|(w, _)| w);
+                if let Some(skip_in) = skip
+                    && !striking
+                    && (skip_in.is_none() || skip_in != weather)
+                {
+                    self.combatant_mut(user).charging = Some((slot, chosen));
+                    events.push(BattleEvent::Charging {
+                        pos: user,
+                        move_id: def.id.clone(),
+                    });
+                    return;
+                }
                 def.clone()
             }
             None => {

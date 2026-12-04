@@ -501,6 +501,38 @@ fn weather_heal_abilities_are_checked() {
 }
 
 #[test]
+fn charging_moves_are_checked() {
+    let pack = ContentPack::from_documents(&[(
+        "moves.json",
+        r#"[{ "id": "x:calm", "name": "c", "type": "normal", "category": "status",
+              "power": 0, "pp": 10, "effects": [{ "kind": "charge" }] },
+            { "id": "x:beam", "name": "b", "type": "grass", "category": "special",
+              "power": 120, "pp": 10, "effects": [{ "kind": "charge", "skip_in": "sun" }] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    let xy = messages(monforge_rules::Edition::XY);
+    assert!(
+        xy.iter()
+            .any(|m| m.contains("a charging move must deal damage"))
+    );
+    assert_eq!(xy.len(), 1, "{xy:?}");
+    let rb = messages(monforge_rules::Edition::RedBlue);
+    assert!(
+        rb.iter().any(|m| m.contains("weather Sun does not exist")),
+        "{rb:?}"
+    );
+}
+
+#[test]
 fn field_clearing_needs_generation_four() {
     let pack = ContentPack::from_documents(&[(
         "moves.json",

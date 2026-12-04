@@ -211,6 +211,11 @@ pub enum BattleEvent {
     Pivoted {
         pos: Position,
     },
+    /// `pos` charges a two-turn move; it strikes next turn.
+    Charging {
+        pos: Position,
+        move_id: ContentId,
+    },
     /// `pos` is getting pumped: higher critical-hit chance.
     Focused {
         pos: Position,
