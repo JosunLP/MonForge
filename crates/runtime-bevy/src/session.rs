@@ -416,6 +416,9 @@ pub struct Session {
     pub pending_moves: Vec<(usize, ContentId)>,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
+    /// The device is held upside down; set by the platform layer (e.g. a
+    /// mobile orientation sensor) for upside-down evolutions. Not saved.
+    pub device_upside_down: bool,
     /// Visited maps with a fly point (fly destinations, concept §8.10).
     pub visited: BTreeSet<ContentId>,
     /// The last healing place: map and player position (concept §8.10).
@@ -476,6 +479,7 @@ impl Session {
             pending_moves: Vec::new(),
             register: CreatureRegister::default(),
             visited: BTreeSet::new(),
+            device_upside_down: false,
             respawn: None,
             bag_order: Vec::new(),
             encounter: None,
@@ -2067,6 +2071,7 @@ pub(crate) fn tick_script_wait(
 pub(crate) struct EvolutionInputs {
     location: Option<String>,
     raining: bool,
+    upside_down: bool,
     time: Option<TimeOfDay>,
     party: Vec<(ContentId, Vec<Type>)>,
 }
@@ -2079,6 +2084,7 @@ impl EvolutionInputs {
             party: self.party.clone(),
             traded_for: None,
             raining: self.raining,
+            upside_down: self.upside_down,
         }
     }
 }
@@ -2093,6 +2099,7 @@ impl Session {
                 .as_ref()
                 .and_then(|w| data.pack.map(&w.map))
                 .is_some_and(|m| m.weather == Some(monforge_domain::Weather::Rain)),
+            upside_down: self.device_upside_down,
             time: self.world.as_ref().map(|_| self.clock.time_of_day()),
             party: self
                 .party

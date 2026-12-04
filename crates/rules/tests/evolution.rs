@@ -552,3 +552,22 @@ fn rain_evolutions_need_rain_on_the_map_from_gen_six() {
     let c = creature(&old, &d, 30);
     assert_eq!(evolves(&old, &d, &c, &T::LevelUp, &wet), None);
 }
+
+#[test]
+fn upside_down_evolutions_follow_the_reported_orientation() {
+    let d = dex(vec![method("big", T::LevelUp, vec![C::UpsideDown])]);
+    let p = profile(Edition::XY);
+    let c = creature(&p, &d, 30);
+    let flipped = EvolutionContext {
+        upside_down: true,
+        ..EvolutionContext::default()
+    };
+    assert_eq!(
+        evolves(&p, &d, &c, &T::LevelUp, &EvolutionContext::default()),
+        None
+    );
+    assert_eq!(
+        evolves(&p, &d, &c, &T::LevelUp, &flipped).as_deref(),
+        Some("big")
+    );
+}

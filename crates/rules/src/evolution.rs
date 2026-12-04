@@ -40,6 +40,8 @@ pub struct EvolutionContext<'a> {
     pub traded_for: Option<ContentId>,
     /// It rains on the current map (overworld weather).
     pub raining: bool,
+    /// The device is held upside down (reported by the platform layer).
+    pub upside_down: bool,
 }
 
 /// The generation that introduced a trigger.
@@ -58,7 +60,7 @@ pub fn condition_generation(condition: &EvolutionCondition) -> u8 {
         PersonalityLow | PersonalityHigh => 3,
         KnowsMove { .. } | AtLocation { .. } | Gender { .. } | PartyHas { .. } => 4,
         KnowsMoveOfType { .. } | PartyHasType { .. } | TradedFor { .. } => 5,
-        Raining => 6,
+        Raining | UpsideDown => 6,
     }
     .max(match condition {
         // Fairy-type moves only exist from generation 6.
@@ -128,6 +130,7 @@ fn condition_holds(
         PersonalityHigh => (c.identity.personality >> 16) % 10 >= 5,
         TradedFor { species } => ctx.traded_for.as_ref() == Some(species),
         Raining => ctx.raining,
+        UpsideDown => ctx.upside_down,
     }
 }
 

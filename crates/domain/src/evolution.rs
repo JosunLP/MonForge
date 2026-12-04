@@ -113,6 +113,9 @@ pub enum EvolutionCondition {
     },
     /// It is raining on the current map (overworld weather, gen 6+).
     Raining,
+    /// The player holds the device upside down (gen 6+); the platform
+    /// layer reports the orientation.
+    UpsideDown,
 }
 
 /// One way a species can evolve.
