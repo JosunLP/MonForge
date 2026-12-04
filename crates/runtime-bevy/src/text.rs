@@ -423,6 +423,7 @@ pub fn describe(
         BattleEvent::ForcedOut { pos } => w("ui.ev.forced_out", pos),
         BattleEvent::Anchored { pos } => w("ui.ev.anchored", pos),
         BattleEvent::ItemHeldFast { pos } => w("ui.ev.item_held_fast", pos),
+        BattleEvent::StatDropPrevented { pos } => w("ui.ev.stat_drop_prevented", pos),
         BattleEvent::Disabled { pos, move_id } => tf(
             dex,
             "ui.ev.disabled",

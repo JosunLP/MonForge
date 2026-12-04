@@ -387,6 +387,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} holds on tight to its item!",
     ),
     (
+        "ui.ev.stat_drop_prevented",
+        "Die Werte von {who} lassen sich nicht senken!",
+        "{who}'s stats cannot be lowered!",
+    ),
+    (
         "ui.result.lost",
         "Dein Team wurde besiegt...",
         "Your team was defeated...",

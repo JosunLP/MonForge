@@ -42,6 +42,13 @@ pub enum AbilityEffect {
     /// The held item cannot be knocked off, stolen or swapped away
     /// (sticky-hold-like, concept §8.12).
     HoldFast,
+    /// Opponents cannot lower the listed stats (all stats when empty;
+    /// clear-body- and hyper-cutter-like, concept §8.3). The creature's
+    /// own moves still may.
+    KeepStats {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        stats: Vec<BattleStat>,
+    },
     /// Immune to sound-based moves (soundproof-like).
     SoundImmunity,
     /// Adjacent opponents cannot switch or flee. Only opponents with one

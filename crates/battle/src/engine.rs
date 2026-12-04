@@ -1498,6 +1498,9 @@ impl Battle {
                     for opp in self.opponents(pos) {
                         if stages < 0 && self.misted(pos, opp) {
                             events.push(BattleEvent::MistProtected { pos: opp });
+                        } else if stages < 0 && self.keeps_stat(pos, opp, stat) {
+                            self.announce_ability(opp, events);
+                            events.push(BattleEvent::StatDropPrevented { pos: opp });
                         } else {
                             self.change_stage(opp, stat, stages, events);
                         }
@@ -2590,6 +2593,11 @@ impl Battle {
                             if is_status_move {
                                 events.push(BattleEvent::MistProtected { pos: target });
                             }
+                        } else if sc.stages < 0 && self.keeps_stat(user, target, sc.stat) {
+                            if is_status_move {
+                                self.announce_ability(target, events);
+                                events.push(BattleEvent::StatDropPrevented { pos: target });
+                            }
                         } else {
                             self.change_stage(target, sc.stat, sc.stages, events);
                         }
@@ -3072,6 +3080,14 @@ impl Battle {
 
     /// Mist on the target's side blocks stat drops caused by `source`
     /// from the other side (concept §8.4).
+    /// The target's ability keeps `stat` from being lowered by `source`.
+    fn keeps_stat(&self, source: Position, target: Position, stat: BattleStat) -> bool {
+        source != target
+            && self.combatant(target).ability(|a| {
+                matches!(a, AbilityEffect::KeepStats { stats } if stats.is_empty() || stats.contains(&stat))
+            })
+    }
+
     fn misted(&self, source: Position, target: Position) -> bool {
         source.side != target.side && self.side(target.side).has_screen(Screen::Mist)
     }

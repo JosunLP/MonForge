@@ -257,6 +257,10 @@ pub enum BattleEvent {
     Anchored {
         pos: Position,
     },
+    /// The creature's ability kept its stats from being lowered.
+    StatDropPrevented {
+        pos: Position,
+    },
     /// The creature's ability kept its held item in place.
     ItemHeldFast {
         pos: Position,

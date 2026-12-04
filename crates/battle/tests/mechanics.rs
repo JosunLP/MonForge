@@ -347,6 +347,16 @@ fn dex() -> TestDex {
         ),
         ("holdfast", vec![AbilityEffect::HoldFast]),
         (
+            "clearhide",
+            vec![AbilityEffect::KeepStats { stats: vec![] }],
+        ),
+        (
+            "keenclaw",
+            vec![AbilityEffect::KeepStats {
+                stats: vec![BattleStat::Attack],
+            }],
+        ),
+        (
             "intimidate",
             vec![AbilityEffect::EntryStatChange {
                 stat: BattleStat::Attack,
@@ -765,6 +775,20 @@ fn dex() -> TestDex {
             "",
         ),
         sp("slug", vec![Type::Poison], 60, &["tackle"], ""),
+        sp(
+            "plated",
+            vec![Type::Normal],
+            60,
+            &["growl", "tackle"],
+            "clearhide",
+        ),
+        sp(
+            "clawed",
+            vec![Type::Normal],
+            60,
+            &["growl", "tackle"],
+            "keenclaw",
+        ),
         sp("clinger", vec![Type::Normal], 250, &["strike"], "holdfast"),
         sp("basker", vec![Type::Normal], 80, &["tackle"], "raindish"),
         sp("frosty", vec![Type::Normal], 80, &["tackle"], "icebody"),
@@ -2795,6 +2819,37 @@ fn trick_swaps_items_and_fails_without_any() {
     );
     let log = b.play_turn(&d, [Action::mv(2), Action::mv(0)]).unwrap();
     assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+}
+
+#[test]
+fn keep_stats_abilities_block_drops_from_opponents() {
+    let d = dex();
+    for name in ["plated", "clawed"] {
+        // Growl from the opponent fails against both.
+        let mut b = battle_in(
+            xy(),
+            &d,
+            vec![make(&d, "growler", 50, 1)],
+            vec![make(&d, name, 50, 2)],
+            1,
+        );
+        let log = b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+        assert!(
+            log.contains(&BattleEvent::StatDropPrevented { pos: p(1, 0) }),
+            "{name}: {log:?}"
+        );
+        assert_eq!(b.active(1).stage(BattleStat::Attack), 0);
+        // Intimidate as well.
+        let (b, log) = trainer(
+            &d,
+            BattleFormat::Single,
+            vec![make(&d, "dog", 50, 1)],
+            vec![make(&d, name, 50, 2)],
+            1,
+        );
+        assert!(log.contains(&BattleEvent::StatDropPrevented { pos: p(1, 0) }));
+        assert_eq!(b.active(1).stage(BattleStat::Attack), 0);
+    }
 }
 
 #[test]
