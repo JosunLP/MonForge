@@ -367,6 +367,11 @@ impl RuleProfile {
         self.gen_no() >= 5
     }
 
+    /// Rooting moves exist from Gen 3.
+    pub fn has_rooting(&self) -> bool {
+        self.gen_no() >= 3
+    }
+
     /// Imprison exists from Gen 3.
     pub fn has_imprison(&self) -> bool {
         self.gen_no() >= 3

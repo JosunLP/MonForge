@@ -207,6 +207,16 @@ pub enum BattleEvent {
     Imprisoned {
         pos: Position,
     },
+    /// `pos` planted its roots.
+    Rooted {
+        pos: Position,
+    },
+    /// `pos` absorbed nutrients through its roots at the end of the turn.
+    RootHeal {
+        pos: Position,
+        amount: u16,
+        hp: u16,
+    },
     /// The chosen move of `pos` could not be used.
     MoveBlocked {
         pos: Position,

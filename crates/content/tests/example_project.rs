@@ -431,7 +431,9 @@ fn volatile_moves_are_rejected_before_their_generation() {
             { "id": "x:glare", "name": "g", "type": "normal", "category": "status",
               "power": 0, "pp": 5, "effects": [{ "kind": "block_escape" }] },
             { "id": "x:imprison", "name": "i", "type": "psychic", "category": "status",
-              "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "imprison" }] }]"#,
+              "power": 0, "pp": 10, "target": "user", "effects": [{ "kind": "imprison" }] },
+            { "id": "x:root", "name": "r", "type": "grass", "category": "status",
+              "power": 0, "pp": 20, "target": "user", "effects": [{ "kind": "root" }] }]"#,
     )])
     .unwrap();
     let messages = |e| -> Vec<String> {
@@ -449,6 +451,7 @@ fn volatile_moves_are_rejected_before_their_generation() {
         "no torment",
         "no curse",
         "no imprison",
+        "no rooting",
         "no escape blocking",
     ] {
         assert!(

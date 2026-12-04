@@ -155,6 +155,10 @@ pub enum MoveEffect {
     /// The target cannot switch or flee while the user stays on the field
     /// (Gen 2+).
     BlockEscape,
+    /// The user plants roots: it heals 1/16 of its max HP at the end of
+    /// each turn and cannot switch, flee or be forced out while it stays
+    /// on the field (Gen 3+, ingrain-like).
+    Root,
     /// Forces the target out: ends single wild battles, switches in a
     /// random reserve in trainer battles (Gen 2+; fails there in Gen 1).
     ForceSwitch,

@@ -230,6 +230,9 @@ pub struct Combatant {
     /// Opponents cannot use moves this creature knows.
     #[serde(default)]
     pub imprisoning: bool,
+    /// Rooted: heals each turn, cannot switch, flee or be forced out.
+    #[serde(default)]
+    pub rooted: bool,
     /// Cannot switch or flee while the creature at this position stays.
     #[serde(default)]
     pub held_by: Option<Position>,
@@ -295,6 +298,7 @@ impl Combatant {
             tormented: false,
             cursed: false,
             imprisoning: false,
+            rooted: false,
             held_by: None,
             item_knocked_off: false,
             original_item: None,
@@ -424,6 +428,7 @@ impl Combatant {
         self.tormented = false;
         self.cursed = false;
         self.imprisoning = false;
+        self.rooted = false;
         self.held_by = None;
         if self.creature.status == Some(NonVolatileStatus::BadPoison) {
             self.toxic_counter = 1;
@@ -831,6 +836,10 @@ impl Battle {
     /// trapping ability (ghosts escape from Gen 6).
     pub fn is_trapped(&self, pos: Position) -> bool {
         let c = self.combatant(pos);
+        // Self-imposed: ghosts stay rooted, too.
+        if c.rooted {
+            return true;
+        }
         if self.profile.ghosts_escape_traps() && c.types.contains(&Type::Ghost) {
             return false;
         }
@@ -2398,6 +2407,14 @@ impl Battle {
                         events.push(BattleEvent::Imprisoned { pos: user });
                     }
                 }
+                MoveEffect::Root => {
+                    if !self.profile.has_rooting() || self.combatant(user).rooted {
+                        events.push(BattleEvent::StatusFailed { pos: user });
+                    } else {
+                        self.combatant_mut(user).rooted = true;
+                        events.push(BattleEvent::Rooted { pos: user });
+                    }
+                }
                 MoveEffect::Curse => {
                     self.curse(dex, user, target, events);
                 }
@@ -3011,6 +3028,16 @@ impl Battle {
         if self.combatant(pos).is_fainted() {
             return;
         }
+        let c = self.combatant_mut(pos);
+        if c.rooted && c.hp() < c.max_hp() {
+            let healed = c.heal((u32::from(c.max_hp()) / 16).max(1));
+            let hp = c.hp();
+            events.push(BattleEvent::RootHeal {
+                pos,
+                amount: healed,
+                hp,
+            });
+        }
         if let Some(to) = self.combatant(pos).seeded_by {
             let den = self.profile.residual_denominator();
             let c = self.combatant_mut(pos);
@@ -3235,9 +3262,10 @@ impl Battle {
         is_status_move: bool,
         events: &mut Vec<BattleEvent>,
     ) {
-        if self
-            .combatant(target)
-            .ability(|a| matches!(a, AbilityEffect::Anchored))
+        if self.combatant(target).rooted
+            || self
+                .combatant(target)
+                .ability(|a| matches!(a, AbilityEffect::Anchored))
         {
             if is_status_move {
                 events.push(BattleEvent::Anchored { pos: target });

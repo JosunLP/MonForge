@@ -536,6 +536,10 @@ impl ContentPack {
                             profile.edition
                         ),
                     ),
+                    MoveEffect::Root if !profile.has_rooting() => err(
+                        &m.id,
+                        format!("profile {} has no rooting (Gen 3+)", profile.edition),
+                    ),
                     MoveEffect::Imprison if !profile.has_imprison() => err(
                         &m.id,
                         format!("profile {} has no imprison (Gen 3+)", profile.edition),

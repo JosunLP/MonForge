@@ -429,6 +429,8 @@ pub fn describe(
         BattleEvent::TauntEnded { pos } => w("ui.ev.taunt_end", pos),
         BattleEvent::Tormented { pos } => w("ui.ev.tormented", pos),
         BattleEvent::Imprisoned { pos } => w("ui.ev.imprisoned", pos),
+        BattleEvent::Rooted { pos } => w("ui.ev.rooted", pos),
+        BattleEvent::RootHeal { pos, .. } => w("ui.ev.root_heal", pos),
         BattleEvent::EscapeBlocked { pos, .. } => w("ui.ev.escape_blocked", pos),
         BattleEvent::MoveBlocked {
             pos,

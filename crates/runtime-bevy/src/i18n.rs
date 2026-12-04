@@ -315,6 +315,16 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{who} sealed the moves it knows!",
     ),
     (
+        "ui.ev.rooted",
+        "{who} schlägt Wurzeln!",
+        "{who} planted its roots!",
+    ),
+    (
+        "ui.ev.root_heal",
+        "{who} nimmt über seine Wurzeln Nährstoffe auf.",
+        "{who} absorbed nutrients with its roots!",
+    ),
+    (
         "ui.ev.blocked_imprisoned",
         "{who} kann das versiegelte {move} nicht einsetzen!",
         "{who} can't use the sealed {move}!",

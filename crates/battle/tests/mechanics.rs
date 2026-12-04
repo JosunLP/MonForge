@@ -195,6 +195,10 @@ fn dex() -> TestDex {
             ..mv("hum", Type::Normal, Special, 60, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::Root],
+            ..mv("root", Type::Grass, Status, 0, User)
+        },
+        MoveDef {
             effects: vec![MoveEffect::HighCrit],
             ..mv("slash", Type::Normal, Physical, 70, Opponent)
         },
@@ -579,6 +583,7 @@ fn dex() -> TestDex {
         sp("limpet", vec![Type::Water], 30, &["tackle"], "anchor"),
         sp("hummer", vec![Type::Normal], 60, &["hum", "tackle"], ""),
         sp("earmuff", vec![Type::Normal], 30, &["tackle"], "muffled"),
+        sp("sprout", vec![Type::Grass], 30, &["root", "tackle"], ""),
         sp(
             "stoic",
             vec![Type::Normal],
@@ -2493,6 +2498,36 @@ fn sound_immunity_blocks_only_sound_moves() {
     let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
     assert!(!log.contains(&BattleEvent::NoEffect { target: p(1, 0) }));
     assert!(b.combatant(p(1, 0)).hp() < hp);
+}
+
+#[test]
+fn rooted_creatures_heal_and_stay_on_the_field() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "howler", 15, 1)],
+        vec![make(&d, "sprout", 60, 2), make(&d, "seal", 40, 3)],
+        1,
+    );
+    // The howler hits first (tackle), then the sprout roots and heals.
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::Rooted { pos: p(1, 0) }));
+    let c = b.combatant(p(1, 0));
+    let heal = (c.max_hp() / 16).max(1);
+    let healed = log.iter().find_map(|e| match e {
+        BattleEvent::RootHeal { pos, amount, .. } if *pos == p(1, 0) => Some(*amount),
+        _ => None,
+    });
+    assert_eq!(healed, Some(heal));
+    // Rooting twice fails; the rooted creature cannot switch out.
+    let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
+    assert!(log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }));
+    assert!(b.is_trapped(p(1, 0)));
+    // Roar fails against rooted creatures.
+    let log = b.play_turn(&d, [Action::mv(0), Action::mv(1)]).unwrap();
+    assert!(log.contains(&BattleEvent::Anchored { pos: p(1, 0) }));
+    assert_eq!(b.side(1).active, vec![0]);
 }
 
 // ---------------------------------------------------------------------
