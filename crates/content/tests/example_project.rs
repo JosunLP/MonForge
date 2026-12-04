@@ -652,3 +652,34 @@ fn friendship_steps_need_generation_two() {
     assert!(rb.iter().any(|m| m.contains("no friendship")), "{rb:?}");
     assert!(messages(monforge_rules::Edition::GoldSilver).is_empty());
 }
+
+#[test]
+fn fixed_abilities_cannot_be_handed_out() {
+    let pack = ContentPack::from_documents(&[
+        (
+            "moves.json",
+            r#"[{ "id": "x:entrain", "name": "e", "type": "normal", "category": "status",
+                  "pp": 10, "effects": [{ "kind": "set_ability", "ability": "x:core" }] }]"#,
+        ),
+        (
+            "abilities.json",
+            r#"[{ "id": "x:core", "name": "k", "fixed": true,
+                  "effects": [{ "kind": "crit_immunity" }] }]"#,
+        ),
+    ])
+    .unwrap();
+    let messages: Vec<String> = pack
+        .validate(&monforge_rules::RuleProfile::new(
+            monforge_rules::Edition::XY,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("fixed ability `x:core` cannot be handed out")),
+        "{messages:?}"
+    );
+}

@@ -84,6 +84,10 @@ pub struct AbilityDef {
     pub name: String,
     #[serde(default)]
     pub effects: Vec<AbilityEffect>,
+    /// Cannot be suppressed, swapped, overwritten or handed to another
+    /// creature by ability moves (concept §8.4).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
 }
 
 impl AbilityDef {

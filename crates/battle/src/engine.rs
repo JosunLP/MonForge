@@ -2046,6 +2046,14 @@ impl Battle {
         self.check_faint(dex, user, events);
     }
 
+    /// The current ability of `pos` cannot be changed by moves.
+    fn ability_fixed(&self, dex: &dyn Dex, pos: Position) -> bool {
+        self.combatant(pos)
+            .current_ability()
+            .and_then(|a| dex.ability(a))
+            .is_some_and(|def| def.fixed)
+    }
+
     /// Absorb/immunity abilities. Returns `true` if the move was stopped.
     fn absorbed_by_ability(
         &mut self,
@@ -2552,8 +2560,9 @@ impl Battle {
                     return;
                 }
                 MoveEffect::SuppressAbility if target != user => {
+                    let fixed = self.ability_fixed(dex, target);
                     let c = self.combatant_mut(target);
-                    if c.battle_ability == Some(None) {
+                    if fixed || c.battle_ability == Some(None) {
                         events.push(BattleEvent::StatusFailed { pos: target });
                     } else {
                         c.set_ability(None, Vec::new());
@@ -2564,7 +2573,10 @@ impl Battle {
                     let a = self.combatant(user);
                     let b = self.combatant(target);
                     let (a_id, b_id) = (a.current_ability().cloned(), b.current_ability().cloned());
-                    if a_id.is_none() && b_id.is_none() {
+                    if (a_id.is_none() && b_id.is_none())
+                        || self.ability_fixed(dex, user)
+                        || self.ability_fixed(dex, target)
+                    {
                         events.push(BattleEvent::StatusFailed { pos: target });
                     } else {
                         let (a_fx, b_fx) = (a.ability_effects.clone(), b.ability_effects.clone());
@@ -2578,8 +2590,11 @@ impl Battle {
                 }
                 MoveEffect::SetAbility { ability } => {
                     let c = self.combatant(target);
+                    let fixed = self.ability_fixed(dex, target);
                     match dex.ability(ability) {
-                        Some(def) if c.current_ability() != Some(ability) => {
+                        Some(def)
+                            if !fixed && !def.fixed && c.current_ability() != Some(ability) =>
+                        {
                             let fx = def.effects.clone();
                             self.combatant_mut(target)
                                 .set_ability(Some(ability.clone()), fx);

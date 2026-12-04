@@ -108,6 +108,7 @@ fn dex() -> TestDex {
                 id: id(name),
                 name: name.into(),
                 effects,
+                fixed: name == "bedrock",
             },
         );
     }

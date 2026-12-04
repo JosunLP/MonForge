@@ -577,6 +577,14 @@ impl ContentPack {
                     MoveEffect::SetAbility { ability } if !self.abilities.contains_key(ability) => {
                         err(&m.id, format!("unknown ability `{ability}`"))
                     }
+                    MoveEffect::SetAbility { ability }
+                        if self.abilities.get(ability).is_some_and(|a| a.fixed) =>
+                    {
+                        err(
+                            &m.id,
+                            format!("fixed ability `{ability}` cannot be handed out"),
+                        )
+                    }
                     MoveEffect::StealItem if !profile.has_held_items() => err(
                         &m.id,
                         format!("profile {} has no held items", profile.edition),

@@ -328,6 +328,7 @@ fn dex() -> TestDex {
         ),
         ("fleet", vec![AbilityEffect::Escape]),
         ("anchor", vec![AbilityEffect::Anchored]),
+        ("bedrock", vec![AbilityEffect::CritImmunity]),
         ("muffled", vec![AbilityEffect::SoundImmunity]),
         (
             "snare",
@@ -356,6 +357,7 @@ fn dex() -> TestDex {
                 id: id(name),
                 name: name.into(),
                 effects,
+                fixed: name == "bedrock",
             },
         );
     }
@@ -705,6 +707,7 @@ fn dex() -> TestDex {
             "",
         ),
         sp("growler", vec![Type::Normal], 60, &["growl", "tackle"], ""),
+        sp("monolith", vec![Type::Rock], 80, &["tackle"], "bedrock"),
     ];
     for s in species {
         d.species.insert(s.id.clone(), s);
@@ -2433,6 +2436,27 @@ fn skill_swap_and_overwrite_change_abilities_for_the_battle() {
     let [mine, foes] = b.into_parties();
     assert_eq!(mine[0].ability, Some(id("static")));
     assert_eq!(foes[0].ability, Some(id("intimidate")));
+}
+
+#[test]
+fn fixed_abilities_resist_ability_moves() {
+    let d = dex();
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "mime", 40, 1)],
+        vec![make(&d, "monolith", 40, 2)],
+        3,
+    );
+    for slot in 0..3 {
+        let log = b.play_turn(&d, [Action::mv(slot), Action::mv(0)]).unwrap();
+        assert!(
+            log.contains(&BattleEvent::StatusFailed { pos: p(1, 0) }),
+            "slot {slot}: {log:?}"
+        );
+        assert_eq!(b.active(1).current_ability(), Some(&id("bedrock")));
+        assert_eq!(b.active(0).current_ability(), Some(&id("static")));
+    }
 }
 
 // ---------------------------------------------------------------------
