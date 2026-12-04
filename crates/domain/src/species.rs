@@ -80,6 +80,11 @@ pub struct SpeciesDef {
     /// Moves an offspring can inherit from a parent (concept §8.9).
     #[serde(default)]
     pub egg_moves: Vec<ContentId>,
+    /// Baby species only (generation 3+): an egg hatches as this species
+    /// only if a parent holds this item (incense-like); otherwise it hatches
+    /// as the species it evolves into (concept §8.9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breed_item: Option<ContentId>,
 }
 
 impl SpeciesDef {

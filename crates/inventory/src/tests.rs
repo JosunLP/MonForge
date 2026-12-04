@@ -66,6 +66,7 @@ fn dex() -> TestDex {
             egg_groups: Vec::new(),
             egg_cycles: 20,
             egg_moves: Vec::new(),
+            breed_item: None,
         },
     );
     let item = |name: &str, category, use_effect| ItemDef {

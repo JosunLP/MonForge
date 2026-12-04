@@ -56,6 +56,7 @@ fn species(name: &str, groups: Vec<EggGroup>, female_eighths: Option<u8>) -> Spe
         egg_groups: groups,
         egg_cycles: 10,
         egg_moves: vec![id("trick")],
+        breed_item: None,
     }
 }
 
@@ -610,4 +611,33 @@ fn shiny_rerolls_follow_the_chance_and_skip_generation_two() {
     let before = rng.clone();
     reroll_shiny(&gs, &mut c, 6, &mut rng);
     assert_eq!(rng, before, "generation 2 does not reroll");
+}
+
+#[test]
+fn incense_babies_need_a_parent_holding_the_item_from_generation_three() {
+    let mut d = dex();
+    d.species.get_mut(&id("kit")).unwrap().breed_item = Some(id("knot"));
+    let em = profile(Edition::Emerald);
+    let mother = make(&em, &d, "cat", Gender::Female, 1);
+    let father = make(&em, &d, "pup", Gender::Male, 2);
+    let mut rng = Rng::from_seed(9);
+    // Without the item the egg skips the baby and hatches as the next stage.
+    let egg = make_egg(&em, &d, &mother, &father, &mut rng).unwrap();
+    assert_eq!(egg.creature.species, id("cat"));
+    // Either parent may hold it.
+    let mut holding = father.clone();
+    holding.held_item = Some(id("knot"));
+    let egg = make_egg(&em, &d, &mother, &holding, &mut rng).unwrap();
+    assert_eq!(egg.creature.species, id("kit"));
+    assert_eq!(
+        offspring_species(&em, &d, &id("kit"), &mother, &father),
+        id("kit"),
+        "a baby parent has no next stage to fall back to"
+    );
+    // Generation 2 ignores the requirement.
+    let gs = profile(Edition::GoldSilver);
+    assert_eq!(
+        offspring_species(&gs, &d, &id("cat"), &mother, &father),
+        id("kit")
+    );
 }

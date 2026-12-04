@@ -212,7 +212,8 @@ fn broken_breeding_data_is_reported() {
         r#"{ "id": "x:a", "name": "a", "types": ["normal"],
              "base_stats": { "hp": 1, "attack": 1, "defense": 1, "sp_attack": 1, "sp_defense": 1, "speed": 1 },
              "growth_rate": "fast", "base_exp": 1, "catch_rate": 1, "learnset": [],
-             "egg_groups": ["field", "ditto"], "egg_cycles": 0, "egg_moves": ["x:nope"] }"#,
+             "egg_groups": ["field", "ditto"], "egg_cycles": 0, "egg_moves": ["x:nope"],
+             "breed_item": "x:smoke" }"#,
     )
     .unwrap();
     pack.add_species(species).unwrap();
@@ -225,6 +226,8 @@ fn broken_breeding_data_is_reported() {
     assert!(has("egg move references unknown move `x:nope`"), "{msgs:?}");
     assert!(has("stand alone"), "{msgs:?}");
     assert!(has("egg_cycles must be at least 1"), "{msgs:?}");
+    assert!(has("unknown item `x:smoke`"), "{msgs:?}");
+    assert!(has("breed_item needs a species that evolves"), "{msgs:?}");
 }
 
 #[test]

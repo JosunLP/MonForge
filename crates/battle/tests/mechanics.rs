@@ -651,6 +651,7 @@ fn dex() -> TestDex {
         egg_groups: Vec::new(),
         egg_cycles: 20,
         egg_moves: Vec::new(),
+        breed_item: None,
     };
     let species = vec![
         sp("mole", vec![Type::Ground], 80, &["quake", "tackle"], ""),

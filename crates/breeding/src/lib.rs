@@ -299,6 +299,34 @@ pub fn base_form(dex: &dyn Dex, species: &ContentId) -> ContentId {
     current
 }
 
+/// The species an egg hatches as: the base form of the species parent. A
+/// baby with a `breed_item` (generation 3+) needs a parent holding that
+/// item; otherwise the egg hatches as the next stage of the chain.
+pub fn offspring_species(
+    profile: &RuleProfile,
+    dex: &dyn Dex,
+    species_parent: &ContentId,
+    a: &Creature,
+    b: &Creature,
+) -> ContentId {
+    let mut chain = vec![species_parent.clone()];
+    for _ in 0..16 {
+        match chain.last().and_then(|s| dex.pre_evolution(s)) {
+            Some(prev) => chain.push(prev),
+            None => break,
+        }
+    }
+    let base = chain[chain.len() - 1].clone();
+    if profile.gen_no() >= 3
+        && chain.len() >= 2
+        && let Some(item) = dex.species(&base).and_then(|d| d.breed_item.as_ref())
+        && ![a, b].iter().any(|c| c.held_item.as_ref() == Some(item))
+    {
+        return chain[chain.len() - 2].clone();
+    }
+    base
+}
+
 fn held_effects<'a>(dex: &'a dyn Dex, c: &Creature) -> &'a [HeldEffect] {
     c.held_item
         .as_ref()
@@ -360,7 +388,7 @@ pub fn make_egg_with(
         .find(|c| c.identity.gender == Gender::Male)
         .filter(|_| !universal_present);
 
-    let species = base_form(dex, &species_parent.species);
+    let species = offspring_species(profile, dex, &species_parent.species, a, b);
     let offspring_def = dex
         .species(&species)
         .ok_or_else(|| BreedError::UnknownSpecies(species.clone()))?;

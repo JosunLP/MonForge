@@ -964,6 +964,26 @@ impl ContentPack {
             {
                 err(&s.id, format!("female_eighths {f} must be within 0..=8"));
             }
+            if let Some(item) = &s.breed_item {
+                if profile.gen_no() < 3 {
+                    err(
+                        &s.id,
+                        format!(
+                            "breed_item is not supported by profile {} (Gen 3+)",
+                            profile.edition
+                        ),
+                    );
+                }
+                if !self.items.contains_key(item) {
+                    err(
+                        &s.id,
+                        format!("breed_item references unknown item `{item}`"),
+                    );
+                }
+                if s.evolution_methods().is_empty() {
+                    err(&s.id, "breed_item needs a species that evolves".into());
+                }
+            }
             for (lv, mv) in &s.learnset {
                 if !(1..=100).contains(lv) {
                     err(&s.id, format!("learnset level {lv} must be within 1..=100"));
