@@ -295,7 +295,8 @@ fn inherited(c: &Creature, a: &Creature, b: &Creature) -> usize {
 fn three_ivs_are_inherited_five_with_the_knot_in_generation_six() {
     let d = dex();
     for (edition, knot, minimum) in [
-        (Edition::Emerald, false, 3),
+        // Gen 3 can inherit fewer (see the index quirk test).
+        (Edition::DiamondPearl, false, 3),
         (Edition::XY, false, 3),
         (Edition::XY, true, 5),
         // The knot has no breeding effect before generation 6.
