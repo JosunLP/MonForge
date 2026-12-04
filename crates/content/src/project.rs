@@ -212,6 +212,84 @@ pub struct LocalizationSection {
     pub languages: Vec<String>,
 }
 
+/// Actions a key can be bound to (concept §12.3).
+pub const INPUT_ACTIONS: [&str; 6] = ["up", "down", "left", "right", "confirm", "back"];
+
+/// Key names accepted in `[input.keys]` (physical key codes).
+pub const KEY_NAMES: [&str; 62] = [
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Enter",
+    "Space",
+    "Escape",
+    "Backspace",
+    "Tab",
+    "ShiftLeft",
+    "ShiftRight",
+    "ControlLeft",
+    "ControlRight",
+    "AltLeft",
+    "AltRight",
+    "NumpadEnter",
+    "Numpad0",
+    "Numpad1",
+    "Numpad2",
+    "Numpad3",
+    "Numpad4",
+    "Numpad5",
+    "Numpad6",
+    "Numpad7",
+    "Numpad8",
+    "Numpad9",
+    "KeyA",
+    "KeyB",
+    "KeyC",
+    "KeyD",
+    "KeyE",
+    "KeyF",
+    "KeyG",
+    "KeyH",
+    "KeyI",
+    "KeyJ",
+    "KeyK",
+    "KeyL",
+    "KeyM",
+    "KeyN",
+    "KeyO",
+    "KeyP",
+    "KeyQ",
+    "KeyR",
+    "KeyS",
+    "KeyT",
+    "KeyU",
+    "KeyV",
+    "KeyW",
+    "KeyX",
+    "KeyY",
+    "KeyZ",
+    "Digit0",
+    "Digit1",
+    "Digit2",
+    "Digit3",
+    "Digit4",
+    "Digit5",
+    "Digit6",
+    "Digit7",
+    "Digit8",
+    "Digit9",
+];
+
+/// Keyboard bindings: `[input.keys]` maps an action to key names; actions
+/// left out keep the default keys (concept §12.3).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InputSection {
+    #[serde(default)]
+    pub keys: BTreeMap<String, Vec<String>>,
+}
+
 /// `monforge.toml` (concept §7.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -231,6 +309,8 @@ pub struct ProjectConfig {
     pub world: Option<WorldSection>,
     #[serde(default)]
     pub localization: Option<LocalizationSection>,
+    #[serde(default)]
+    pub input: InputSection,
 }
 
 /// Known presentation profiles (concept §7.3).
@@ -285,6 +365,35 @@ impl ProjectConfig {
                     self.content.schema
                 ),
             );
+        }
+
+        let mut bound: BTreeMap<&str, &str> = BTreeMap::new();
+        for (action, keys) in &self.input.keys {
+            if !INPUT_ACTIONS.contains(&action.as_str()) {
+                err(
+                    "input.keys",
+                    format!(
+                        "unknown action `{action}` (known: {})",
+                        INPUT_ACTIONS.join(", ")
+                    ),
+                );
+            }
+            if keys.is_empty() {
+                err(
+                    "input.keys",
+                    format!("action `{action}` needs at least one key"),
+                );
+            }
+            for key in keys {
+                if !KEY_NAMES.contains(&key.as_str()) {
+                    err("input.keys", format!("unknown key `{key}` for `{action}`"));
+                } else if let Some(other) = bound.insert(key, action) {
+                    err(
+                        "input.keys",
+                        format!("key `{key}` is bound to both `{other}` and `{action}`"),
+                    );
+                }
+            }
         }
 
         if let Some(l) = &self.localization {

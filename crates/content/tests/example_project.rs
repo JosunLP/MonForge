@@ -822,3 +822,21 @@ fn egg_charms_need_black2_white2() {
     let b2 = messages(monforge_rules::Edition::Black2White2);
     assert!(!b2.iter().any(|m| m.contains("charms are not")), "{b2:?}");
 }
+
+#[test]
+fn broken_key_bindings_are_reported() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/starter-adventure");
+    let mut cfg = ProjectConfig::load(&root.join("monforge.toml")).unwrap();
+    assert!(cfg.validate().is_empty());
+    let keys = &mut cfg.input.keys;
+    keys.insert("jump".into(), vec!["Space".into()]);
+    keys.insert("confirm".into(), vec!["KeyK".into(), "Hyper".into()]);
+    keys.insert("back".into(), vec!["KeyK".into()]);
+    keys.insert("up".into(), vec![]);
+    let msgs: Vec<_> = cfg.validate().into_iter().map(|d| d.message).collect();
+    let has = |needle: &str| msgs.iter().any(|m| m.contains(needle));
+    assert!(has("unknown action `jump`"), "{msgs:?}");
+    assert!(has("unknown key `Hyper`"), "{msgs:?}");
+    assert!(has("bound to both `back` and `confirm`"), "{msgs:?}");
+    assert!(has("`up` needs at least one key"), "{msgs:?}");
+}

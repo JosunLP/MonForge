@@ -5,6 +5,7 @@
 //! keyboard and gamepad move a [`MenuCursor`] across the same buttons.
 
 use crate::audio::{PlaySfx, Sfx};
+use crate::content::GameData;
 use crate::overworld::StepInput;
 use crate::session::{Command, Screen, Session};
 use bevy::input::touch::Touches;
@@ -28,26 +29,150 @@ enum Nav {
     Back,
 }
 
-fn keyboard(keys: &ButtonInput<KeyCode>, out: &mut Vec<Nav>) {
-    let map = [
-        (KeyCode::ArrowUp, Nav::Up),
-        (KeyCode::KeyW, Nav::Up),
-        (KeyCode::ArrowDown, Nav::Down),
-        (KeyCode::KeyS, Nav::Down),
-        (KeyCode::ArrowLeft, Nav::Left),
-        (KeyCode::KeyA, Nav::Left),
-        (KeyCode::ArrowRight, Nav::Right),
-        (KeyCode::KeyD, Nav::Right),
-        (KeyCode::Enter, Nav::Confirm),
-        (KeyCode::Space, Nav::Confirm),
-        (KeyCode::KeyZ, Nav::Confirm),
-        (KeyCode::Escape, Nav::Back),
-        (KeyCode::Backspace, Nav::Back),
-        (KeyCode::KeyX, Nav::Back),
+impl Nav {
+    fn from_action(action: &str) -> Option<Self> {
+        Some(match action {
+            "up" => Self::Up,
+            "down" => Self::Down,
+            "left" => Self::Left,
+            "right" => Self::Right,
+            "confirm" => Self::Confirm,
+            "back" => Self::Back,
+            _ => return None,
+        })
+    }
+
+    fn direction(self) -> Option<Direction> {
+        match self {
+            Self::Up => Some(Direction::Up),
+            Self::Down => Some(Direction::Down),
+            Self::Left => Some(Direction::Left),
+            Self::Right => Some(Direction::Right),
+            _ => None,
+        }
+    }
+}
+
+/// Maps a key name from `[input.keys]` to a key code.
+pub fn key_code(name: &str) -> Option<KeyCode> {
+    use KeyCode::*;
+    const LETTERS: [KeyCode; 26] = [
+        KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO,
+        KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ,
     ];
-    for (key, nav) in map {
-        if keys.just_pressed(key) {
-            out.push(nav);
+    const DIGITS: [KeyCode; 10] = [
+        Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+    ];
+    const NUMPAD: [KeyCode; 10] = [
+        Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
+    ];
+    let indexed = |prefix: &str, table: &[KeyCode]| {
+        let rest = name.strip_prefix(prefix)?;
+        let mut chars = rest.chars();
+        let c = chars.next()?;
+        if chars.next().is_some() {
+            return None;
+        }
+        let i = if prefix == "Key" {
+            (c as usize).checked_sub('A' as usize)?
+        } else {
+            c.to_digit(10)? as usize
+        };
+        table.get(i).copied()
+    };
+    Some(match name {
+        "ArrowUp" => ArrowUp,
+        "ArrowDown" => ArrowDown,
+        "ArrowLeft" => ArrowLeft,
+        "ArrowRight" => ArrowRight,
+        "Enter" => Enter,
+        "Space" => Space,
+        "Escape" => Escape,
+        "Backspace" => Backspace,
+        "Tab" => Tab,
+        "ShiftLeft" => ShiftLeft,
+        "ShiftRight" => ShiftRight,
+        "ControlLeft" => ControlLeft,
+        "ControlRight" => ControlRight,
+        "AltLeft" => AltLeft,
+        "AltRight" => AltRight,
+        "NumpadEnter" => NumpadEnter,
+        _ => {
+            return indexed("Key", &LETTERS)
+                .or_else(|| indexed("Digit", &DIGITS))
+                .or_else(|| indexed("Numpad", &NUMPAD));
+        }
+    })
+}
+
+/// Keyboard bindings (concept §12.3): defaults, replaced per action by the
+/// project's `[input.keys]`. A key bound explicitly leaves the defaults of
+/// other actions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyBindings {
+    map: Vec<(KeyCode, Nav)>,
+}
+
+impl Default for KeyBindings {
+    fn default() -> Self {
+        Self {
+            map: vec![
+                (KeyCode::ArrowUp, Nav::Up),
+                (KeyCode::KeyW, Nav::Up),
+                (KeyCode::ArrowDown, Nav::Down),
+                (KeyCode::KeyS, Nav::Down),
+                (KeyCode::ArrowLeft, Nav::Left),
+                (KeyCode::KeyA, Nav::Left),
+                (KeyCode::ArrowRight, Nav::Right),
+                (KeyCode::KeyD, Nav::Right),
+                (KeyCode::Enter, Nav::Confirm),
+                (KeyCode::Space, Nav::Confirm),
+                (KeyCode::KeyZ, Nav::Confirm),
+                (KeyCode::Escape, Nav::Back),
+                (KeyCode::Backspace, Nav::Back),
+                (KeyCode::KeyX, Nav::Back),
+            ],
+        }
+    }
+}
+
+impl KeyBindings {
+    /// Builds bindings from `[input.keys]`; unknown actions and keys are
+    /// skipped (content validation reports them).
+    pub fn from_config(keys: &std::collections::BTreeMap<String, Vec<String>>) -> Self {
+        let mut custom: Vec<(KeyCode, Nav)> = Vec::new();
+        let mut replaced: Vec<Nav> = Vec::new();
+        for (action, names) in keys {
+            let Some(nav) = Nav::from_action(action) else {
+                continue;
+            };
+            replaced.push(nav);
+            custom.extend(names.iter().filter_map(|n| key_code(n)).map(|k| (k, nav)));
+        }
+        let mut map: Vec<(KeyCode, Nav)> = Self::default()
+            .map
+            .into_iter()
+            .filter(|(k, nav)| !replaced.contains(nav) && !custom.iter().any(|(c, _)| c == k))
+            .collect();
+        map.extend(custom);
+        Self { map }
+    }
+
+    /// The keys bound to an action name (for tests and help texts).
+    pub fn keys(&self, action: &str) -> Vec<KeyCode> {
+        let nav = Nav::from_action(action);
+        self.map
+            .iter()
+            .filter(|(_, n)| Some(*n) == nav)
+            .map(|(k, _)| *k)
+            .collect()
+    }
+}
+
+fn keyboard(keys: &ButtonInput<KeyCode>, bindings: &KeyBindings, out: &mut Vec<Nav>) {
+    for (key, nav) in &bindings.map {
+        if keys.just_pressed(*key) && !out.contains(nav) {
+            out.push(*nav);
         }
     }
 }
@@ -96,22 +221,17 @@ fn gamepads(pads: &Query<&Gamepad>, stick_held: &mut bool, out: &mut Vec<Nav>) {
 /// The direction currently held on keyboard or gamepad.
 fn held_direction(
     keys: Option<&ButtonInput<KeyCode>>,
+    bindings: &KeyBindings,
     pads: &Query<&Gamepad>,
 ) -> Option<Direction> {
-    let key_map = [
-        (KeyCode::ArrowUp, Direction::Up),
-        (KeyCode::KeyW, Direction::Up),
-        (KeyCode::ArrowDown, Direction::Down),
-        (KeyCode::KeyS, Direction::Down),
-        (KeyCode::ArrowLeft, Direction::Left),
-        (KeyCode::KeyA, Direction::Left),
-        (KeyCode::ArrowRight, Direction::Right),
-        (KeyCode::KeyD, Direction::Right),
-    ];
     if let Some(keys) = keys
-        && let Some((_, d)) = key_map.iter().find(|(k, _)| keys.pressed(*k))
+        && let Some(d) = bindings
+            .map
+            .iter()
+            .filter(|(k, _)| keys.pressed(*k))
+            .find_map(|(_, nav)| nav.direction())
     {
-        return Some(*d);
+        return Some(d);
     }
     for pad in pads {
         let buttons = [
@@ -154,10 +274,13 @@ fn navigate(
     mut commands: MessageWriter<Command>,
     mut sfx: MessageWriter<PlaySfx>,
     step_input: Option<ResMut<StepInput>>,
+    data: Option<Res<GameData>>,
 ) {
+    let fallback = KeyBindings::default();
+    let bindings = data.as_ref().map_or(&fallback, |d| &d.keys);
     let mut navs = Vec::new();
     if let Some(keys) = &keys {
-        keyboard(keys, &mut navs);
+        keyboard(keys, bindings, &mut navs);
     }
     gamepads(&pads, &mut stick_held, &mut navs);
 
@@ -166,17 +289,11 @@ fn navigate(
     if session.screen == Screen::Overworld && session.is_idle() {
         if session.can_walk() {
             if let Some(mut input) = step_input {
-                let pressed = navs.iter().find_map(|n| match n {
-                    Nav::Up => Some(Direction::Up),
-                    Nav::Down => Some(Direction::Down),
-                    Nav::Left => Some(Direction::Left),
-                    Nav::Right => Some(Direction::Right),
-                    _ => None,
-                });
+                let pressed = navs.iter().find_map(|n| n.direction());
                 if let Some(d) = pressed {
                     input.queued = Some(d);
                 }
-                input.held = held_direction(keys.as_deref(), &pads);
+                input.held = held_direction(keys.as_deref(), bindings, &pads);
             }
             if navs.contains(&Nav::Confirm) {
                 commands.write(Command::Interact);
@@ -232,7 +349,10 @@ fn navigate(
 fn reset_cursor(session: Res<Session>, mut seen: Local<u64>, mut cursor: ResMut<MenuCursor>) {
     if session.menu_version != *seen {
         *seen = session.menu_version;
-        cursor.0 = session.menu.iter().position(|e| e.enabled).unwrap_or(0);
+        cursor.0 = session
+            .menu_focus
+            .or_else(|| session.menu.iter().position(|e| e.enabled))
+            .unwrap_or(0);
     }
 }
 
@@ -251,6 +371,41 @@ impl Plugin for InputPlugin {
         app.init_resource::<MenuCursor>().add_systems(
             Update,
             (reset_cursor, navigate).chain().in_set(InputSystems),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn every_documented_key_name_maps_to_a_key() {
+        for name in monforge_content::KEY_NAMES {
+            assert!(key_code(name).is_some(), "{name}");
+        }
+        assert_eq!(key_code("KeyQ"), Some(KeyCode::KeyQ));
+        assert_eq!(key_code("Digit7"), Some(KeyCode::Digit7));
+        assert_eq!(key_code("Numpad2"), Some(KeyCode::Numpad2));
+        assert_eq!(key_code("KeyAA"), None);
+        assert_eq!(key_code("Pause"), None);
+    }
+
+    #[test]
+    fn configured_keys_replace_an_action_and_leave_other_defaults() {
+        let mut keys = BTreeMap::new();
+        keys.insert("confirm".to_string(), vec!["KeyK".to_string()]);
+        keys.insert("back".to_string(), vec!["KeyW".to_string()]);
+        let b = KeyBindings::from_config(&keys);
+        assert_eq!(b.keys("confirm"), vec![KeyCode::KeyK]);
+        assert_eq!(b.keys("back"), vec![KeyCode::KeyW]);
+        // KeyW now means back, so up keeps only the arrow.
+        assert_eq!(b.keys("up"), vec![KeyCode::ArrowUp]);
+        assert_eq!(b.keys("down"), KeyBindings::default().keys("down"));
+        assert_eq!(
+            KeyBindings::from_config(&BTreeMap::new()),
+            KeyBindings::default()
         );
     }
 }

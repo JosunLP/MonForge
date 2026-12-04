@@ -33,6 +33,8 @@ pub struct GameData {
     pub start: Option<WorldSection>,
     /// Languages offered by the project (empty: not localised).
     pub languages: Vec<String>,
+    /// Keyboard bindings from `[input.keys]` (concept §12.3).
+    pub keys: crate::input::KeyBindings,
 }
 
 impl GameData {
@@ -117,6 +119,7 @@ impl GameData {
                 .as_ref()
                 .map(|l| l.languages.clone())
                 .unwrap_or_default(),
+            keys: crate::input::KeyBindings::from_config(&cfg.input.keys),
         })
     }
 }

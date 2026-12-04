@@ -1437,6 +1437,12 @@ fn volume_settings_step_on_the_title_and_are_saved() {
     choose(&mut app, |e| *e == Entry::EffectsVolume);
     assert_eq!(label(&app, Entry::MusicVolume), "Musik: 50 %");
     assert_eq!(label(&app, Entry::EffectsVolume), "Effekte: 75 %");
+    let s = session(&app);
+    assert_eq!(
+        s.menu_focus.map(|i| s.menu[i].entry.clone()),
+        Some(Entry::EffectsVolume),
+        "the cursor stays on the volume entry"
+    );
     // Settings are stored with progress.
     choose(&mut app, |e| *e == Entry::NewAdventure);
     send(&mut app, Command::Save);

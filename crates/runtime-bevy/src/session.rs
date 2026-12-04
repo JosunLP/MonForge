@@ -348,6 +348,9 @@ pub struct Session {
     pub(crate) language_wanted: Option<String>,
     /// Player settings such as volumes (stored with the save).
     pub settings: monforge_persistence::Settings,
+    /// Entry the cursor starts on in the current menu (default: the first
+    /// enabled one).
+    pub menu_focus: Option<usize>,
     /// Species seen and caught (concept §8.6).
     pub register: CreatureRegister,
     /// The player's item order in the bag (concept §8.12).
@@ -402,6 +405,7 @@ impl Session {
             slot: 1,
             language_wanted: None,
             settings: monforge_persistence::Settings::default(),
+            menu_focus: None,
             register: CreatureRegister::default(),
             bag_order: Vec::new(),
             encounter: None,
@@ -421,6 +425,7 @@ impl Session {
     pub(crate) fn set_menu(&mut self, prompt: impl Into<String>, menu: Vec<MenuEntry>) {
         self.prompt = prompt.into();
         self.menu = menu;
+        self.menu_focus = None;
         self.menu_version += 1;
     }
 
@@ -1170,6 +1175,7 @@ impl Session {
                         *v = monforge_persistence::Settings::next_volume(*v);
                         let running = self.battle.is_some();
                         self.title_menu(data, running);
+                        self.menu_focus = self.menu.iter().position(|e| e.entry == kind);
                         // Stored with existing progress (an empty game has no save).
                         self.write_save(data, save);
                     }
