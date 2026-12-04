@@ -1144,6 +1144,7 @@ impl Session {
             rate_percent: self.lead_encounter_rate(data),
             lead: self.lead_encounter(data),
             lead_level: self.party.first().map_or(0, |c| c.level),
+            favored: self.lead_favored_species(data),
             season: self.clock.season(),
             swarm: data.profile.gen_no() >= 2
                 && self.world.as_ref().is_some_and(|w| {
@@ -1191,6 +1192,34 @@ impl Session {
                 })
             })
             .unwrap_or_default()
+    }
+
+    /// Species of the type the first party member's ability attracts
+    /// (Emerald and Gen 4+), in content order.
+    fn lead_favored_species(&self, data: &GameData) -> Vec<ContentId> {
+        if !data.profile.has_lead_encounter_abilities() {
+            return Vec::new();
+        }
+        let ty = self
+            .party
+            .first()
+            .and_then(|c| c.ability.as_ref())
+            .and_then(|a| data.pack.ability(a))
+            .and_then(|def| {
+                def.effects.iter().find_map(|e| match e {
+                    AbilityEffect::EncounterFavorType { ty } => Some(*ty),
+                    _ => None,
+                })
+            });
+        let Some(ty) = ty else {
+            return Vec::new();
+        };
+        data.pack
+            .species
+            .values()
+            .filter(|s| s.types.contains(&ty))
+            .map(|s| s.id.clone())
+            .collect()
     }
 
     /// Starts a battle against a wild creature.

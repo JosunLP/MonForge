@@ -327,7 +327,7 @@ pub enum LeadEncounter {
 }
 
 /// Inputs to an encounter check besides the map (concept §8.7).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncounterRules {
     pub time: TimeOfDay,
     /// Active repel: wild creatures below this level do not appear.
@@ -343,6 +343,10 @@ pub struct EncounterRules {
     pub lead: LeadEncounter,
     /// The lead's level (for [`LeadEncounter::AvoidWeak`]).
     pub lead_level: u8,
+    /// Species the lead's ability attracts (static-/magnet-pull-like: all
+    /// species of one type). When the table has active slots of them, half
+    /// of the encounters are picked among those slots only.
+    pub favored: Vec<ContentId>,
 }
 
 impl Default for EncounterRules {
@@ -355,6 +359,7 @@ impl Default for EncounterRules {
             season: crate::Season::Spring,
             lead: LeadEncounter::None,
             lead_level: 0,
+            favored: Vec::new(),
         }
     }
 }
@@ -372,7 +377,20 @@ impl EncounterTable {
     /// rate. A repelled result is `None` (the roll still happens, so the
     /// random stream does not depend on the repel).
     pub fn roll(&self, rules: EncounterRules, rng: &mut Rng) -> Option<(ContentId, u8)> {
-        let active = || self.slots.iter().filter(|s| s.active(&rules));
+        let favored = |s: &&EncounterSlot| rules.favored.contains(&s.species);
+        // The lead's attraction rolls only when it can matter.
+        let only_favored = self
+            .slots
+            .iter()
+            .filter(|s| s.active(&rules))
+            .any(|s| favored(&s))
+            && rng.below(2) == 0;
+        let active = || {
+            self.slots
+                .iter()
+                .filter(|s| s.active(&rules))
+                .filter(move |s| !only_favored || favored(s))
+        };
         let total: u32 = active().map(|s| u32::from(s.weight)).sum();
         if total == 0 {
             return None;

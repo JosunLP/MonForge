@@ -61,6 +61,13 @@ pub enum AbilityEffect {
     /// five levels below it are avoided half of the time
     /// (intimidate-/keen-eye-like, Emerald and Gen 4+, concept §8.7).
     EncounterAvoidWeak,
+    /// Outside battle, as the first party member: half of the wild
+    /// encounters are picked among the area's creatures of this type
+    /// (static-/magnet-pull-like, Emerald and Gen 4+, concept §8.7).
+    EncounterFavorType {
+        #[serde(rename = "type")]
+        ty: Type,
+    },
     /// Immune to sound-based moves (soundproof-like).
     SoundImmunity,
     /// Adjacent opponents cannot switch or flee. Only opponents with one

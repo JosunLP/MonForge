@@ -8,7 +8,7 @@
   { "id": "demo:glower", "name": "ability.glower",
     "effects": [{ "kind": "entry_stat_change", "stat": "attack", "stages": -1 }, { "kind": "encounter_avoid_weak" }] },
   { "id": "demo:charged_coat", "name": "ability.charged_coat",
-    "effects": [{ "kind": "contact_status", "status": "paralysis", "chance": 30 }] },
+    "effects": [{ "kind": "contact_status", "status": "paralysis", "chance": 30 }, { "kind": "encounter_favor_type", "type": "electric" }] },
   { "id": "demo:grounding_rod", "name": "ability.grounding_rod",
     "effects": [{ "kind": "type_immunity", "type": "electric", "heal_denominator": 4 }] },
   { "id": "demo:bedrock", "name": "ability.bedrock",

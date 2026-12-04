@@ -407,7 +407,7 @@ fn the_encounter_rate_can_be_scaled() {
                 Direction::Up
             };
             if matches!(
-                w.step_with(&maps, dir, &no_flags, &mut rng, rules),
+                w.step_with(&maps, dir, &no_flags, &mut rng, rules.clone()),
                 StepOutcome::WildEncounter { .. }
             ) {
                 found += 1;
@@ -443,7 +443,7 @@ fn caves_and_time_of_day_pick_the_matching_slots() {
     };
     let mut w = WorldState::new(id("lake"), Point::new(1, 1));
     assert_eq!(
-        w.step_with(&maps, Direction::Down, &no_flags, &mut rng, day),
+        w.step_with(&maps, Direction::Down, &no_flags, &mut rng, day.clone()),
         wild("mole")
     );
     assert_eq!(
@@ -453,7 +453,7 @@ fn caves_and_time_of_day_pick_the_matching_slots() {
     // A repel above the wild level keeps every slot away.
     let repel = EncounterRules {
         repel_level: Some(6),
-        ..day
+        ..day.clone()
     };
     for _ in 0..10 {
         let dir = if w.pos.y == 1 {
@@ -462,7 +462,7 @@ fn caves_and_time_of_day_pick_the_matching_slots() {
             Direction::Up
         };
         assert_eq!(
-            w.step_with(&maps, dir, &no_flags, &mut rng, repel),
+            w.step_with(&maps, dir, &no_flags, &mut rng, repel.clone()),
             StepOutcome::Moved
         );
     }
@@ -491,12 +491,12 @@ fn surfing_and_fishing_use_their_own_tables() {
     w.facing = Direction::Right;
     assert!(w.faces_water(&maps));
     assert_eq!(
-        w.fish(&maps, EncounterMethod::OldRod, rules, &mut rng),
+        w.fish(&maps, EncounterMethod::OldRod, rules.clone(), &mut rng),
         Some((id("carp"), 5))
     );
     // No table for this rod: nothing bites.
     assert_eq!(
-        w.fish(&maps, EncounterMethod::SuperRod, rules, &mut rng),
+        w.fish(&maps, EncounterMethod::SuperRod, rules.clone(), &mut rng),
         None
     );
     // Water blocks walking until the player surfs.
@@ -507,7 +507,7 @@ fn surfing_and_fishing_use_their_own_tables() {
     assert!(w.start_surf(&maps, &no_flags));
     assert_eq!((w.pos, w.surfing), (Point::new(3, 1), true));
     assert_eq!(
-        w.step_with(&maps, Direction::Right, &no_flags, &mut rng, rules),
+        w.step_with(&maps, Direction::Right, &no_flags, &mut rng, rules.clone()),
         StepOutcome::WildEncounter {
             species: id("duck"),
             level: 5
@@ -874,7 +874,11 @@ fn the_leads_ability_raises_levels_or_avoids_weak_creatures() {
             ..EncounterRules::default()
         };
         (0..400)
-            .map(|seed| table.roll(rules, &mut Rng::new(seed, 1)).map(|r| r.1))
+            .map(|seed| {
+                table
+                    .roll(rules.clone(), &mut Rng::new(seed, 1))
+                    .map(|r| r.1)
+            })
             .collect::<Vec<_>>()
     };
     let top = |r: &[Option<u8>]| r.iter().filter(|l| **l == Some(10)).count();
@@ -894,4 +898,34 @@ fn the_leads_ability_raises_levels_or_avoids_weak_creatures() {
     // Without a lead effect the random stream is unchanged: same results
     // as a lead whose effect never applies.
     assert_eq!(rolls(LeadEncounter::AvoidWeak, 0), plain);
+}
+
+#[test]
+fn the_leads_ability_attracts_creatures_of_its_type() {
+    let map: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:spark", "name": "spark", "tiles": ["\"\""],
+        "encounters": { "rate": 100, "slots": [
+            { "species": "t:mole", "min_level": 3, "max_level": 3, "weight": 9 },
+            { "species": "t:volt", "min_level": 3, "max_level": 3, "weight": 1 }
+        ] }
+    }))
+    .unwrap();
+    let table = map.table(EncounterMethod::Grass).unwrap();
+    let volts = |favored: Vec<ContentId>| {
+        (0..400)
+            .filter(|seed| {
+                let rules = EncounterRules {
+                    favored: favored.clone(),
+                    ..EncounterRules::default()
+                };
+                table.roll(rules, &mut Rng::new(*seed, 1)).unwrap().0 == id("volt")
+            })
+            .count()
+    };
+    // 1 in 10 without; about 1/2 + 1/20 with the attraction.
+    assert!(volts(Vec::new()) < 70, "{}", volts(Vec::new()));
+    let with = volts(vec![id("volt"), id("absent")]);
+    assert!((180..270).contains(&with), "{with}");
+    // Favored species absent from the table: no extra roll, same results.
+    assert_eq!(volts(vec![id("absent")]), volts(Vec::new()));
 }
