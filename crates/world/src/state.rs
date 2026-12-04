@@ -154,6 +154,39 @@ impl WorldState {
         ))
     }
 
+    /// Whether the player faces a tree on a map with headbutt encounters.
+    pub fn faces_headbutt_tree(&self, maps: &dyn MapSource) -> bool {
+        maps.map(&self.map).is_some_and(|m| {
+            m.table(EncounterMethod::Headbutt).is_some()
+                && self.tile(m, self.pos.step(self.facing)) == Tile::Tree
+        })
+    }
+
+    /// Shakes the faced tree and rolls the map's headbutt table (rate =
+    /// chance per try; repels do not apply). `None` when no such tree is
+    /// faced, `Some(None)` when nothing fell out.
+    pub fn headbutt(
+        &self,
+        maps: &dyn MapSource,
+        rules: EncounterRules,
+        rng: &mut Rng,
+    ) -> Option<Option<(ContentId, u8)>> {
+        if !self.faces_headbutt_tree(maps) {
+            return None;
+        }
+        let table = maps.map(&self.map)?.table(EncounterMethod::Headbutt)?;
+        if !rng.percent(u32::from(table.rate)) {
+            return Some(None);
+        }
+        Some(table.roll(
+            EncounterRules {
+                repel_level: None,
+                ..rules
+            },
+            rng,
+        ))
+    }
+
     /// Gets on or off the bike. Only possible on outdoor maps and not
     /// while surfing. Returns the new state, or `None` when not allowed.
     pub fn toggle_bike(&mut self, maps: &dyn MapSource) -> Option<bool> {

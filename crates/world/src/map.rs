@@ -236,6 +236,9 @@ pub enum EncounterMethod {
     SuperRod,
     /// Behind a smashed rock (Gen 2+); the rate is the chance per rock.
     RockSmash,
+    /// Shaken out of a tree (Johto editions); the rate is the chance per
+    /// try.
+    Headbutt,
 }
 
 impl EncounterMethod {

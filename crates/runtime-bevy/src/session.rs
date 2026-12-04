@@ -1214,7 +1214,10 @@ impl Session {
         }
         match self.encounter.take() {
             Some(EncounterMethod::Cave) => out.push(BattleSetting::Cave),
-            Some(EncounterMethod::Grass | EncounterMethod::RockSmash) | None => {}
+            Some(
+                EncounterMethod::Grass | EncounterMethod::RockSmash | EncounterMethod::Headbutt,
+            )
+            | None => {}
             Some(_) => out.push(BattleSetting::Water),
         }
         out

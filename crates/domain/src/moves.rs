@@ -274,6 +274,9 @@ pub enum FieldMove {
     Strength,
     /// Breaks cracked rocks; a wild creature may hide behind one (Gen 2+).
     RockSmash,
+    /// Shakes a tree; a wild creature may fall out (Gold/Silver, Crystal,
+    /// HeartGold/SoulSilver).
+    Headbutt,
 }
 
 const fn default_target() -> MoveTarget {

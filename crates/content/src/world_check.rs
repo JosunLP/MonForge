@@ -217,8 +217,15 @@ fn check_map(pack: &ContentPack, profile: &RuleProfile, map: &MapDef, out: &mut 
                 profile.edition
             ));
         }
+        if method == EncounterMethod::Headbutt && !profile.has_headbutt_trees() {
+            err(format!(
+                "profile {} has no headbutt trees (Gold/Silver, Crystal, HeartGold/SoulSilver)",
+                profile.edition
+            ));
+        }
         let (needed, tile) = match method {
             EncounterMethod::Grass => (has('"'), "tall grass"),
+            EncounterMethod::Headbutt => (has('T'), "tree"),
             EncounterMethod::RockSmash => (has('r'), "cracked rock"),
             EncounterMethod::Cave => (has('.') || has(','), "floor or path"),
             _ => (has('~'), "water"),

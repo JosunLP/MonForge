@@ -268,6 +268,15 @@ impl RuleProfile {
         if self.gen_no() >= 6 { 12 } else { 10 }
     }
 
+    /// Trees can be shaken for wild creatures (headbutt-like) only in the
+    /// Johto editions.
+    pub fn has_headbutt_trees(&self) -> bool {
+        matches!(
+            self.edition,
+            Edition::GoldSilver | Edition::Crystal | Edition::HeartGoldSoulSilver
+        )
+    }
+
     /// Boxes can be renamed from Gen 2, with up to 8 characters.
     pub fn box_name_max_len(&self) -> Option<usize> {
         (self.gen_no() >= 2).then_some(8)

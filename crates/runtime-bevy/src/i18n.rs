@@ -84,6 +84,21 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "{name} zertrümmert den Felsen!",
         "{name} smashed the rock!",
     ),
+    (
+        "ui.field.shake",
+        "Ein Baum. Vielleicht versteckt sich darin eine Kreatur.",
+        "A tree. A creature might be hiding in it.",
+    ),
+    (
+        "ui.field.headbutt",
+        "{name} rammt den Baum!",
+        "{name} headbutted the tree!",
+    ),
+    (
+        "ui.field.nothing",
+        "Es passiert nichts.",
+        "Nothing happened.",
+    ),
     ("ui.player", "Spieler", "Player"),
     ("ui.back", "Zurück", "Back"),
     ("ui.next", "Weiter", "Next"),

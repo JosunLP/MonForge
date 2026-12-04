@@ -741,3 +741,40 @@ fn smashed_rocks_open_the_way_and_may_hide_a_creature() {
         None
     );
 }
+
+#[test]
+fn trees_with_a_headbutt_table_can_be_shaken() {
+    let grove: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:grove", "name": "Grove",
+        "tiles": ["TTTT", "T..T", "TTTT"],
+        "encounter_tables": [
+            { "method": "headbutt", "rate": 50,
+              "slots": [{ "species": "t:bat", "min_level": 4, "max_level": 4, "weight": 1 }] }
+        ]
+    }))
+    .unwrap();
+    let plain: MapDef = serde_json::from_value(serde_json::json!({
+        "id": "t:plain", "name": "Plain", "tiles": ["TTTT", "T..T", "TTTT"]
+    }))
+    .unwrap();
+    let maps = Maps([(grove.id.clone(), grove), (plain.id.clone(), plain)].into());
+    let mut w = WorldState::new(id("grove"), Point::new(1, 1));
+    w.facing = Direction::Up;
+    assert!(w.faces_headbutt_tree(&maps));
+    w.facing = Direction::Right;
+    assert!(!w.faces_headbutt_tree(&maps), "floor, not a tree");
+    w.facing = Direction::Up;
+    let results: Vec<_> = (0..30)
+        .map(|s| w.headbutt(&maps, EncounterRules::default(), &mut Rng::new(s, 1)))
+        .collect();
+    assert!(results.contains(&Some(Some((id("bat"), 4)))));
+    assert!(results.contains(&Some(None)));
+    // The tree stays.
+    assert!(w.faces_headbutt_tree(&maps));
+    // Without a table, trees are plain walls.
+    let still = WorldState::new(id("plain"), Point::new(1, 1));
+    assert_eq!(
+        still.headbutt(&maps, EncounterRules::default(), &mut Rng::new(1, 1)),
+        None
+    );
+}

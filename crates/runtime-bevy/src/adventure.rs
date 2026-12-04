@@ -1120,6 +1120,9 @@ impl Session {
                 Some(Tile::Boulder) if !world.strength => {
                     (FieldMove::Strength, "ui.field.boulder", "ui.field.strength")
                 }
+                _ if world.faces_headbutt_tree(&data.pack) => {
+                    (FieldMove::Headbutt, "ui.field.shake", "ui.field.headbutt")
+                }
                 _ => return false,
             }
         };
@@ -1143,6 +1146,9 @@ impl Session {
             FieldMove::Surf => {
                 world.start_surf(&data.pack, &check);
             }
+            FieldMove::Headbutt => {
+                found = world.headbutt(&data.pack, rules, &mut self.rng).flatten();
+            }
             FieldMove::RockSmash => {
                 found = world.smash(&data.pack, rules, &mut self.rng).flatten();
             }
@@ -1154,8 +1160,19 @@ impl Session {
         self.world_version += 1;
         self.log
             .push(text::tf(&data.pack, done, &[("name", &name)]));
-        if let Some((species, level)) = found {
-            self.start_wild(data, &species, level, Some(EncounterMethod::RockSmash));
+        match found {
+            Some((species, level)) => {
+                let method = if field == FieldMove::Headbutt {
+                    EncounterMethod::Headbutt
+                } else {
+                    EncounterMethod::RockSmash
+                };
+                self.start_wild(data, &species, level, Some(method));
+            }
+            None if field == FieldMove::Headbutt => {
+                self.log.push(text::t(&data.pack, "ui.field.nothing"));
+            }
+            None => {}
         }
         true
     }
