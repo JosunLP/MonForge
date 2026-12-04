@@ -48,6 +48,14 @@ impl GameClock {
         }
     }
 
+    /// A clock at the given hour of the first `weekday` (day 0 to 6).
+    pub fn starting(weekday: Weekday, hour: u8) -> Self {
+        let day = Weekday::ALL.iter().position(|w| *w == weekday).unwrap_or(0) as u64;
+        Self {
+            millis: day * DAY + (u64::from(hour) % 24) * HOUR,
+        }
+    }
+
     /// Advances by `real_ms` milliseconds of play at `rate` game seconds
     /// per real second (1 = real time).
     pub fn advance(&mut self, real_ms: u64, rate: u32) {
@@ -108,5 +116,7 @@ mod tests {
         assert_eq!(c.weekday(), Weekday::Monday);
         c.advance(5 * DAY, 1);
         assert_eq!(c.weekday(), Weekday::Saturday);
+        let s = GameClock::starting(Weekday::Friday, 8);
+        assert_eq!((s.weekday(), s.hour()), (Weekday::Friday, 8));
     }
 }

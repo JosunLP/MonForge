@@ -55,7 +55,7 @@ impl Session {
         self.flags.clear();
         self.vars.clear();
         self.money = start.money;
-        self.clock = GameClock::at_hour(start.start_hour);
+        self.clock = GameClock::starting(start.start_weekday, start.start_hour);
         self.daycare = monforge_breeding::Daycare::default();
         self.eggs.clear();
         self.register = Default::default();

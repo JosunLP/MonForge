@@ -171,6 +171,9 @@ pub struct WorldSection {
     /// Hour of day at the start of a new game.
     #[serde(default = "default_start_hour")]
     pub start_hour: u8,
+    /// Weekday of a new game (Gen 2+ clocks; default Monday).
+    #[serde(default = "default_start_weekday")]
+    pub start_weekday: monforge_world::Weekday,
     /// Game seconds per real second (1 = real time, 60 = a day in 24
     /// minutes).
     #[serde(default = "default_clock_rate")]
@@ -186,6 +189,10 @@ pub struct WorldSection {
 
 fn default_checkpoint_steps() -> u32 {
     64
+}
+
+fn default_start_weekday() -> monforge_world::Weekday {
+    monforge_world::Weekday::Monday
 }
 
 fn default_start_hour() -> u8 {
@@ -465,11 +472,12 @@ touch_controls = true
     #[test]
     fn field_moves_can_require_flags() {
         let text = format!(
-            "{EXAMPLE}\n[world]\nstart_map = \"x:a\"\nstart = [0, 0]\n\
+            "{EXAMPLE}\n[world]\nstart_map = \"x:a\"\nstart = [0, 0]\nstart_weekday = \"friday\"\n\
              [world.field_flags]\nsurf = \"badge.tide\"\ncut = \" \"\n"
         );
         let cfg = ProjectConfig::parse(&text).unwrap();
         let w = cfg.world.as_ref().unwrap();
+        assert_eq!(w.start_weekday, monforge_world::Weekday::Friday);
         assert_eq!(
             w.field_flags.get(&monforge_domain::FieldMove::Surf),
             Some(&"badge.tide".to_string())
