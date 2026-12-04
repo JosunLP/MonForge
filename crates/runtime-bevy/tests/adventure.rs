@@ -908,6 +908,28 @@ fn field_moves_cut_trees_push_boulders_and_bikes_ride() {
     // Without strength the boulder does not move.
     walk(&mut app, Right, 1);
     assert_eq!(tile(&app, 10), Tile::Boulder);
+    // A project may require a flag (badge) for strength.
+    app.world_mut()
+        .resource_mut::<monforge_runtime::content::GameData>()
+        .start
+        .as_mut()
+        .unwrap()
+        .field_flags
+        .insert(monforge_domain::FieldMove::Strength, "badge.rock".into());
+    send(&mut app, Command::Interact);
+    assert!(!session(&app).world.as_ref().unwrap().strength);
+    assert!(
+        session(&app)
+            .log
+            .last()
+            .is_some_and(|l| l.contains("Erlaubnis")),
+        "{:?}",
+        session(&app).log
+    );
+    app.world_mut()
+        .resource_mut::<Session>()
+        .flags
+        .insert("badge.rock".into());
     send(&mut app, Command::Interact);
     assert!(session(&app).world.as_ref().unwrap().strength);
     walk(&mut app, Right, 1);

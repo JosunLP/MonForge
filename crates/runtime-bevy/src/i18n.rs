@@ -941,6 +941,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "A small tree. A creature could cut it down.",
     ),
     (
+        "ui.field.locked",
+        "{name} könnte hier helfen, doch dafür fehlt dir noch die Erlaubnis.",
+        "{name} could help here, but you are not allowed to use that yet.",
+    ),
+    (
         "ui.field.cut",
         "{name} zerschneidet den Baum!",
         "{name} cut the tree down!",

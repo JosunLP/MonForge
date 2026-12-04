@@ -263,7 +263,7 @@ pub struct MoveDef {
 }
 
 /// What a move does in the overworld (concept §8.10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldMove {
     /// Lets the player travel across water.

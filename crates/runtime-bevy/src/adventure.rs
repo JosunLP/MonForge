@@ -1106,6 +1106,13 @@ impl Session {
             self.log.push(text::t(&data.pack, hint));
             return true;
         };
+        if let Some(flag) = data.start.as_ref().and_then(|w| w.field_flags.get(&field))
+            && !self.flags.contains(flag)
+        {
+            self.log
+                .push(text::tf(&data.pack, "ui.field.locked", &[("name", &name)]));
+            return true;
+        }
         let Some(world) = self.world.as_mut() else {
             return false;
         };

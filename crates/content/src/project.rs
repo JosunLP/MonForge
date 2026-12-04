@@ -178,6 +178,10 @@ pub struct WorldSection {
     /// Autosave after this many steps (0 = only on events, concept §13).
     #[serde(default = "default_checkpoint_steps")]
     pub checkpoint_steps: u32,
+    /// Flags (e.g. badges) the player needs to use a field move outside
+    /// battle, e.g. `surf = "badge.tide"` (concept §8.10).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub field_flags: BTreeMap<monforge_domain::FieldMove, String>,
 }
 
 fn default_checkpoint_steps() -> u32 {
@@ -308,6 +312,14 @@ impl ProjectConfig {
                     "world",
                     format!("clock_rate {} must be within 1..=3600", w.clock_rate),
                 );
+            }
+            for (field, flag) in &w.field_flags {
+                if flag.trim().is_empty() {
+                    err(
+                        "world",
+                        format!("the flag for field move {field:?} is empty"),
+                    );
+                }
             }
         }
 
@@ -447,6 +459,25 @@ touch_controls = true
         assert!(
             msgs.iter()
                 .any(|m| m.contains("unknown feature `warp_drive`"))
+        );
+    }
+
+    #[test]
+    fn field_moves_can_require_flags() {
+        let text = format!(
+            "{EXAMPLE}\n[world]\nstart_map = \"x:a\"\nstart = [0, 0]\n\
+             [world.field_flags]\nsurf = \"badge.tide\"\ncut = \" \"\n"
+        );
+        let cfg = ProjectConfig::parse(&text).unwrap();
+        let w = cfg.world.as_ref().unwrap();
+        assert_eq!(
+            w.field_flags.get(&monforge_domain::FieldMove::Surf),
+            Some(&"badge.tide".to_string())
+        );
+        let msgs: Vec<_> = cfg.validate().into_iter().map(|d| d.message).collect();
+        assert_eq!(
+            msgs,
+            vec!["the flag for field move Cut is empty".to_string()]
         );
     }
 
