@@ -278,6 +278,11 @@ impl Session {
                     .collect();
                 let many = self.storage.boxes.len() > 1;
                 menu.push(entry(
+                    text::t(&data.pack, "ui.box.release"),
+                    Entry::ReleasePick,
+                    !self.storage.current_box().is_empty(),
+                ));
+                menu.push(entry(
                     text::t(&data.pack, "ui.box.next"),
                     Entry::SwitchBox(true),
                     many,
@@ -303,6 +308,36 @@ impl Session {
                     text::t(&data.pack, "ui.world.withdraw_who")
                 };
                 self.set_menu(format!("{title}  {hint}"), menu);
+                return;
+            }
+            FieldMenu::ReleasePick => {
+                let mut menu: Vec<MenuEntry> = self
+                    .storage
+                    .current_box()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| entry(member(c), Entry::Release(i as u16), true))
+                    .collect();
+                menu.push(back());
+                self.set_menu(text::t(&data.pack, "ui.box.release_who"), menu);
+                return;
+            }
+            FieldMenu::ReleaseConfirm(i) => {
+                let Some(c) = self.storage.current_box().get(i) else {
+                    self.field_menu = FieldMenu::Storage;
+                    self.overworld_menu(data);
+                    return;
+                };
+                let prompt = text::tf(&data.pack, "ui.box.release_confirm", &[("who", &member(c))]);
+                let menu = vec![
+                    entry(
+                        text::t(&data.pack, "ui.box.release_yes"),
+                        Entry::ReleaseYes,
+                        true,
+                    ),
+                    back(),
+                ];
+                self.set_menu(prompt, menu);
                 return;
             }
             FieldMenu::Nickname(_, ref name, group) => {
@@ -776,6 +811,8 @@ impl Session {
     pub(crate) fn field_back(&mut self, data: &GameData) {
         self.field_menu = match std::mem::take(&mut self.field_menu) {
             FieldMenu::Member(_) | FieldMenu::Storage => FieldMenu::Team,
+            FieldMenu::ReleasePick => FieldMenu::Storage,
+            FieldMenu::ReleaseConfirm(_) => FieldMenu::ReleasePick,
             FieldMenu::GiveItem(i) => FieldMenu::Member(i),
             FieldMenu::Nickname(i, name, Some(_)) => FieldMenu::Nickname(i, name, None),
             FieldMenu::Nickname(i, _, None) => FieldMenu::Member(i),
@@ -1471,6 +1508,25 @@ impl Session {
                             self.log.push(text::t(&data.pack, "ui.world.deposited"));
                             self.save_on_idle = true;
                             self.open(data, FieldMenu::Team);
+                        }
+                        Err(e) => self.log.push(text::party_error(&data.pack, &e)),
+                    }
+                }
+            }
+            Entry::ReleasePick => self.open(data, FieldMenu::ReleasePick),
+            Entry::Release(i) => self.open(data, FieldMenu::ReleaseConfirm(usize::from(i))),
+            Entry::ReleaseYes => {
+                if let FieldMenu::ReleaseConfirm(i) = self.field_menu {
+                    match monforge_inventory::release(&mut self.bag, &mut self.storage, i) {
+                        Ok(c) => {
+                            let name = text::creature_name(&data.pack, &c);
+                            self.log.push(text::tf(
+                                &data.pack,
+                                "ui.box.released",
+                                &[("who", &name)],
+                            ));
+                            self.save_on_idle = true;
+                            self.open(data, FieldMenu::Storage);
                         }
                         Err(e) => self.log.push(text::party_error(&data.pack, &e)),
                     }

@@ -287,6 +287,7 @@ pub fn party_error(dex: &dyn Dex, e: &PartyError) -> String {
             PartyError::PartyFull => "ui.party.full",
             PartyError::BoxFull => "ui.party.box_full",
             PartyError::LastHealthy => "ui.party.last_healthy",
+            PartyError::BagFull => "ui.party.bag_full",
             PartyError::NoSuchMember(_) | PartyError::NoSuchBoxed(_) => "ui.invalid_choice",
         },
     )

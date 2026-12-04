@@ -115,6 +115,12 @@ pub enum Entry {
     NameDone,
     /// Overworld: moves a boxed creature into the party.
     Withdraw(u16),
+    /// Overworld: lists the boxed creatures to release.
+    ReleasePick,
+    /// Overworld: asks to confirm releasing boxed creature `n`.
+    Release(u16),
+    /// Overworld: releases the boxed creature being confirmed.
+    ReleaseYes,
     /// Overworld: uses the selected item on a party member.
     UseOn(u8),
     /// Shop: asks how many of the item to buy.
@@ -194,6 +200,10 @@ pub enum FieldMenu {
     Nickname(usize, String, Option<u8>),
     /// Rearranging the items in the bag.
     Arrange,
+    /// Choosing a boxed creature to release.
+    ReleasePick,
+    /// Confirming the release of boxed creature `n`.
+    ReleaseConfirm(usize),
     /// Choosing an item to throw away.
     TossPick,
     /// Choosing how many of an item to throw away.

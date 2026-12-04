@@ -292,6 +292,29 @@ fn party_and_box_management_keeps_a_healthy_member() {
 }
 
 #[test]
+fn released_creatures_leave_and_return_their_item() {
+    let mut storage = Storage::new(&profile());
+    let mut bag = Bag::new();
+    let mut holder = pup(1);
+    holder.held_item = Some(id("berry"));
+    storage.boxes[0].push(pup(2));
+    storage.boxes[0].push(holder.clone());
+    // The bag cannot take the item: nothing happens.
+    bag.insert(id("berry"), MAX_STACK);
+    assert_eq!(release(&mut bag, &mut storage, 1), Err(PartyError::BagFull));
+    assert_eq!(storage.len(), 2);
+    bag.insert(id("berry"), 3);
+    let gone = release(&mut bag, &mut storage, 1).unwrap();
+    assert_eq!(gone.held_item, None);
+    assert_eq!(bag[&id("berry")], 4);
+    assert_eq!(storage.len(), 1);
+    assert_eq!(
+        release(&mut bag, &mut storage, 5),
+        Err(PartyError::NoSuchBoxed(5))
+    );
+}
+
+#[test]
 fn boxes_follow_the_edition_and_fill_up_in_order() {
     let ed = |e| RuleProfile::new(e, Compatibility::EditionAccurate);
     assert_eq!(box_layout(&ed(Edition::RedBlue)), (12, 20));

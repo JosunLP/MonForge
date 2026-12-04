@@ -367,6 +367,8 @@ pub enum PartyError {
     BoxFull,
     #[error("at least one creature able to battle must stay in the party")]
     LastHealthy,
+    #[error("the bag has no room for the held item")]
+    BagFull,
 }
 
 /// Swaps two party members (e.g. to change the lead).
@@ -403,6 +405,25 @@ pub fn deposit(
     let current = storage.current;
     storage.boxes[current].push(c);
     Ok(())
+}
+
+/// Releases a creature of the current box for good (concept §8.12). Its
+/// held item goes back into the bag first; the release fails if the bag
+/// has no room for it. Returns the released creature.
+pub fn release(bag: &mut Bag, storage: &mut Storage, index: usize) -> Result<Creature, PartyError> {
+    if index >= storage.current_box().len() {
+        return Err(PartyError::NoSuchBoxed(index));
+    }
+    let current = storage.current;
+    if let Some(item) = &storage.boxes[current][index].held_item {
+        if bag.get(item).copied().unwrap_or(0) >= MAX_STACK {
+            return Err(PartyError::BagFull);
+        }
+        add(bag, item, 1);
+    }
+    let mut c = storage.boxes[current].remove(index);
+    c.held_item = None;
+    Ok(c)
 }
 
 /// Moves a creature of the current box into the party.

@@ -983,6 +983,28 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "Es heißt jetzt {name}.",
         "It is now called {name}.",
     ),
+    ("ui.box.release", "Freilassen …", "Release …"),
+    (
+        "ui.box.release_who",
+        "Wen möchtest du freilassen?",
+        "Release whom?",
+    ),
+    (
+        "ui.box.release_confirm",
+        "{who} wirklich freilassen? Das lässt sich nicht rückgängig machen.",
+        "Really release {who}? This cannot be undone.",
+    ),
+    ("ui.box.release_yes", "Ja, freilassen", "Yes, release"),
+    (
+        "ui.box.released",
+        "{who} wurde freigelassen. Mach's gut!",
+        "{who} was released. Farewell!",
+    ),
+    (
+        "ui.party.bag_full",
+        "In der Tasche ist kein Platz für das getragene Item.",
+        "The bag has no room for the held item.",
+    ),
     (
         "ui.box.title",
         "Box {number} ({count}/{size}).",

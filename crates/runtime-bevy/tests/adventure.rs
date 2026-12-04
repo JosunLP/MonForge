@@ -375,6 +375,27 @@ fn team_order_and_box_can_be_managed() {
     choose(&mut app, |e| *e == Entry::Withdraw(0));
     let s = session(&app);
     assert_eq!((s.party.len(), s.storage.len()), (2, 0));
+
+    // Releasing asks first; backing out keeps the creature.
+    send(&mut app, Command::Back);
+    choose(&mut app, |e| *e == Entry::Member(1));
+    choose(&mut app, |e| *e == Entry::Deposit);
+    choose(&mut app, |e| *e == Entry::Storage);
+    choose(&mut app, |e| *e == Entry::ReleasePick);
+    choose(&mut app, |e| *e == Entry::Release(0));
+    send(&mut app, Command::Back);
+    send(&mut app, Command::Back);
+    assert_eq!(session(&app).storage.len(), 1);
+    choose(&mut app, |e| *e == Entry::ReleasePick);
+    choose(&mut app, |e| *e == Entry::Release(0));
+    choose(&mut app, |e| *e == Entry::ReleaseYes);
+    let s = session(&app);
+    assert_eq!((s.party.len(), s.storage.len()), (1, 0));
+    assert!(
+        !s.menu
+            .iter()
+            .any(|e| e.entry == Entry::ReleasePick && e.enabled)
+    );
 }
 
 #[test]
