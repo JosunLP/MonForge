@@ -15,8 +15,8 @@ use monforge_battle::{
 };
 use monforge_breeding::{Daycare, Egg};
 use monforge_domain::{
-    BattleSetting, ContentId, Creature, CreatureRegister, Dex, EvolutionTrigger, MoveTarget,
-    NonVolatileStatus, TimeOfDay, Type, UseEffect,
+    BattleSetting, ContentId, Creature, CreatureRegister, Dex, EvolutionTrigger, MoveEffect,
+    MoveTarget, NonVolatileStatus, TimeOfDay, Type, UseEffect,
 };
 use monforge_inventory::Storage;
 use monforge_persistence::{PlayerState, SaveGame};
@@ -79,6 +79,8 @@ pub enum Entry {
     Switch(u8),
     /// Target for the move chosen before.
     Target(Position),
+    /// Reserve that comes in after the pivot move chosen before.
+    PivotTo(u8),
     /// Sends in a party member after a faint.
     Replace(u8),
     /// Leaves a sub-menu.
@@ -204,6 +206,8 @@ pub enum Submenu {
     Team,
     /// Choosing the target of the given move slot.
     Target(u8),
+    /// Choosing who comes in after a pivot move (slot, chosen target).
+    Pivot(u8, Option<Position>),
     /// A fainted creature must be replaced.
     Replace,
 }
@@ -728,6 +732,19 @@ impl Session {
                 self.set_menu(text::t(&data.pack, "ui.battle.target"), menu);
                 return;
             }
+            Submenu::Pivot(slot, _) => {
+                for i in self.pivot_choices(data, pos, slot) {
+                    menu.push(entry(member(usize::from(i)), Entry::PivotTo(i), true));
+                }
+                menu.push(back());
+                let prompt = text::tf(
+                    &data.pack,
+                    "ui.battle.pivot_to",
+                    &[("name", &self.name_at(data, pos))],
+                );
+                self.set_menu(prompt, menu);
+                return;
+            }
             Submenu::Main | Submenu::Replace => {}
         }
         menu.extend(c.creature.moves.iter().enumerate().map(|(i, m)| {
@@ -760,6 +777,41 @@ impl Session {
             &[("name", &self.name_at(data, pos))],
         );
         self.set_menu(prompt, menu);
+    }
+
+    /// Reserves that may come in after the pivot move in `slot` (empty
+    /// for other moves); creatures already chosen to switch in are left
+    /// out.
+    fn pivot_choices(&self, data: &GameData, pos: Position, slot: u8) -> Vec<u8> {
+        let Some(battle) = &self.battle else {
+            return Vec::new();
+        };
+        let pivot = data.profile.has_pivot_moves()
+            && battle
+                .combatant(pos)
+                .creature
+                .moves
+                .get(usize::from(slot))
+                .and_then(|m| data.pack.move_def(&m.id))
+                .is_some_and(|d| d.effects.contains(&MoveEffect::Pivot));
+        if !pivot {
+            return Vec::new();
+        }
+        let chosen: Vec<u8> = self
+            .pending
+            .iter()
+            .filter_map(|(_, a)| match a {
+                Action::Switch { party } => Some(*party),
+                _ => None,
+            })
+            .collect();
+        battle
+            .side(0)
+            .reserves()
+            .into_iter()
+            .map(|i| i as u8)
+            .filter(|i| !chosen.contains(i))
+            .collect()
     }
 
     fn name_at(&self, data: &GameData, pos: Position) -> String {
@@ -795,15 +847,36 @@ impl Session {
                     self.battle_menu(data);
                     return;
                 }
+                if self.pivot_choices(data, pos, slot).len() > 1 {
+                    self.submenu = Submenu::Pivot(slot, None);
+                    self.battle_menu(data);
+                    return;
+                }
                 Action::mv(slot)
             }
             Entry::Target(t) => {
                 let Submenu::Target(slot) = self.submenu else {
                     return;
                 };
+                if self.pivot_choices(data, pos, slot).len() > 1 {
+                    self.submenu = Submenu::Pivot(slot, Some(t));
+                    self.battle_menu(data);
+                    return;
+                }
                 Action::Move {
                     slot,
                     target: Some(t),
+                    switch_to: None,
+                }
+            }
+            Entry::PivotTo(party) => {
+                let Submenu::Pivot(slot, target) = self.submenu else {
+                    return;
+                };
+                Action::Move {
+                    slot,
+                    target,
+                    switch_to: Some(party),
                 }
             }
             Entry::Switch(party) => Action::Switch { party },

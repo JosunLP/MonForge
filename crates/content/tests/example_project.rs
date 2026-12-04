@@ -586,3 +586,33 @@ fn friendship_boosts_need_generation_three() {
     assert_eq!(em.len(), 1, "{em:?}");
     assert!(em[0].contains("percent must be above 0"));
 }
+
+#[test]
+fn pivot_moves_need_generation_four_and_damage() {
+    let pack = ContentPack::from_documents(&[(
+        "moves.json",
+        r#"[{ "id": "x:zip", "name": "z", "type": "bug", "category": "physical",
+              "power": 70, "pp": 20, "effects": [{ "kind": "pivot" }] },
+            { "id": "x:hop", "name": "h", "type": "normal", "category": "status",
+              "power": 0, "pp": 20, "effects": [{ "kind": "pivot" }] }]"#,
+    )])
+    .unwrap();
+    let messages = |e| -> Vec<String> {
+        pack.validate(&monforge_rules::RuleProfile::new(
+            e,
+            monforge_rules::Compatibility::EditionAccurate,
+        ))
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+    };
+    let em = messages(monforge_rules::Edition::Emerald);
+    assert_eq!(
+        em.iter().filter(|m| m.contains("no pivot moves")).count(),
+        2,
+        "{em:?}"
+    );
+    let dp = messages(monforge_rules::Edition::DiamondPearl);
+    assert_eq!(dp.len(), 1, "{dp:?}");
+    assert!(dp[0].contains("a pivot move must deal damage"));
+}

@@ -367,6 +367,11 @@ impl RuleProfile {
         self.gen_no() >= 5
     }
 
+    /// Switch-out attacks (u-turn-like) exist from Gen 4.
+    pub fn has_pivot_moves(&self) -> bool {
+        self.gen_no() >= 4
+    }
+
     /// Rooting moves exist from Gen 3.
     pub fn has_rooting(&self) -> bool {
         self.gen_no() >= 3

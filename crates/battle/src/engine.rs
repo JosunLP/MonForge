@@ -92,6 +92,10 @@ pub enum Action {
         /// when omitted or no longer valid.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<Position>,
+        /// Reserve to send in if the move switches the user out (pivot);
+        /// the first reserve when omitted or no longer available.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        switch_to: Option<u8>,
     },
     /// Only legal when no move has PP left.
     Struggle,
@@ -110,7 +114,11 @@ pub enum Action {
 impl Action {
     /// A move without an explicit target.
     pub const fn mv(slot: u8) -> Self {
-        Action::Move { slot, target: None }
+        Action::Move {
+            slot,
+            target: None,
+            switch_to: None,
+        }
     }
 }
 
@@ -233,6 +241,9 @@ pub struct Combatant {
     /// Rooted: heals each turn, cannot switch, flee or be forced out.
     #[serde(default)]
     pub rooted: bool,
+    /// A pivot move hit this action; the user switches out after it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pivot_ready: bool,
     /// Cannot switch or flee while the creature at this position stays.
     #[serde(default)]
     pub held_by: Option<Position>,
@@ -299,6 +310,7 @@ impl Combatant {
             cursed: false,
             imprisoning: false,
             rooted: false,
+            pivot_ready: false,
             held_by: None,
             item_knocked_off: false,
             original_item: None,
@@ -934,7 +946,19 @@ impl Battle {
         let c = self.combatant(pos);
         let moves = &c.creature.moves;
         match action {
-            Action::Move { slot, target } => {
+            Action::Move {
+                slot,
+                target,
+                switch_to,
+            } => {
+                if let Some(party) = switch_to
+                    && !self
+                        .side(pos.side)
+                        .reserves()
+                        .contains(&usize::from(*party))
+                {
+                    return Err(ActionError::InvalidSwitch(*party));
+                }
                 match moves.get(usize::from(*slot)) {
                     None => return Err(ActionError::NoSuchMove(*slot)),
                     Some(m) if m.pp == 0 => return Err(ActionError::NoPp(*slot)),
@@ -1159,8 +1183,13 @@ impl Battle {
                         self.check_faint(dex, pos, &mut events);
                     }
                 }
-                Action::Move { slot, target } => {
+                Action::Move {
+                    slot,
+                    target,
+                    switch_to,
+                } => {
                     self.use_move(dex, pos, Some(slot), target, &mut events);
+                    self.pivot(dex, pos, switch_to, &mut events);
                 }
                 Action::Struggle => self.use_move(dex, pos, None, None, &mut events),
                 Action::UseItem { item, party } => {
@@ -1930,6 +1959,12 @@ impl Battle {
         if hit_any || targets.is_empty() {
             self.user_effects(user, &mv, total, events);
         }
+        if hit_any
+            && self.profile.has_pivot_moves()
+            && mv.effects.iter().any(|e| matches!(e, MoveEffect::Pivot))
+        {
+            self.combatant_mut(user).pivot_ready = true;
+        }
         if damaging && total > 0 && !struggle_move {
             let c = self.combatant(user);
             if !c.is_fainted() && c.held(|h| matches!(h, HeldEffect::LifeOrb)) {
@@ -1949,6 +1984,33 @@ impl Battle {
         for pos in targets.into_iter().chain([user]) {
             self.check_faint(dex, pos, events);
         }
+    }
+
+    /// Switches the user out after a pivot move hit (concept §8.3).
+    fn pivot(
+        &mut self,
+        dex: &dyn Dex,
+        user: Position,
+        switch_to: Option<u8>,
+        events: &mut Vec<BattleEvent>,
+    ) {
+        let hit = self.combatant(user).pivot_ready;
+        self.combatant_mut(user).pivot_ready = false;
+        if !hit || self.is_over() || self.combatant(user).is_fainted() {
+            return;
+        }
+        let reserves = self.side(user.side).reserves();
+        let Some(party) = switch_to
+            .map(usize::from)
+            .filter(|p| reserves.contains(p))
+            .or_else(|| reserves.first().copied())
+        else {
+            return;
+        };
+        events.push(BattleEvent::Pivoted { pos: user });
+        self.switch_in(user, party, events);
+        self.on_entry(user, events);
+        self.check_faint(dex, user, events);
     }
 
     /// Absorb/immunity abilities. Returns `true` if the move was stopped.

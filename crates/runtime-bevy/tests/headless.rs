@@ -68,6 +68,9 @@ fn attack(app: &mut App) {
     {
         choose(app, |e| matches!(e, Entry::Target(_)));
     }
+    if matches!(session(app).submenu, Submenu::Pivot(..)) {
+        choose(app, |e| matches!(e, Entry::PivotTo(_)));
+    }
 }
 
 #[test]
@@ -126,7 +129,8 @@ fn double_battle_uses_two_player_choices_per_turn() {
         s.pending[0].1,
         monforge_battle::Action::Move {
             slot: 0,
-            target: Some(Position::new(1, 1))
+            target: Some(Position::new(1, 1)),
+            switch_to: None,
         }
     );
     attack(&mut app);
@@ -275,6 +279,44 @@ fn player_switches_and_chooses_replacements() {
         replaced,
         "no replacement was requested: {:?} {:?}",
         session(&app).screen,
+        session(&app).log
+    );
+}
+
+#[test]
+fn pivot_moves_ask_who_comes_in() {
+    let save = save_file("pivot");
+    let mut app = app(&save, false, 5);
+    choose(&mut app, |e| *e == Entry::StartWild);
+    {
+        let world = app.world_mut();
+        let mut session = world.resource_mut::<Session>();
+        let b = session.battle.as_mut().unwrap();
+        let i = b.sides[0].active[0];
+        let m = &mut b.sides[0].party[i].creature.moves[0];
+        m.id = monforge_domain::ContentId::new("demo:flit_back").unwrap();
+        m.pp = 20;
+        m.max_pp = 20;
+        // The wild creature survives the hit, so the battle goes on.
+        let foe = &mut b.sides[1].party[0];
+        foe.creature.current_hp = foe.max_hp();
+    }
+    let reserves = session(&app).battle.as_ref().unwrap().side(0).reserves();
+    assert!(reserves.len() > 1, "{reserves:?}");
+    choose(&mut app, |e| *e == Entry::Move(0));
+    assert_eq!(session(&app).submenu, Submenu::Pivot(0, None));
+    let options: Vec<_> = session(&app).menu.iter().map(|e| e.entry.clone()).collect();
+    let mut expected: Vec<_> = reserves.iter().map(|&i| Entry::PivotTo(i as u8)).collect();
+    expected.push(Entry::Back);
+    assert_eq!(options, expected);
+    let pick = *reserves.last().unwrap() as u8;
+    choose(&mut app, |e| *e == Entry::PivotTo(pick));
+    let b = session(&app).battle.as_ref().unwrap();
+    assert_eq!(b.turn, 1);
+    assert_eq!(
+        b.side(0).active[0],
+        usize::from(pick),
+        "{:?}",
         session(&app).log
     );
 }

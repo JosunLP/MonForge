@@ -195,6 +195,11 @@ fn dex() -> TestDex {
             ..mv("hum", Type::Normal, Special, 60, Opponent)
         },
         MoveDef {
+            effects: vec![MoveEffect::Pivot],
+            makes_contact: true,
+            ..mv("zip", Type::Bug, Physical, 30, Opponent)
+        },
+        MoveDef {
             effects: vec![MoveEffect::Root],
             ..mv("root", Type::Grass, Status, 0, User)
         },
@@ -584,6 +589,7 @@ fn dex() -> TestDex {
         sp("hummer", vec![Type::Normal], 60, &["hum", "tackle"], ""),
         sp("earmuff", vec![Type::Normal], 30, &["tackle"], "muffled"),
         sp("sprout", vec![Type::Grass], 30, &["root", "tackle"], ""),
+        sp("darter", vec![Type::Bug], 120, &["zip", "tackle"], ""),
         sp(
             "stoic",
             vec![Type::Normal],
@@ -755,6 +761,7 @@ fn spread_move_hits_ally_and_both_opponents_with_reduced_damage() {
     let tackle = |t| Action::Move {
         slot: 1,
         target: Some(t),
+        switch_to: None,
     };
     let log = battle
         .play_turn_with(
@@ -805,6 +812,7 @@ fn single_target_moves_retarget_when_the_target_fainted() {
     let at = |t| Action::Move {
         slot: 1,
         target: Some(t),
+        switch_to: None,
     };
     let log = battle
         .play_turn_with(
@@ -2334,6 +2342,7 @@ fn outer_creatures_in_triples_only_reach_adjacent_ones() {
     let far = Action::Move {
         slot: 0,
         target: Some(p(1, 2)),
+        switch_to: None,
     };
     assert_eq!(
         b.validate(&d, p(0, 0), &far),
@@ -2343,6 +2352,7 @@ fn outer_creatures_in_triples_only_reach_adjacent_ones() {
     let surf = Action::Move {
         slot: 0,
         target: None,
+        switch_to: None,
     };
     let mut choices = vec![(p(0, 1), surf)];
     for pos in [p(0, 0), p(0, 2), p(1, 0), p(1, 1), p(1, 2)] {
@@ -2498,6 +2508,68 @@ fn sound_immunity_blocks_only_sound_moves() {
     let log = b.play_turn(&d, [Action::mv(1), Action::mv(0)]).unwrap();
     assert!(!log.contains(&BattleEvent::NoEffect { target: p(1, 0) }));
     assert!(b.combatant(p(1, 0)).hp() < hp);
+}
+
+#[test]
+fn pivot_moves_switch_the_user_out_after_hitting() {
+    let d = dex();
+    let zip = |switch_to| Action::Move {
+        slot: 0,
+        target: None,
+        switch_to,
+    };
+    let team = || {
+        vec![
+            make(&d, "darter", 40, 1),
+            make(&d, "pup", 40, 2),
+            make(&d, "seal", 40, 3),
+        ]
+    };
+    // The chosen reserve comes in and takes the slower foe's hit.
+    let mut b = battle_in(xy(), &d, team(), vec![make(&d, "pup", 40, 4)], 1);
+    let foe_hp = b.combatant(p(1, 0)).hp();
+    let log = b.play_turn(&d, [zip(Some(2)), Action::mv(0)]).unwrap();
+    let pivot = log
+        .iter()
+        .position(|e| *e == BattleEvent::Pivoted { pos: p(0, 0) })
+        .expect("pivoted");
+    let foe_move = log
+        .iter()
+        .position(|e| matches!(e, BattleEvent::MoveUsed { pos, .. } if *pos == p(1, 0)))
+        .expect("foe moved");
+    assert!(pivot < foe_move);
+    assert!(b.combatant(p(1, 0)).hp() < foe_hp);
+    assert_eq!(b.side(0).active, vec![2]);
+    // Without a choice, the first reserve comes in.
+    let mut b = battle_in(xy(), &d, team(), vec![make(&d, "pup", 40, 4)], 1);
+    b.play_turn(&d, [zip(None), Action::mv(0)]).unwrap();
+    assert_eq!(b.side(0).active, vec![1]);
+    // An invalid choice is rejected.
+    assert_eq!(
+        b.validate(&d, p(0, 0), &zip(Some(1))),
+        Err(ActionError::InvalidSwitch(1))
+    );
+    // No reserves: the user stays.
+    let mut b = battle_in(
+        xy(),
+        &d,
+        vec![make(&d, "darter", 40, 1)],
+        vec![make(&d, "pup", 40, 4)],
+        1,
+    );
+    let log = b.play_turn(&d, [zip(None), Action::mv(0)]).unwrap();
+    assert!(!log.contains(&BattleEvent::Pivoted { pos: p(0, 0) }));
+    // Before Gen 4 the move only hits.
+    let mut b = battle_in(
+        edition(Edition::Emerald),
+        &d,
+        team(),
+        vec![make(&d, "pup", 40, 4)],
+        1,
+    );
+    let log = b.play_turn(&d, [zip(None), Action::mv(0)]).unwrap();
+    assert!(!log.contains(&BattleEvent::Pivoted { pos: p(0, 0) }));
+    assert_eq!(b.side(0).active, vec![0]);
 }
 
 #[test]

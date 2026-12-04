@@ -536,6 +536,13 @@ impl ContentPack {
                             profile.edition
                         ),
                     ),
+                    MoveEffect::Pivot if !profile.has_pivot_moves() => err(
+                        &m.id,
+                        format!("profile {} has no pivot moves (Gen 4+)", profile.edition),
+                    ),
+                    MoveEffect::Pivot if m.category == MoveCategory::Status => {
+                        err(&m.id, "a pivot move must deal damage".into())
+                    }
                     MoveEffect::Root if !profile.has_rooting() => err(
                         &m.id,
                         format!("profile {} has no rooting (Gen 3+)", profile.edition),

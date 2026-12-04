@@ -155,6 +155,10 @@ pub enum MoveEffect {
     /// The target cannot switch or flee while the user stays on the field
     /// (Gen 2+).
     BlockEscape,
+    /// After hitting, the user switches out for a reserve chosen with the
+    /// action (first reserve if none was chosen), even when trapped
+    /// (Gen 4+, u-turn-like).
+    Pivot,
     /// The user plants roots: it heals 1/16 of its max HP at the end of
     /// each turn and cannot switch, flee or be forced out while it stays
     /// on the field (Gen 3+, ingrain-like).

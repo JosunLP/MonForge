@@ -207,6 +207,10 @@ pub enum BattleEvent {
     Imprisoned {
         pos: Position,
     },
+    /// `pos` heads back after its pivot move to switch with a reserve.
+    Pivoted {
+        pos: Position,
+    },
     /// `pos` planted its roots.
     Rooted {
         pos: Position,

@@ -1,5 +1,16 @@
 [
   {
+    "id": "demo:flit_back",
+    "name": "move.flit_back",
+    "type": "bug",
+    "category": "physical",
+    "power": 50,
+    "accuracy": 100,
+    "pp": 20,
+    "makes_contact": true,
+    "effects": [{"kind": "pivot"}]
+  },
+  {
     "id": "demo:bump",
     "name": "move.bump",
     "type": "normal",

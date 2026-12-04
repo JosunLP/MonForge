@@ -67,7 +67,11 @@ pub fn score_moves(battle: &Battle, dex: &dyn Dex, pos: Position) -> Vec<Candida
                     .max_by_key(|(s, f)| (*s, std::cmp::Reverse(f.map(|p| p.slot))))
                     .unwrap_or((0, None)),
             };
-            let action = Action::Move { slot, target };
+            let action = Action::Move {
+                slot,
+                target,
+                switch_to: None,
+            };
             Some(Candidate { action, score })
         })
         .collect()
@@ -216,6 +220,7 @@ fn spread_target(
     let Action::Move {
         slot,
         target: Some(t),
+        switch_to,
     } = action
     else {
         return action;
@@ -243,6 +248,7 @@ fn spread_target(
         .map_or(action, |(_, f)| Action::Move {
             slot,
             target: Some(f),
+            switch_to,
         })
 }
 

@@ -125,6 +125,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "Switch {name} for whom?",
     ),
     (
+        "ui.battle.pivot_to",
+        "Wer kommt nach dem Angriff für {name}?",
+        "Who comes in for {name} after the attack?",
+    ),
+    (
         "ui.battle.replace",
         "Wer ersetzt {name}?",
         "Who replaces {name}?",
@@ -313,6 +318,11 @@ pub const UI_TEXTS: &[(&str, &str, &str)] = &[
         "ui.ev.imprisoned",
         "{who} versiegelt die Attacken, die es kennt!",
         "{who} sealed the moves it knows!",
+    ),
+    (
+        "ui.ev.pivoted",
+        "{who} kehrt zu seinem Trainer zurück!",
+        "{who} went back to its trainer!",
     ),
     (
         "ui.ev.rooted",
